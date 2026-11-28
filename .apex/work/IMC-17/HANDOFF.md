@@ -32,20 +32,20 @@ T034 withdrawn). spec.md is unchanged since the pin.
 - Evidence comment 10071 on IMC-17, then M6.
 
 ## Next step
-M8 by the Product Engineer: read the evidence comment 10071 and decide on its m1 – m3 (merge
-before verification, card text without the 6.1 scope, touch set). Accept → Integrating /
+M8 by the Product Engineer: read the evidence comment 10071 and decide on its m1 and m3 (merge
+before verification, touch set); m2 is decided (comment 10072). Accept → Integrating /
 Released (the code is already on main; no merge step left); reject → Executing with the reason
 (a revert PR).
 
 ## Open questions
-- For the Product Engineer: accept the 6.1 behaviour change (US9: `get_health` and
-  `find_processes` now run on 6.1 with the warning instead of being refused) as part of this
-  mandate, although the card text names only 7.4 (m2)?
+- None beyond the M8 decision on m1 and m3.
 
 ## Decisions received
 - Owner decisions of 2026-11-26 (replan, 6.1 included, constitution 2.1.0 ratified, IMC-25), as
   recorded in the spec and the executor handoff. Verification order by the coordinator session
   (verify at `bdeb447d`, offline only).
+- m2 confirmed by Daniel Decker (agent chat, 2026-11-28; comment 10072 on IMC-17): the 6.1
+  scope (US9, FR-036, FR-037, SC-010, T041 – T046) belongs to this mandate.
 
 ## Tried and discarded
 - None in verification.
