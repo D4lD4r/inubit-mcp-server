@@ -26,10 +26,12 @@ import de.dadecker.inubit.mcp.domain.model.ToolErrorException;
 import de.dadecker.inubit.mcp.domain.model.VersionRange;
 import de.dadecker.inubit.mcp.domain.model.VersionSetting;
 import de.dadecker.inubit.mcp.domain.model.management.Difference;
+import de.dadecker.inubit.mcp.domain.model.management.ElementEntry;
 import de.dadecker.inubit.mcp.domain.model.management.ExternalSystem;
 import de.dadecker.inubit.mcp.domain.model.management.ManagementIndex;
 import de.dadecker.inubit.mcp.domain.model.management.ManagementSection;
 import de.dadecker.inubit.mcp.domain.model.management.ManagementSection.Status;
+import de.dadecker.inubit.mcp.domain.model.management.SystemDiagramManagement;
 import de.dadecker.inubit.mcp.domain.model.management.Unreadable;
 import de.dadecker.inubit.mcp.domain.model.partner.DiagramRef;
 import de.dadecker.inubit.mcp.domain.port.Gateway;
@@ -65,7 +67,8 @@ import org.slf4j.LoggerFactory;
  * T008 (feature 026, research D-1, D-4, D-5, D-13): the index load of {@link ManagementService}
  * with fake ports and a {@link MutableClock} — quickstart V-5, V-15, V-16, V-17, V-19, V-21.
  * T009 (research D-6): {@code forModule}, the own properties only for a managed module and within
- * the remaining budget.
+ * the remaining budget. T018 (research D-8): {@code forSystemDiagram} without an index, and the
+ * counts of its elements and linked names.
  */
 @Timeout(30)
 class ManagementServiceTest {
@@ -637,6 +640,97 @@ class ManagementServiceTest {
         assertThat(result.unavailable()).hasValueSatisfying(reason ->
             assertThat(reason.code()).isEqualTo(ErrorCode.TIMEOUT));
         assertThat(own.calls).hasValue(0);
+    }
+
+    // --- forSystemDiagram (T018) ---------------------------------------------------------------
+
+    @Test
+    void aRefusedGateMakesTheManagedModulesUnavailableWithoutCollectedAt() {
+        NodeVersions versions = new NodeVersions(clock,
+            Map.of(NODE, VersionSetting.V8_1, NODE_90, VersionSetting.V9_0)::get,
+            node -> Duration.ofMinutes(10));
+        VersionGate gate = FakeVersionDetection.gateWithoutClients(versions,
+            new FakeVersionDetection(versions), CapabilityMatrix.production());
+
+        SystemDiagramManagement managed = service(gate).forSystemDiagram(NODE_90, OWNER, SD_HTTP,
+            false, BUDGET);
+
+        assertThat(managed.elements()).isEmpty();
+        assertThat(managed.unavailable()).hasValueSatisfying(reason ->
+            assertThat(reason.code()).isEqualTo(ErrorCode.UNSUPPORTED_VERSION));
+        assertThat(managed.collectedAt()).isEmpty();
+        assertThat(managed.moduleListUnavailable()).isEmpty();
+        assertThat(server.listDiagrams).hasValue(0);
+    }
+
+    @Test
+    void theGatesWarningsAreTheManagedModulesWarnings() {
+        NodeVersions versions = new NodeVersions(clock, node -> VersionSetting.V9_0,
+            node -> Duration.ofMinutes(10));
+        VersionGate gate = FakeVersionDetection.gateWithoutClients(versions,
+            new FakeVersionDetection(versions), unverifiedOn90());
+
+        SystemDiagramManagement managed = service(gate).forSystemDiagram(NODE_90, OWNER, SD_HTTP,
+            false, BUDGET);
+
+        assertThat(managed.unavailable()).isEmpty();
+        assertThat(managed.warnings()).isNotEmpty();
+    }
+
+    @Test
+    void anIndexBeyondTheBudgetMakesTheManagedModulesUnavailableWithATimeout() {
+        CountDownLatch release = new CountDownLatch(1);
+        server.detailWaits.put(ARCHIVE.nodeId(), release);
+        try {
+            SystemDiagramManagement managed = service(FakeVersionDetection.pinned81())
+                .forSystemDiagram(NODE, OWNER, SD_HTTP, false, Duration.ofMillis(200));
+
+            assertThat(managed.elements()).isEmpty();
+            assertThat(managed.unavailable()).hasValueSatisfying(reason -> {
+                assertThat(reason.code()).isEqualTo(ErrorCode.TIMEOUT);
+                assertThat(reason.message()).contains("the read goes on and fills the cache");
+            });
+            assertThat(managed.collectedAt()).isEmpty();
+        } finally {
+            release.countDown();
+        }
+    }
+
+    @Test
+    void theElementsAreCutToFiftyAndTheLinkedNamesOfEachToAHundred() {
+        List<ModuleRef> elements = new ArrayList<>();
+        String[] linked = new String[ElementEntry.MAX_LINKED + 1];
+        for (int i = 0; i < linked.length; i++) {
+            linked[i] = "Module-" + i;
+        }
+        for (int i = 0; i <= SystemDiagramManagement.MAX_ELEMENTS; i++) {
+            ModuleRef element = new ModuleRef("Backend-" + i, "sdExtSystem",
+                String.valueOf(1000 + i));
+            elements.add(element);
+            server.details.put(element.nodeId(), detail(SD_HTTP, element, linked));
+        }
+        server.elements.put(SD_HTTP.name(), elements);
+
+        SystemDiagramManagement managed = service(FakeVersionDetection.pinned81())
+            .forSystemDiagram(NODE, OWNER, SD_HTTP, false, BUDGET);
+
+        assertThat(managed.truncated()).isTrue();
+        assertThat(managed.elements()).hasSize(SystemDiagramManagement.MAX_ELEMENTS)
+            .extracting(ElementEntry::element).startsWith("Backend-0", "Backend-1")
+            .endsWith("Backend-" + (SystemDiagramManagement.MAX_ELEMENTS - 1));
+        assertThat(managed.elements()).allSatisfy(entry ->
+            assertThat(entry.linked().orElseThrow()).hasSize(ElementEntry.MAX_LINKED)
+                .first().satisfies(module -> assertThat(module.name()).isEqualTo("Module-0")));
+    }
+
+    @Test
+    void elementsWithinTheCountsAreNotMarkedTruncated() {
+        SystemDiagramManagement managed = service(FakeVersionDetection.pinned81())
+            .forSystemDiagram(NODE, OWNER, SD_HTTP, false, BUDGET);
+
+        assertThat(managed.truncated()).isFalse();
+        assertThat(managed.elements()).extracting(ElementEntry::element)
+            .containsExactly(BACKEND.name(), ARCHIVE.name());
     }
 
     // --- helpers -------------------------------------------------------------------------------

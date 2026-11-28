@@ -151,6 +151,10 @@
           "$ref": "#/$defs/Management",
           "description": "Found modules only: whether a system diagram manages the module's connection settings centrally"
         },
+        "managedModules": {
+          "type": "object",
+          "description": "System diagrams with external system elements only: the modules their external systems manage"
+        },
         "partnerUsage": {
           "type": "object",
           "description": "Technical workflows only: the partner variables it uses, whether it has a PartnerManagement module, and the communication clouds of the owner's system diagrams whose ReferencableTWFs name it; names only, no partner data. Without variables and module no system diagram is read",

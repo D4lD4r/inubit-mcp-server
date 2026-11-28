@@ -14,10 +14,13 @@ import de.dadecker.inubit.mcp.domain.model.NodeId;
 import de.dadecker.inubit.mcp.domain.model.ToolError;
 import de.dadecker.inubit.mcp.domain.model.VersionEntry;
 import de.dadecker.inubit.mcp.domain.model.management.Difference;
+import de.dadecker.inubit.mcp.domain.model.management.ElementEntry;
+import de.dadecker.inubit.mcp.domain.model.management.LinkedModule;
 import de.dadecker.inubit.mcp.domain.model.management.ManagementSection;
 import de.dadecker.inubit.mcp.domain.model.management.ManagementSection.Status;
 import de.dadecker.inubit.mcp.domain.model.management.ManagingElement;
 import de.dadecker.inubit.mcp.domain.model.management.Reason;
+import de.dadecker.inubit.mcp.domain.model.management.SystemDiagramManagement;
 import de.dadecker.inubit.mcp.domain.model.management.Unreadable;
 import de.dadecker.inubit.mcp.domain.model.partner.DiagramRef;
 import de.dadecker.inubit.mcp.domain.model.partner.PartnerUsage;
@@ -34,7 +37,8 @@ import org.junit.jupiter.api.Timeout;
 /**
  * Follow-up N2/N3: the size bounds of module usage lists ({@code workflows}) in list items and
  * details (T126); feature 018 (T029): the bounds of a technical workflow's {@code partnerUsage};
- * feature 026 (T011): the bounds of a module's {@code management} section.
+ * feature 026 (T011): the bounds of a module's {@code management} section; (T018) the bounds of a
+ * system diagram's {@code managedModules}.
  */
 @Timeout(value = 20, threadMode = ThreadMode.SEPARATE_THREAD)
 class InventoryBoundsTest {
@@ -57,7 +61,7 @@ class InventoryBoundsTest {
             Optional.of(workflows), Optional.of(workflows.size()), Optional.of(true),
             Optional.of("comment"), Optional.empty(), versions, Optional.empty(),
             Optional.of(new ConnectorFlags(false, false, false)), Optional.empty(),
-            Optional.empty(), Optional.empty(), List.of(), false);
+            Optional.empty(), Optional.empty(), Optional.empty(), List.of(), false);
     }
 
     private static InventoryDetail moduleDetail(ManagementSection management,
@@ -67,7 +71,7 @@ class InventoryBoundsTest {
             Optional.of(List.of()), Optional.of(0), Optional.of(true), Optional.empty(),
             Optional.empty(), versions, Optional.empty(),
             Optional.of(new ConnectorFlags(false, false, false)), Optional.empty(),
-            Optional.empty(), Optional.of(management), List.of(), false);
+            Optional.empty(), Optional.of(management), Optional.empty(), List.of(), false);
     }
 
     private static ManagementSection managed(List<ManagingElement> elements,
@@ -107,8 +111,8 @@ class InventoryBoundsTest {
             Optional.of("technical"), Optional.of("GRP-41"), "OWNERS", Optional.of(true),
             Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
             Optional.of("comment"), Optional.empty(), versions, Optional.of(List.of()),
-            Optional.empty(), Optional.empty(), Optional.of(usage), Optional.empty(), List.of(),
-            false);
+            Optional.empty(), Optional.empty(), Optional.of(usage), Optional.empty(),
+            Optional.empty(), List.of(), false);
     }
 
     private static List<VersionEntry> versions(int count) {
@@ -356,5 +360,113 @@ class InventoryBoundsTest {
         assertThat(floor.status()).isEqualTo(Status.MANAGED);
         assertThat(floor.elements()).singleElement().satisfies(element ->
             assertThat(element.settings()).isEmpty());
+    }
+
+    // --- managedModules (T018) -----------------------------------------------------------------
+
+    private static InventoryDetail systemDiagramDetail(SystemDiagramManagement managed) {
+        return new InventoryDetail(DEV, InventoryKind.DIAGRAM, "SD-HTTP",
+            Optional.of("systemdiagram"), Optional.of("GRP-CONNECT"), "OWNERS", Optional.of(true),
+            Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+            Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(List.of()),
+            Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+            Optional.of(managed), List.of(), false);
+    }
+
+    private static SystemDiagramManagement managedModules(List<ElementEntry> elements) {
+        return new SystemDiagramManagement(elements, Optional.empty(), Optional.empty(),
+            Optional.of(Instant.parse("2026-11-28T08:00:00Z")), List.of(), false);
+    }
+
+    private static ElementEntry entry(int i, List<Property> settings, int linked) {
+        List<LinkedModule> names = new ArrayList<>();
+        for (int n = 0; n < linked; n++) {
+            names.add(new LinkedModule(String.format("Demo-HTTP-Out-%03d", n), Optional.of(true)));
+        }
+        return new ElementEntry("Backend-" + i, String.valueOf(200 + i),
+            Optional.of("HTTP Connector"), Optional.of(settings), Optional.of(names),
+            Optional.empty());
+    }
+
+    @Test
+    void managedModulesWithinTheirBoundsAreUnchanged() {
+        SystemDiagramManagement managed = managedModules(List.of(entry(1, settings(3, 20), 3)));
+
+        InventoryDetail bounded = InventoryBounds.detail(systemDiagramDetail(managed), BUDGET,
+            ResultJson::size);
+
+        assertThat(bounded.managedModules()).contains(managed);
+        assertThat(bounded.truncated()).isFalse();
+    }
+
+    @Test
+    void theTextsOfManagedModulesAreCut() {
+        String longName = "n".repeat(300);
+        ElementEntry entry = new ElementEntry(longName, "201", Optional.of(longName),
+            Optional.of(List.of(Property.shown(longName, "t".repeat(300), "value", false))),
+            Optional.of(List.of(new LinkedModule(longName, Optional.of(false)))),
+            Optional.empty());
+        SystemDiagramManagement managed = new SystemDiagramManagement(List.of(entry),
+            Optional.empty(), Optional.empty(), Optional.of(Instant.parse("2026-11-28T08:00:00Z")),
+            List.of("w".repeat(3_000)), false);
+
+        InventoryDetail bounded = InventoryBounds.detail(systemDiagramDetail(managed), BUDGET,
+            ResultJson::size);
+
+        SystemDiagramManagement kept = bounded.managedModules().orElseThrow();
+        assertThat(bounded.truncated()).isTrue();
+        assertThat(kept.truncated()).isTrue();
+        ElementEntry cut = kept.elements().get(0);
+        Property setting = cut.settings().orElseThrow().get(0);
+        LinkedModule linked = cut.linked().orElseThrow().get(0);
+        assertThat(List.of(cut.element(), cut.connectorType().orElseThrow(), setting.name(),
+            setting.type(), linked.name())).allSatisfy(text -> assertThat(text)
+                .hasSize(ItemBounds.MAX_FIELD_CHARS).endsWith(ItemBounds.TRUNCATION_MARKER));
+        assertThat(linked.found()).contains(false);
+        assertThat(cut.nodeId()).isEqualTo("201");
+        assertThat(kept.warnings()).singleElement().satisfies(text -> assertThat(text)
+            .hasSize(ItemBounds.MAX_MESSAGE_CHARS).endsWith(ItemBounds.TRUNCATION_MARKER));
+    }
+
+    @Test
+    void largeManagedModulesAreCutSettingsThenLinkedNamesThenElementsWithinTheirShare() {
+        List<ElementEntry> elements = new ArrayList<>();
+        for (int i = 0; i < SystemDiagramManagement.MAX_ELEMENTS; i++) {
+            elements.add(entry(i, settings(10, 500), ElementEntry.MAX_LINKED));
+        }
+
+        InventoryDetail bounded = InventoryBounds.detail(systemDiagramDetail(
+            managedModules(elements)), BUDGET, ResultJson::size);
+
+        assertThat(ResultJson.size(bounded)).isLessThanOrEqualTo(BUDGET);
+        assertThat(bounded.truncated()).isTrue();
+        SystemDiagramManagement kept = bounded.managedModules().orElseThrow();
+        assertThat(kept.truncated()).isTrue();
+        assertThat(ResultJson.size(kept)).as("within its share")
+            .isLessThanOrEqualTo((int) (BUDGET * InventoryBounds.MANAGEMENT_SHARE));
+        assertThat(kept.elements()).isNotEmpty()
+            .hasSizeLessThan(SystemDiagramManagement.MAX_ELEMENTS);
+        assertThat(kept.elements().get(0).element()).isEqualTo("Backend-0");
+        assertThat(kept.elements()).allSatisfy(entry ->
+            assertThat(entry.settings().orElseThrow()).isEmpty());
+    }
+
+    @Test
+    void anUnreadableElementSurvivesTheCutOfTheOthersSettings() {
+        Reason error = new Reason(ErrorCode.UNEXPECTED_RESPONSE, "HTTP 500", "retry");
+        ElementEntry failed = new ElementEntry("Second-Backend", "202", Optional.empty(),
+            Optional.empty(), Optional.empty(), Optional.of(error));
+        SystemDiagramManagement managed = managedModules(List.of(
+            entry(1, settings(20, 1_000), 3), failed));
+
+        SystemDiagramManagement kept = InventoryBounds.detail(systemDiagramDetail(managed),
+            BUDGET, ResultJson::size).managedModules().orElseThrow();
+
+        assertThat(kept.truncated()).isTrue();
+        assertThat(kept.elements()).hasSize(2);
+        assertThat(kept.elements().get(0).settings().orElseThrow()).isNotEmpty()
+            .hasSizeLessThan(20);
+        assertThat(kept.elements().get(0).linked().orElseThrow()).hasSize(3);
+        assertThat(kept.elements().get(1)).isEqualTo(failed);
     }
 }

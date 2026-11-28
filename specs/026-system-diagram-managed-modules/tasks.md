@@ -210,7 +210,7 @@ FR-013…FR-017).
 
 **Independent Test**: quickstart V-11…V-13, V-20, V-21.
 
-- [ ] T018 [US3] `ManagementService.forSystemDiagram` (research D-8, D-13) and the DIAGRAM hook in
+- [X] T018 [US3] `ManagementService.forSystemDiagram` (research D-8, D-13) and the DIAGRAM hook in
   `application/InventoryService.java`; `domain/model/InventoryDetail.java` gains
   `Optional<SystemDiagramManagement> managedModules` (again with the `InventoryDetail` constructions in
   `InventoryBounds.java` and `InventoryBoundsTest.java`): elements of that diagram from the (cached) index;

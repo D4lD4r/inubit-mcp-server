@@ -10,20 +10,26 @@ import de.dadecker.inubit.mcp.domain.model.InventoryItem;
 import de.dadecker.inubit.mcp.domain.model.InventoryKind;
 import de.dadecker.inubit.mcp.domain.model.ModuleDetail;
 import de.dadecker.inubit.mcp.domain.model.ModuleRef;
+import de.dadecker.inubit.mcp.domain.model.Names;
 import de.dadecker.inubit.mcp.domain.model.NodeId;
 import de.dadecker.inubit.mcp.domain.model.ToolError;
 import de.dadecker.inubit.mcp.domain.model.ToolErrorException;
+import de.dadecker.inubit.mcp.domain.model.management.ElementEntry;
 import de.dadecker.inubit.mcp.domain.model.management.ExternalSystem;
 import de.dadecker.inubit.mcp.domain.model.management.ExternalSystems;
+import de.dadecker.inubit.mcp.domain.model.management.LinkedModule;
 import de.dadecker.inubit.mcp.domain.model.management.ManagementIndex;
 import de.dadecker.inubit.mcp.domain.model.management.ManagementSection;
 import de.dadecker.inubit.mcp.domain.model.management.Reason;
+import de.dadecker.inubit.mcp.domain.model.management.SystemDiagramManagement;
 import de.dadecker.inubit.mcp.domain.model.management.Unreadable;
 import de.dadecker.inubit.mcp.domain.model.partner.DiagramRef;
 import de.dadecker.inubit.mcp.domain.port.GatewayFactory;
 import de.dadecker.inubit.mcp.domain.port.InventoryPort.DiagramDetail;
+import de.dadecker.inubit.mcp.domain.port.InventoryPort.ModuleEntry;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -40,12 +46,14 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
  * Whether a system diagram manages a module (feature 026, data-model.md → ManagementService).
- * T008: the index load; T009: the section of one module ({@link #forModule}).
+ * T008: the index load; T009: the section of one module ({@link #forModule}); T018: the modules
+ * one system diagram manages ({@link #forSystemDiagram}).
  *
  * <ul>
  *   <li>Gate {@code MODULE_MANAGEMENT} (READ, REST): a refusal is no index, but an
@@ -72,7 +80,8 @@ public final class ManagementService {
 
     private static final Logger LOG = LoggerFactory.getLogger(ManagementService.class);
     private static final String SYSTEM_DIAGRAM = "systemdiagram";
-    private static final String EXTERNAL_SYSTEM = "sdExtSystem";
+    /** The node type of an external system element. */
+    static final String EXTERNAL_SYSTEM = "sdExtSystem";
     private static final String SCOPE = "management:";
 
     /**
@@ -163,6 +172,100 @@ public final class ManagementService {
         }
         Duration remaining = budget.minusNanos(System.nanoTime() - started);
         return ManagementMatcher.compare(section, ownProperties(server, target, remaining));
+    }
+
+    /**
+     * The modules the external systems of {@code diagram} manage (FR-010, research D-8, D-13):
+     * its entries of the index, waited for at most {@code budget}, readable and unreadable in
+     * the order of {@link ManagementIndex#elementNodeIds()}, within the counts of
+     * {@link ManagementBounds.Counts}. A linked name is marked {@code found} only from an already
+     * cached module list of the owner; without one no name is marked and
+     * {@code moduleListUnavailable} says why. Without a usable index for the diagram the detail
+     * is {@code unavailable}: the gate's refusal or the budget's {@code TIMEOUT} (no
+     * {@code collectedAt}), the index's {@code DIAGRAM_LIST} item, the diagram's
+     * {@code SYSTEM_DIAGRAM} item, or {@code NOT_FOUND} when the index has no external system
+     * element of the diagram (it was collected before the diagram or its elements were
+     * created). The caller asks only for a diagram whose element list has an external system
+     * element. The gate's warnings are the detail's warnings.
+     *
+     * @param refresh bypass the cached diagram list and index
+     */
+    public SystemDiagramManagement forSystemDiagram(NodeId server, String owner,
+        DiagramRef diagram, boolean refresh, Duration budget) {
+        IndexRead read = index(server, owner, refresh, budget);
+        if (read.index().isEmpty()) {
+            return new SystemDiagramManagement(List.of(), Optional.empty(), read.unavailable(),
+                Optional.empty(), read.gateWarnings(), false);
+        }
+        ManagementIndex index = read.index().get();
+        Optional<Instant> collectedAt = Optional.of(index.collectedAt());
+        Optional<Reason> unavailable = index.unreadable().stream()
+            .filter(item -> item.kind() == Unreadable.Kind.DIAGRAM_LIST
+                || item.kind() == Unreadable.Kind.SYSTEM_DIAGRAM
+                    && item.name().equals(Optional.of(diagram.name())))
+            .findFirst()
+            .map(ManagementMatcher::reasonOf);
+        List<String> nodeIds = index.elementNodeIds().get(diagram);
+        if (unavailable.isEmpty() && nodeIds == null) {
+            unavailable = Optional.of(new Reason(ErrorCode.NOT_FOUND,
+                ResultLimiter.truncateMessage("The system diagram " + Names.quote(diagram.name())
+                    + " has no external system element in the index of " + server
+                    + " collected at " + index.collectedAt()),
+                "call again with refresh: true"));
+        }
+        if (unavailable.isPresent()) {
+            return new SystemDiagramManagement(List.of(), Optional.empty(), unavailable,
+                collectedAt, read.gateWarnings(), false);
+        }
+        Optional<Set<String>> moduleNames = cache.<List<ModuleEntry>>peek(
+                new Key(server, InventoryKind.MODULE, InventoryCache.ALL))
+            .map(modules -> modules.value().stream()
+                .map(module -> module.item().name())
+                .collect(Collectors.toSet()));
+        Map<String, ExternalSystem> readable = index.externalSystems().stream()
+            .filter(system -> system.systemDiagram().equals(diagram))
+            .collect(Collectors.toMap(ExternalSystem::nodeId, Function.identity()));
+        Map<String, Unreadable> failed = index.unreadable().stream()
+            .filter(item -> item.systemDiagram().equals(Optional.of(diagram)))
+            .collect(Collectors.toMap(item -> item.nodeId().orElseThrow(),
+                Function.identity()));
+        ManagementBounds.Counts counts = new ManagementBounds.Counts();
+        List<ElementEntry> entries = counts.first(nodeIds, SystemDiagramManagement.MAX_ELEMENTS)
+            .stream()
+            .map(nodeId -> readable.containsKey(nodeId)
+                ? entry(readable.get(nodeId), moduleNames, counts)
+                : failedEntry(failed.get(nodeId)))
+            .toList();
+        return new SystemDiagramManagement(entries,
+            moduleNames.isPresent() ? Optional.empty() : Optional.of(moduleListUnavailable(
+                server, owner)), Optional.empty(), collectedAt, read.gateWarnings(), counts.cut);
+    }
+
+    /** A readable element with its first linked names, marked when the module list is known. */
+    private static ElementEntry entry(ExternalSystem system, Optional<Set<String>> moduleNames,
+        ManagementBounds.Counts counts) {
+        List<LinkedModule> linked = counts.first(system.linkedNames(), ElementEntry.MAX_LINKED)
+            .stream()
+            .map(name -> new LinkedModule(name, moduleNames.map(names -> names.contains(name))))
+            .toList();
+        return new ElementEntry(system.element(), system.nodeId(), system.connectorType(),
+            Optional.of(system.settings()), Optional.of(linked), Optional.empty());
+    }
+
+    /** An unreadable element: its name, node id and error (research D-13 next step). */
+    private static ElementEntry failedEntry(Unreadable item) {
+        return new ElementEntry(item.name().orElseThrow(), item.nodeId().orElseThrow(),
+            Optional.empty(), Optional.empty(), Optional.empty(),
+            Optional.of(ManagementMatcher.reasonOf(item)));
+    }
+
+    /** Research D-13: the check never starts the module export. */
+    private static Reason moduleListUnavailable(NodeId server, String owner) {
+        return new Reason(ErrorCode.PRECONDITION_FAILED, ResultLimiter.truncateMessage(
+            "The module list of " + owner + " on " + server + " is not loaded, so the linked"
+                + " names are not checked against it"),
+            "a get_inventory_item or list_inventory call with kind: MODULE loads it; then call"
+                + " again");
     }
 
     /**

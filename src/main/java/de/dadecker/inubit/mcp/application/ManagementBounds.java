@@ -4,12 +4,16 @@ import de.dadecker.inubit.mcp.application.InventoryBounds.Texts;
 import de.dadecker.inubit.mcp.domain.model.ItemBounds;
 import de.dadecker.inubit.mcp.domain.model.ModuleDetail.Property;
 import de.dadecker.inubit.mcp.domain.model.management.Difference;
+import de.dadecker.inubit.mcp.domain.model.management.ElementEntry;
+import de.dadecker.inubit.mcp.domain.model.management.LinkedModule;
 import de.dadecker.inubit.mcp.domain.model.management.ManagementSection;
 import de.dadecker.inubit.mcp.domain.model.management.ManagingElement;
+import de.dadecker.inubit.mcp.domain.model.management.SystemDiagramManagement;
 import de.dadecker.inubit.mcp.domain.model.management.Unreadable;
 import de.dadecker.inubit.mcp.domain.model.partner.DiagramRef;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Predicate;
 import java.util.function.ToIntFunction;
 
@@ -31,6 +35,15 @@ import java.util.function.ToIntFunction;
  *       {@code MANAGED} section keeps at least one.
  *   <li>Every cut sets the section's {@code truncated}.
  * </ul>
+ *
+ * <p>The same for a system diagram's {@code managedModules} (T018, contracts/management-section.md
+ * §2): {@link Counts} cuts its elements to {@link SystemDiagramManagement#MAX_ELEMENTS} and the
+ * linked names of each to {@link ElementEntry#MAX_LINKED} while the detail is built;
+ * {@link #cutTexts(SystemDiagramManagement)} cuts the names (element, node id, connector type,
+ * settings, linked names) and warnings as above; {@link #within(SystemDiagramManagement, int,
+ * ToIntFunction)} cuts the settings of the elements, the last element first, then their linked
+ * names the same way, then drops the last elements; the first element always stays. Every cut
+ * sets its {@code truncated}.
  */
 final class ManagementBounds {
 
@@ -117,9 +130,8 @@ final class ManagementBounds {
             texts.cut(ref.diagramGroup(), ItemBounds.MAX_FIELD_CHARS));
     }
 
-    private static List<ManagingElement> replaced(List<ManagingElement> elements, int index,
-        ManagingElement element) {
-        List<ManagingElement> copy = new ArrayList<>(elements);
+    private static <T> List<T> replaced(List<T> elements, int index, T element) {
+        List<T> copy = new ArrayList<>(elements);
         copy.set(index, element);
         return copy;
     }
@@ -144,5 +156,86 @@ final class ManagementBounds {
             section.collectedAt(), section.systemDiagramsChecked(),
             section.systemDiagramsNotRead(), section.firstNotRead(), elements,
             section.warnings(), section.reason(), true);
+    }
+
+    // --- managedModules of a system diagram (T018) ---------------------------------------------
+
+    /**
+     * Cuts lists to the counts of data-model.md → SystemDiagramManagement and ElementEntry and
+     * remembers whether any was cut.
+     */
+    static final class Counts {
+        boolean cut;
+
+        /** The first {@code max} items of {@code list}. */
+        <T> List<T> first(List<T> list, int max) {
+            if (list.size() <= max) {
+                return list;
+            }
+            cut = true;
+            return List.copyOf(list.subList(0, max));
+        }
+    }
+
+    /** {@code detail} with its texts cut; the same instance when nothing was cut. */
+    static SystemDiagramManagement cutTexts(SystemDiagramManagement detail) {
+        Texts texts = new Texts();
+        int max = ItemBounds.MAX_FIELD_CHARS;
+        List<ElementEntry> elements = detail.elements().stream()
+            .map(entry -> new ElementEntry(texts.cut(entry.element(), max),
+                texts.cut(entry.nodeId(), max), texts.cut(entry.connectorType(), max),
+                entry.settings().map(list -> list.stream()
+                    .map(setting -> names(setting, texts)).toList()),
+                entry.linked().map(list -> list.stream()
+                    .map(module -> new LinkedModule(texts.cut(module.name(), max),
+                        module.found())).toList()),
+                entry.error()))
+            .toList();
+        SystemDiagramManagement cut = new SystemDiagramManagement(elements,
+            detail.moduleListUnavailable(), detail.unavailable(), detail.collectedAt(),
+            texts.cutAll(detail.warnings(), ItemBounds.MAX_MESSAGE_CHARS),
+            detail.truncated() || texts.cut);
+        return texts.cut ? cut : detail;
+    }
+
+    /** {@code detail} within {@code max} chars as far as the steps above go. */
+    static SystemDiagramManagement within(SystemDiagramManagement detail, int max,
+        ToIntFunction<Object> sizeOf) {
+        Predicate<List<ElementEntry>> fits = list ->
+            sizeOf.applyAsInt(with(detail, list)) <= max;
+        List<ElementEntry> entries = new ArrayList<>(detail.elements());
+        for (int i = entries.size() - 1; i >= 0 && !fits.test(entries); i--) {
+            ElementEntry entry = entries.get(i);
+            int index = i;
+            entry.settings().ifPresent(list -> entries.set(index, settings(entry,
+                longestPrefix(list, 0, prefix ->
+                    fits.test(replaced(entries, index, settings(entry, prefix)))))));
+        }
+        for (int i = entries.size() - 1; i >= 0 && !fits.test(entries); i--) {
+            ElementEntry entry = entries.get(i);
+            int index = i;
+            entry.linked().ifPresent(list -> entries.set(index, linked(entry,
+                longestPrefix(list, 0, prefix ->
+                    fits.test(replaced(entries, index, linked(entry, prefix)))))));
+        }
+        List<ElementEntry> kept = longestPrefix(entries, Math.min(1, entries.size()), fits);
+        return kept.equals(detail.elements()) ? detail : with(detail, kept);
+    }
+
+    private static ElementEntry settings(ElementEntry entry, List<Property> settings) {
+        return new ElementEntry(entry.element(), entry.nodeId(), entry.connectorType(),
+            Optional.of(settings), entry.linked(), entry.error());
+    }
+
+    private static ElementEntry linked(ElementEntry entry, List<LinkedModule> linked) {
+        return new ElementEntry(entry.element(), entry.nodeId(), entry.connectorType(),
+            entry.settings(), Optional.of(linked), entry.error());
+    }
+
+    /** {@code detail} with {@code elements}, marked as cut. */
+    private static SystemDiagramManagement with(SystemDiagramManagement detail,
+        List<ElementEntry> elements) {
+        return new SystemDiagramManagement(elements, detail.moduleListUnavailable(),
+            detail.unavailable(), detail.collectedAt(), detail.warnings(), true);
     }
 }

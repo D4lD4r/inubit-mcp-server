@@ -1263,10 +1263,12 @@ class InventoryServiceTest {
                 .plus(grace));
         // feature 018 (FR-015): a technical workflow's partner read adds the read of
         // find_partners (guard wait, detection, system diagram list: 3 x timeout, plus
-        // cliExportTimeout)
+        // cliExportTimeout); feature 026 (research D-5): a system diagram's managed modules add
+        // managementBudget (4 x timeout)
         assertThat(service.itemDeadline(InventoryKind.DIAGRAM, DEV))
             .isEqualTo(probe.plus(export).plus(TIMEOUT.multipliedBy(6))
-                .plus(TIMEOUT.multipliedBy(3)).plus(EXPORT_TIMEOUT).plus(grace));
+                .plus(TIMEOUT.multipliedBy(3)).plus(EXPORT_TIMEOUT)
+                .plus(TIMEOUT.multipliedBy(4)).plus(grace));
         // feature 026 (research D-5): a module's management check adds managementBudget
         // (4 x timeout)
         assertThat(service.itemDeadline(InventoryKind.MODULE, DEV))

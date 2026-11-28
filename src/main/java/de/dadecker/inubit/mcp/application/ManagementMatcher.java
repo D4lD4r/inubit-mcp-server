@@ -152,8 +152,11 @@ public final class ManagementMatcher {
             ? Link.LINKED : Link.NONE;
     }
 
-    /** Research D-13: the first unreadable item's code and message, the next step per kind. */
-    private static Reason reasonOf(Unreadable item) {
+    /**
+     * Research D-13: an unreadable item's code and message, the next step per kind (also the
+     * reason of a system diagram's {@code managedModules}, T018).
+     */
+    static Reason reasonOf(Unreadable item) {
         String nextStep = item.kind() == Unreadable.Kind.DIAGRAM_LIST
             ? DIAGRAM_LIST_NEXT_STEP : SYSTEM_DIAGRAM_NEXT_STEP;
         return new Reason(item.code(), item.message(), nextStep);

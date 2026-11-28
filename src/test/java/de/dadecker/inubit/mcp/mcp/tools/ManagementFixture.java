@@ -78,6 +78,9 @@ public final class ManagementFixture {
             .willReturn(RestFixtures.response("admin-model-node-by-model-sd-ext-system-2", "xml")));
         server.stubFor(get(urlPathEqualTo(MODEL + "nodeByModel/TW-Out/301"))
             .willReturn(RestFixtures.response("admin-model-node-by-model-managed-module", "xml")));
+        // T018: the export metadata of the system diagram's detail (get_inventory_item DIAGRAM)
+        server.stubFor(get(urlPathEqualTo(MODEL + "export/SD-HTTP"))
+            .willReturn(RestFixtures.response("model_export_systemdiagram", "zip")));
     }
 
     /** StartCLI exporting {@code export_modules_management.zip} as the module list. */

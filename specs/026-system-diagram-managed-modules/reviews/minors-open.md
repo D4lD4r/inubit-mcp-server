@@ -15,3 +15,6 @@
 - T015: line wraps in `ModelDetailService.java:107` (Javadoc) and `ModelDetailServiceManagementTest.java:151`.
 - T016: `ReadModelDetailsToolTest.java:383-429` rebuilds ~45 lines of production wiring; move it into `ManagementFixture` (also used by other tests).
 - T016: `ModelDetailsV81ContractTest.java:87` – derive `MODULES` from `NODES` (cosmetic).
+- T018: `ManagementService.forSystemDiagram` NOT_FOUND message differs from research D-8's wording (same meaning); align or update D-8.
+- T018: `InventoryServiceManagementTest.diagram()` leak check covers results only, not logs.
+- T018: `ManagementBounds.cutTexts(SystemDiagramManagement)` also cuts `nodeId` (dead work).

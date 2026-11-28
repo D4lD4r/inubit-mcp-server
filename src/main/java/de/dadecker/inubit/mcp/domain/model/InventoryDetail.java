@@ -1,6 +1,7 @@
 package de.dadecker.inubit.mcp.domain.model;
 
 import de.dadecker.inubit.mcp.domain.model.management.ManagementSection;
+import de.dadecker.inubit.mcp.domain.model.management.SystemDiagramManagement;
 import de.dadecker.inubit.mcp.domain.model.partner.PartnerUsage;
 import java.time.Instant;
 import java.util.List;
@@ -29,6 +30,8 @@ import java.util.Optional;
  *       of the owner's system diagrams whose {@code ReferencableTWFs} name the workflow.
  *   <li>Found modules (feature 026, FR-001): {@code management}, whether a system diagram
  *       manages the module's connection settings centrally.
+ *   <li>System diagrams with external system elements (feature 026, FR-010):
+ *       {@code managedModules}, the modules their external systems manage.
  *   <li>Not found: only {@code server}, {@code kind}, {@code name}, {@code owner} and up to five
  *       {@code similarNames} (Story 3 / AS 5).
  *   <li>There is no "active version": INUBIT 8.1 does not expose one (FR-016).
@@ -37,6 +40,8 @@ import java.util.Optional;
  * @param versions     newest first; absent if unavailable (then {@code unavailable} says why)
  * @param partnerUsage technical workflows only: how the workflow uses the Partner Management
  * @param management   found modules only: whether a system diagram manages the module
+ * @param managedModules system diagrams with external system elements only: the modules they
+ *                     manage
  * @param unavailable  parts that could not be obtained, e.g. the version history
  * @param truncated    true if text or list entries were cut to keep the result bounded
  */
@@ -60,6 +65,7 @@ public record InventoryDetail(
     Optional<List<String>> similarNames,
     Optional<PartnerUsage> partnerUsage,
     Optional<ManagementSection> management,
+    Optional<SystemDiagramManagement> managedModules,
     List<UnavailableInventoryPart> unavailable,
     boolean truncated) {
 
@@ -92,6 +98,7 @@ public record InventoryDetail(
         });
         partnerUsage = partnerUsage == null ? Optional.empty() : partnerUsage;
         management = management == null ? Optional.empty() : management;
+        managedModules = managedModules == null ? Optional.empty() : managedModules;
         unavailable = List.copyOf(unavailable);
     }
 
@@ -102,6 +109,6 @@ public record InventoryDetail(
             Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
             Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
             Optional.empty(), Optional.empty(), Optional.of(similarNames), Optional.empty(),
-            Optional.empty(), List.of(), false);
+            Optional.empty(), Optional.empty(), List.of(), false);
     }
 }
