@@ -13,3 +13,5 @@
 - T012: `GetInventoryItemToolTest.java:576` – negative schema tests only for not_managed+elements; add a parameterized mutate-and-reject test for the other rules.
 - T014: `ManagementSecretLeakTest.java:322-343` – the XML 500 variant only tests the password (tags stay, planted values past 500 chars); compute the excerpt position per variant or document it.
 - T015: line wraps in `ModelDetailService.java:107` (Javadoc) and `ModelDetailServiceManagementTest.java:151`.
+- T016: `ReadModelDetailsToolTest.java:383-429` rebuilds ~45 lines of production wiring; move it into `ManagementFixture` (also used by other tests).
+- T016: `ModelDetailsV81ContractTest.java:87` – derive `MODULES` from `NODES` (cosmetic).

@@ -194,7 +194,7 @@ FR-013…FR-017).
   `security/ModelDetailsSecretLeakTest.java`. Tests first in
   `application/ModelDetailServiceManagementTest.java` (V-7…V-10, V-20) and the existing
   `ModelDetailServiceTest` (unchanged properties)
-- [ ] T016 [US2] `mcp/tools/ReadModelDetailsTool.java` `Module` gains
+- [X] T016 [US2] `mcp/tools/ReadModelDetailsTool.java` `Module` gains
   `Optional<ManagementSection> management`; `src/main/resources/schemas/read_model_details.output.json`
   gains `$defs.Management` identical to T012's. Tests first in `mcp/tools/ReadModelDetailsToolTest.java`
   (schema for all statuses; no section for an `sdExtSystem`; the section's JSON equals
