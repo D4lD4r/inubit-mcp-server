@@ -168,7 +168,7 @@ FR-013…FR-017).
   `managed`, `not_managed`, `unknown`, incomplete `managed`, `unknown` with `firstNotRead`; the
   schema rejects `not_managed` with `elements`)
 - [X] T013 [US1] `src/main/resources/coverage/interface-coverage.tsv`: a comment line above the `GET /model/nodeByModel/{model}/{node}` row (as the comment on line 236) names its use by `get_inventory_item` (the management check) and the check's `modelByName`/`models` reads from `read_model_details`; the state column stays `reachable:read_model_details/module`; regenerate `docs/interface-coverage.md`. Check: the existing coverage/docs consistency tests stay green (no new failing test)
-- [ ] T014 [US1] `security/ManagementSecretLeakTest.java`: `get_inventory_item` with all fixtures;
+- [X] T014 [US1] `security/ManagementSecretLeakTest.java`: `get_inventory_item` with all fixtures;
   none of the planted secrets in results, error excerpts (a 500 body echoing the planted values), log
   lines or the cached `ManagementIndex` (`InventoryCache.peek`) (SC-003, V-18)
 
