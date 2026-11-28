@@ -3,3 +3,5 @@
 - T002: three fixture READMEs (`admin-model-node-by-model-central-backend`, `-sd-ext-system-2`, `-managed-module`) have the probe paragraph inserted mid-sentence.
 - T005: `ExternalSystems.java:65` takes a truncated `Module` entry as a linked name (and line 46 a truncated `ResourceType`); skip it with a warning like a masked one.
 - T007: `ManagementMatcher.java:184` compares values cut by `ItemBounds` (`truncated()`); skip truncated properties on either side.
+- T008: `ManagementService.java:225-254` – an element with a node id that is not 1–10 digits makes the whole load fail; skip such nodes with a sanitized WARN, add a test.
+- T008: `ManagementService.java:171-174` – an interrupted caller gets the "budget reached" text; give it its own `TIMEOUT` reason as `PartnerService.awaitReference`.

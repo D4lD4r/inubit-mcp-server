@@ -126,7 +126,7 @@ FR-013…FR-017).
   first in `application/ManagementMatcherTest.java` covering US1 AS1–AS4, AS6, AS7 (all three
   branches) and the edge cases "no system diagram", "element without `ResourcesLinked`", "masked
   container", "secret settings that differ"
-- [ ] T008 [US1] `application/ManagementService.java` index load (research D-1, D-4, D-5, D-13): gate
+- [X] T008 [US1] `application/ManagementService.java` index load (research D-1, D-4, D-5, D-13): gate
   `MODULE_MANAGEMENT`/READ/REST (refusal → `UNKNOWN` with the gate's reason; any gate warning carried on); system diagrams from the inventory diagram list `(server, DIAGRAM, "all")` filtered to
   `systemdiagram` (a failure → index with the single `DIAGRAM_LIST` item); `diagramDetail` per system
   diagram and `ModelDetailPort.module` per `sdExtSystem` node, each with concurrency 4; every other

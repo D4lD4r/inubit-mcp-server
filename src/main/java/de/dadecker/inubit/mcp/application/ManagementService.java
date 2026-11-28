@@ -1,0 +1,322 @@
+package de.dadecker.inubit.mcp.application;
+
+import de.dadecker.inubit.mcp.application.InventoryCache.Key;
+import de.dadecker.inubit.mcp.application.InventoryCache.Snapshot;
+import de.dadecker.inubit.mcp.domain.model.Capability;
+import de.dadecker.inubit.mcp.domain.model.Channel;
+import de.dadecker.inubit.mcp.domain.model.Durations;
+import de.dadecker.inubit.mcp.domain.model.ErrorCode;
+import de.dadecker.inubit.mcp.domain.model.InventoryItem;
+import de.dadecker.inubit.mcp.domain.model.InventoryKind;
+import de.dadecker.inubit.mcp.domain.model.ModuleDetail;
+import de.dadecker.inubit.mcp.domain.model.ModuleRef;
+import de.dadecker.inubit.mcp.domain.model.NodeId;
+import de.dadecker.inubit.mcp.domain.model.ToolError;
+import de.dadecker.inubit.mcp.domain.model.ToolErrorException;
+import de.dadecker.inubit.mcp.domain.model.management.ExternalSystem;
+import de.dadecker.inubit.mcp.domain.model.management.ExternalSystems;
+import de.dadecker.inubit.mcp.domain.model.management.ManagementIndex;
+import de.dadecker.inubit.mcp.domain.model.management.ManagementSection;
+import de.dadecker.inubit.mcp.domain.model.management.Reason;
+import de.dadecker.inubit.mcp.domain.model.management.Unreadable;
+import de.dadecker.inubit.mcp.domain.model.partner.DiagramRef;
+import de.dadecker.inubit.mcp.domain.port.GatewayFactory;
+import de.dadecker.inubit.mcp.domain.port.InventoryPort.DiagramDetail;
+import java.time.Clock;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.function.Function;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * Whether a system diagram manages a module (feature 026, data-model.md → ManagementService).
+ * T008: the index load.
+ *
+ * <ul>
+ *   <li>Gate {@code MODULE_MANAGEMENT} (READ, REST): a refusal is no index, but an
+ *       {@code UNKNOWN} section with the gate's reason (FR-015); the gate's warnings are carried
+ *       on.
+ *   <li>The system diagrams come from the inventory diagram list {@code (server, DIAGRAM, "all")}
+ *       of the shared {@link InventoryCache}, filtered to {@code systemdiagram}; a failed list is
+ *       an index with the single {@code DIAGRAM_LIST} item (research D-13).
+ *   <li>Per system diagram its element list ({@code diagramDetail}), then per {@code sdExtSystem}
+ *       element its module detail ({@code ModelDetailPort.module}), each round at most
+ *       {@value #CONCURRENCY} reads at a time on virtual threads (research D-1, D-5). Every
+ *       failure is an {@link Unreadable} and the rest is still read.
+ *   <li>Cached under {@code (server, DIAGRAM, "management:<owner>")}; an incomplete index is
+ *       served to the callers of its load and then discarded (research D-4).
+ *   <li>The load runs on its own virtual thread; the caller waits at most its budget, then gets
+ *       {@code TIMEOUT} while the load goes on and fills the cache (research D-5).
+ *   <li>Never calls {@code listModules} (research D-13).
+ * </ul>
+ */
+public final class ManagementService {
+
+    /** How many reads of one round run at once per load. */
+    static final int CONCURRENCY = 4;
+
+    private static final Logger LOG = LoggerFactory.getLogger(ManagementService.class);
+    private static final String SYSTEM_DIAGRAM = "systemdiagram";
+    private static final String EXTERNAL_SYSTEM = "sdExtSystem";
+    private static final String SCOPE = "management:";
+
+    /**
+     * What an index load gives: the index, or the reason there is none (gate refused, budget
+     * reached); exactly one of them is present.
+     *
+     * @param gateWarnings the version gate's warnings; empty when the gate refused
+     */
+    record IndexRead(Optional<ManagementIndex> index, Optional<Reason> unavailable,
+        List<String> gateWarnings) {
+
+        IndexRead {
+            Objects.requireNonNull(index, "index");
+            Objects.requireNonNull(unavailable, "unavailable");
+            gateWarnings = List.copyOf(gateWarnings);
+            if (index.isPresent() == unavailable.isPresent()) {
+                throw new IllegalArgumentException("exactly one of index and unavailable");
+            }
+        }
+
+        /**
+         * The {@code UNKNOWN} section of a read without index (data-model.md → ManagementSection,
+         * state rules): the reason, no {@code collectedAt}, no {@code firstNotRead}.
+         *
+         * @throws IllegalStateException if there is an index
+         */
+        ManagementSection unknown(String owner) {
+            Reason reason = unavailable.orElseThrow(() ->
+                new IllegalStateException("the read has an index"));
+            return new ManagementSection(ManagementSection.Status.UNKNOWN, false,
+                Optional.of(owner), Optional.empty(), 0, 0, Optional.empty(), List.of(),
+                gateWarnings, Optional.of(reason), false);
+        }
+    }
+
+    /** An {@code sdExtSystem} node of a system diagram. */
+    private record Element(DiagramRef systemDiagram, ModuleRef node) {
+    }
+
+    private final GatewayFactory gateways;
+    private final InventoryCache cache;
+    private final VersionGate gate;
+    private final Function<NodeId, Duration> timeouts;
+    private final Clock clock;
+
+    /**
+     * @param cache    the inventory cache shared with {@code InventoryService}
+     * @param timeouts the REST timeout of each server
+     * @param clock    the cache's clock, for {@link ManagementIndex#collectedAt()}
+     */
+    public ManagementService(GatewayFactory gateways, InventoryCache cache, VersionGate gate,
+        Function<NodeId, Duration> timeouts, Clock clock) {
+        this.gateways = Objects.requireNonNull(gateways, "gateways");
+        this.cache = Objects.requireNonNull(cache, "cache");
+        this.gate = Objects.requireNonNull(gate, "gate");
+        this.timeouts = Objects.requireNonNull(timeouts, "timeouts");
+        this.clock = Objects.requireNonNull(clock, "clock");
+    }
+
+    /**
+     * {@code managementBudget = 4 × timeout} (research D-5): the diagram list, the element lists,
+     * the element details and the module's own properties, one round each.
+     */
+    public Duration managementBudget(NodeId server) {
+        return timeouts.apply(server).multipliedBy(4);
+    }
+
+    /**
+     * The management index of {@code owner} on {@code server}, from the cache or loaded on a
+     * virtual thread, waiting at most {@code budget}.
+     *
+     * @param refresh bypass the cached diagram list and index
+     */
+    IndexRead index(NodeId server, String owner, boolean refresh, Duration budget) {
+        List<String> gateWarnings;
+        try {
+            gateWarnings = gate.admit(server, Capability.MODULE_MANAGEMENT, Capability.Kind.READ,
+                Set.of(Channel.REST)).warnings();
+        } catch (ToolErrorException e) {
+            return new IndexRead(Optional.empty(), Optional.of(reason(e.error())), List.of());
+        }
+        CompletableFuture<ManagementIndex> load = new CompletableFuture<>();
+        Thread.ofVirtual().name("management-index " + server).start(() -> {
+            try {
+                load.complete(cached(server, owner, refresh));
+            } catch (RuntimeException | Error e) {
+                load.completeExceptionally(e);
+            }
+        });
+        try {
+            return new IndexRead(Optional.of(load.get(budget.toNanos(), TimeUnit.NANOSECONDS)),
+                Optional.empty(), gateWarnings);
+        } catch (TimeoutException e) {
+            return new IndexRead(Optional.empty(), Optional.of(timeout(server, budget)),
+                gateWarnings);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return new IndexRead(Optional.empty(), Optional.of(timeout(server, budget)),
+                gateWarnings);
+        } catch (ExecutionException e) {
+            if (e.getCause() instanceof ToolErrorException tool) {
+                return new IndexRead(Optional.empty(), Optional.of(reason(tool.error())),
+                    gateWarnings);
+            }
+            if (e.getCause() instanceof RuntimeException runtime) {
+                throw runtime;
+            }
+            throw (Error) e.getCause();
+        }
+    }
+
+    private ManagementIndex cached(NodeId server, String owner, boolean refresh) {
+        Key key = new Key(server, InventoryKind.DIAGRAM, SCOPE + owner);
+        Snapshot<ManagementIndex> snapshot = cache.get(key, refresh,
+            () -> load(server, owner, refresh));
+        if (!snapshot.value().complete()) {
+            cache.discard(key, snapshot);
+        }
+        return snapshot.value();
+    }
+
+    private ManagementIndex load(NodeId server, String owner, boolean refresh) {
+        long started = System.nanoTime();
+        List<DiagramRef> systemDiagrams;
+        try {
+            systemDiagrams = cache.<List<InventoryItem>>get(
+                    new Key(server, InventoryKind.DIAGRAM, InventoryCache.ALL), refresh,
+                    () -> gateways.inventory(server).listDiagrams(owner))
+                .value().stream()
+                .filter(item -> item.type().equalsIgnoreCase(SYSTEM_DIAGRAM))
+                .map(item -> new DiagramRef(item.name(), item.group()))
+                .toList();
+        } catch (ToolErrorException e) {
+            return logged(server, started, new ManagementIndex(owner, List.of(), List.of(),
+                List.of(new Unreadable(Unreadable.Kind.DIAGRAM_LIST, Optional.empty(),
+                    Optional.empty(), Optional.empty(), e.error().code(),
+                    message(e.error()))), Map.of(), clock.instant()));
+        }
+        List<ExternalSystem> externalSystems = new ArrayList<>();
+        List<Unreadable> unreadable = new ArrayList<>();
+        Map<DiagramRef, List<String>> elementNodeIds = new LinkedHashMap<>();
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            List<Future<DiagramDetail>> details = readAll(executor, systemDiagrams,
+                sd -> gateways.inventory(server).diagramDetail(owner, sd.name()));
+            List<Element> elements = new ArrayList<>();
+            for (int i = 0; i < systemDiagrams.size(); i++) {
+                DiagramRef sd = systemDiagrams.get(i);
+                try {
+                    // the element list's order, whatever order the reads finish in
+                    List<ModuleRef> ext = await(details.get(i)).modules().stream()
+                        .filter(node -> node.type().equals(EXTERNAL_SYSTEM))
+                        .toList();
+                    if (!ext.isEmpty()) {
+                        elementNodeIds.put(sd, ext.stream().map(ModuleRef::nodeId).toList());
+                    }
+                    ext.forEach(node -> elements.add(new Element(sd, node)));
+                } catch (ToolErrorException e) {
+                    unreadable.add(new Unreadable(Unreadable.Kind.SYSTEM_DIAGRAM,
+                        Optional.of(sd.name()), Optional.empty(), Optional.empty(),
+                        e.error().code(), message(e.error())));
+                }
+            }
+            List<Future<ModuleDetail>> modules = readAll(executor, elements,
+                element -> gateways.modelDetails(server).module(element.systemDiagram().name(),
+                    element.node().nodeId()));
+            for (int i = 0; i < elements.size(); i++) {
+                Element element = elements.get(i);
+                try {
+                    ExternalSystems.Result result = ExternalSystems.from(element.systemDiagram(),
+                        element.node(), await(modules.get(i)));
+                    result.warnings().forEach(warning -> LOG.warn("Management index of {}: {}",
+                        server, LogText.loggable(warning)));
+                    externalSystems.add(result.system());
+                } catch (ToolErrorException e) {
+                    unreadable.add(new Unreadable(Unreadable.Kind.ELEMENT,
+                        Optional.of(element.node().name()), Optional.of(element.systemDiagram()),
+                        Optional.of(element.node().nodeId()), e.error().code(),
+                        message(e.error())));
+                }
+            }
+        }
+        return logged(server, started, new ManagementIndex(owner, systemDiagrams,
+            externalSystems, unreadable, elementNodeIds, clock.instant()));
+    }
+
+    /** Starts one read per item, at most {@value #CONCURRENCY} running at once. */
+    private static <T, R> List<Future<R>> readAll(ExecutorService executor, List<T> items,
+        Function<T, R> read) {
+        Semaphore permits = new Semaphore(CONCURRENCY);
+        return items.stream().map(item -> executor.submit(() -> {
+            permits.acquire();
+            try {
+                return read.apply(item);
+            } finally {
+                permits.release();
+            }
+        })).toList();
+    }
+
+    /**
+     * The read's value.
+     *
+     * @throws ToolErrorException its failure; {@code INTERNAL} for an unexpected one (its message
+     *     is not taken), {@code TIMEOUT} if the load was interrupted
+     */
+    private static <R> R await(Future<R> read) {
+        try {
+            return read.get();
+        } catch (ExecutionException e) {
+            if (e.getCause() instanceof ToolErrorException tool) {
+                throw tool;
+            }
+            throw new ToolErrorException(ToolError.of(ErrorCode.INTERNAL, "The read failed ("
+                    + e.getCause().getClass().getSimpleName() + ")",
+                "An unexpected error in the MCP server", "Retry with refresh: true"));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new ToolErrorException(ToolError.of(ErrorCode.TIMEOUT,
+                "The read was interrupted", "The load was stopped", "Retry in a moment"));
+        }
+    }
+
+    private ManagementIndex logged(NodeId server, long started, ManagementIndex index) {
+        LOG.debug("Management index of {} for owner {}: {} system diagrams, {} external systems,"
+                + " {} unreadable, {} ms", server, LogText.loggable(index.owner()),
+            index.systemDiagrams().size(), index.externalSystems().size(),
+            index.unreadable().size(),
+            Duration.ofNanos(System.nanoTime() - started).toMillis());
+        return index;
+    }
+
+    private static Reason timeout(NodeId server, Duration budget) {
+        return new Reason(ErrorCode.TIMEOUT, "The system diagrams of " + server
+            + " were not read within " + Durations.human(budget)
+            + "; the read goes on and fills the cache", "Retry in a moment");
+    }
+
+    /** The error's code, message and next step; never its excerpt. */
+    private static Reason reason(ToolError error) {
+        return new Reason(error.code(), message(error),
+            ResultLimiter.truncateMessage(error.nextStep()));
+    }
+
+    private static String message(ToolError error) {
+        return ResultLimiter.truncateMessage(error.message());
+    }
+}
