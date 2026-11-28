@@ -159,7 +159,7 @@ FR-013…FR-017).
   the test; V-6's branches "types differ" and "none match" run only in T007. Tests first in
   `application/InventoryServiceManagementTest.java` through WireMock (V-1…V-6, V-17) and the existing
   `InventoryServiceTest` (deadline arithmetic); leak check
-- [ ] T011 [US1] `application/ManagementBounds.java` and `application/InventoryBounds.java`: cut the
+- [X] T011 [US1] `application/ManagementBounds.java` and `application/InventoryBounds.java`: cut the
   module item's `management` per research D-10 (settings per `ItemBounds`, warnings, `truncated`).
   Tests first in `application/InventoryBoundsTest.java`
 - [ ] T012 [US1] `src/main/resources/schemas/get_inventory_item.output.json`: `$defs.Management` per

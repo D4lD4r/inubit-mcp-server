@@ -8,3 +8,4 @@
 - T009: `ManagementServiceTest.anOwnPropertiesReadBeyondTheRemainingBudgetIsATimeoutAndIsStopped` does not prove the remaining (not the full) budget is used; delay the index read and check the total wait.
 - T009: `ManagementService.java:62` – a supplier returning `null` fails `forModule`; treat it as `INTERNAL` or document the non-null contract.
 - T010: `InventoryServiceManagementTest.java:154-156` leak check covers only results (logs/excerpts left to T014).
+- T011: `ManagementBounds.java:83` – the size floor (one element, warnings/reasons untouched) can exceed the 25 % share at the minimum budget; document it or pin the realistic case with a size assertion.

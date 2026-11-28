@@ -55,7 +55,7 @@ Where:
 | `elements[].comparisonUnavailable` | when the module's own properties could not be read | `{code, message, nextStep}` |
 | `warnings` | always (may be `[]`) | `managed more than once`, `cannot be attributed to a single module`, `type does not match`, `module list not loaded; names are not checked for duplicates …` (research D-13), `incomplete: further management cannot be ruled out`, and the version gate's warnings, if any |
 | `reason` | `unknown` only | `{code, message, nextStep}`, e.g. `NOT_CONFIGURED`, `UNSUPPORTED_VERSION`, `TIMEOUT` ("the read goes on and fills the cache"), `NOT_FOUND` ("diagram does not belong to the configured owner"), or the code and message of `firstNotRead` for an incomplete index without a link, with the fixed next step per kind (research D-13) |
-| `truncated` | always | `elements` or a list inside was cut |
+| `truncated` | always | `elements`, a list inside or a text inside was cut (research D-10) |
 
 Schema rules (`get_inventory_item.output.json` `$defs.Management`, `read_model_details.output.json`
 `$defs.Management`, identical; both tools serialize the same domain record through `ResultJson`):
