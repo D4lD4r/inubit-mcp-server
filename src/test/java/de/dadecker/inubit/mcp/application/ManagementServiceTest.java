@@ -25,6 +25,7 @@ import de.dadecker.inubit.mcp.domain.model.ToolError;
 import de.dadecker.inubit.mcp.domain.model.ToolErrorException;
 import de.dadecker.inubit.mcp.domain.model.VersionRange;
 import de.dadecker.inubit.mcp.domain.model.VersionSetting;
+import de.dadecker.inubit.mcp.domain.model.management.Difference;
 import de.dadecker.inubit.mcp.domain.model.management.ExternalSystem;
 import de.dadecker.inubit.mcp.domain.model.management.ManagementIndex;
 import de.dadecker.inubit.mcp.domain.model.management.ManagementSection;
@@ -53,6 +54,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -62,6 +64,8 @@ import org.slf4j.LoggerFactory;
 /**
  * T008 (feature 026, research D-1, D-4, D-5, D-13): the index load of {@link ManagementService}
  * with fake ports and a {@link MutableClock} — quickstart V-5, V-15, V-16, V-17, V-19, V-21.
+ * T009 (research D-6): {@code forModule}, the own properties only for a managed module and within
+ * the remaining budget.
  */
 @Timeout(30)
 class ManagementServiceTest {
@@ -465,7 +469,205 @@ class ManagementServiceTest {
         assertThat(logs.list).isEmpty();
     }
 
+    // --- forModule (T009) ----------------------------------------------------------------------
+
+    @Test
+    void aManagedModuleIsComparedWithItsOwnProperties() {
+        OwnSupplier own = new OwnSupplier(() -> List.of(
+            Property.shown("ServerName", "String", "https://local.example.test", false)));
+
+        ManagementSection section = service(FakeVersionDetection.pinned81())
+            .forModule(NODE, OWNER, target("TW-Backend", own), false, BUDGET);
+
+        assertThat(section.status()).isEqualTo(Status.MANAGED);
+        assertThat(section.elements()).singleElement().satisfies(element -> {
+            assertThat(element.element()).isEqualTo(BACKEND.name());
+            assertThat(element.differing()).containsExactly(new Difference("ServerName",
+                SERVER_NAME, "https://local.example.test"));
+            assertThat(element.comparisonUnavailable()).isEmpty();
+        });
+        assertThat(own.calls).hasValue(1);
+    }
+
+    @Test
+    void aModuleNotManagedDoesNotReadItsOwnProperties() {
+        OwnSupplier own = OwnSupplier.mustNotBeCalled();
+
+        ManagementSection section = service(FakeVersionDetection.pinned81())
+            .forModule(NODE, OWNER, target("TW-Elsewhere", own), false, BUDGET);
+
+        assertThat(section.status()).isEqualTo(Status.NOT_MANAGED);
+        assertThat(own.calls).hasValue(0);
+    }
+
+    @Test
+    void anUnknownModuleOfAnIncompleteIndexDoesNotReadItsOwnProperties() {
+        server.detailFailures.put(ARCHIVE.nodeId(), failure(ErrorCode.UNEXPECTED_RESPONSE,
+            "HTTP 500"));
+        OwnSupplier own = OwnSupplier.mustNotBeCalled();
+
+        ManagementSection section = service(FakeVersionDetection.pinned81())
+            .forModule(NODE, OWNER, target("TW-Archive", own), false, BUDGET);
+
+        assertThat(section.status()).isEqualTo(Status.UNKNOWN);
+        assertThat(section.firstNotRead()).isPresent();
+        assertThat(own.calls).hasValue(0);
+    }
+
+    @Test
+    void aRefusedGateIsUnknownWithoutReadingTheOwnProperties() {
+        NodeVersions versions = new NodeVersions(clock, node -> VersionSetting.V9_0,
+            node -> Duration.ofMinutes(10));
+        VersionGate gate = FakeVersionDetection.gateWithoutClients(versions,
+            new FakeVersionDetection(versions), CapabilityMatrix.production());
+        OwnSupplier own = OwnSupplier.mustNotBeCalled();
+
+        ManagementSection section = service(gate)
+            .forModule(NODE_90, OWNER, target("TW-Backend", own), false, BUDGET);
+
+        assertThat(section.status()).isEqualTo(Status.UNKNOWN);
+        assertThat(section.reason()).hasValueSatisfying(reason ->
+            assertThat(reason.code()).isEqualTo(ErrorCode.UNSUPPORTED_VERSION));
+        assertThat(section.owner()).contains(OWNER);
+        assertThat(own.calls).hasValue(0);
+    }
+
+    @Test
+    void anIndexBeyondTheBudgetIsUnknownWithoutReadingTheOwnProperties() {
+        CountDownLatch release = new CountDownLatch(1);
+        server.detailWaits.put(ARCHIVE.nodeId(), release);
+        OwnSupplier own = OwnSupplier.mustNotBeCalled();
+        try {
+            ManagementSection section = service(FakeVersionDetection.pinned81())
+                .forModule(NODE, OWNER, target("TW-Backend", own), false, Duration.ofMillis(200));
+
+            assertThat(section.status()).isEqualTo(Status.UNKNOWN);
+            assertThat(section.reason()).hasValueSatisfying(reason ->
+                assertThat(reason.code()).isEqualTo(ErrorCode.TIMEOUT));
+            assertThat(section.firstNotRead()).isEmpty();
+        } finally {
+            release.countDown();
+        }
+        assertThat(own.calls).hasValue(0);
+    }
+
+    @Test
+    void aFailedOwnPropertiesReadMakesTheComparisonUnavailableWithoutTheExcerpt() {
+        OwnSupplier own = new OwnSupplier(() -> {
+            throw new ToolErrorException(ToolError.of(ErrorCode.NOT_FOUND,
+                    "y".repeat(ItemBounds.MAX_MESSAGE_CHARS + 50), "cause",
+                    "Check the module with get_inventory_item")
+                .withExcerpt("password=" + EXCERPT_SECRET));
+        });
+
+        ManagementSection section = service(FakeVersionDetection.pinned81())
+            .forModule(NODE, OWNER, target("TW-Backend", own), false, BUDGET);
+
+        assertThat(section.status()).as("status and elements are unaffected")
+            .isEqualTo(Status.MANAGED);
+        assertThat(section.elements()).singleElement().satisfies(element -> {
+            assertThat(element.settings()).isNotEmpty();
+            assertThat(element.differing()).isEmpty();
+            assertThat(element.comparisonUnavailable()).hasValueSatisfying(reason -> {
+                assertThat(reason.code()).isEqualTo(ErrorCode.NOT_FOUND);
+                assertThat(reason.message()).hasSize(ItemBounds.MAX_MESSAGE_CHARS)
+                    .endsWith(ItemBounds.TRUNCATION_MARKER).doesNotContain(EXCERPT_SECRET);
+                assertThat(reason.nextStep()).isEqualTo("Check the module with get_inventory_item");
+            });
+        });
+    }
+
+    @Test
+    void anUnexpectedFailureOfTheOwnPropertiesReadIsAnInternalReason() {
+        OwnSupplier own = new OwnSupplier(() -> {
+            throw new IllegalStateException("parser bug");
+        });
+
+        ManagementSection section = service(FakeVersionDetection.pinned81())
+            .forModule(NODE, OWNER, target("TW-Backend", own), false, BUDGET);
+
+        assertThat(section.status()).isEqualTo(Status.MANAGED);
+        assertThat(section.elements().get(0).comparisonUnavailable())
+            .hasValueSatisfying(reason -> {
+                assertThat(reason.code()).isEqualTo(ErrorCode.INTERNAL);
+                assertThat(reason.message()).doesNotContain("parser bug");
+            });
+    }
+
+    @Test
+    void anOwnPropertiesReadBeyondTheRemainingBudgetIsATimeoutAndIsStopped() throws Exception {
+        CountDownLatch release = new CountDownLatch(1);
+        CountDownLatch interrupted = new CountDownLatch(1);
+        OwnSupplier own = new OwnSupplier(() -> {
+            try {
+                release.await(20, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                interrupted.countDown();
+            }
+            return List.of();
+        });
+        Duration budget = Duration.ofMillis(500);
+        long started = System.nanoTime();
+        try {
+            ManagementSection section = service(FakeVersionDetection.pinned81())
+                .forModule(NODE, OWNER, target("TW-Backend", own), false, budget);
+
+            assertThat(Duration.ofNanos(System.nanoTime() - started))
+                .as("waits no longer than the budget").isLessThan(Duration.ofSeconds(5));
+            assertThat(section.status()).isEqualTo(Status.MANAGED);
+            assertThat(section.elements().get(0).comparisonUnavailable())
+                .hasValueSatisfying(reason -> {
+                    assertThat(reason.code()).isEqualTo(ErrorCode.TIMEOUT);
+                    assertThat(reason.message()).contains("TW-Backend", "dev/node1");
+                });
+            assertThat(interrupted.await(5, TimeUnit.SECONDS))
+                .as("the read is not cached, so it is stopped").isTrue();
+        } finally {
+            release.countDown();
+        }
+    }
+
+    @Test
+    void noRemainingBudgetIsATimeoutWithoutReadingTheOwnProperties() {
+        OwnSupplier own = OwnSupplier.mustNotBeCalled();
+
+        OwnProperties result = service(FakeVersionDetection.pinned81())
+            .ownProperties(NODE, target("TW-Backend", own), Duration.ZERO);
+
+        assertThat(result.unavailable()).hasValueSatisfying(reason ->
+            assertThat(reason.code()).isEqualTo(ErrorCode.TIMEOUT));
+        assertThat(own.calls).hasValue(0);
+    }
+
     // --- helpers -------------------------------------------------------------------------------
+
+    /** The module list is not at hand: every module of the name is linked (research D-3). */
+    private static ModuleTarget target(String name, OwnSupplier own) {
+        return new ModuleTarget(name, Optional.empty(), Optional.empty(), own);
+    }
+
+    /** Counts the own-properties reads. */
+    private static final class OwnSupplier implements Supplier<List<Property>> {
+
+        final AtomicInteger calls = new AtomicInteger();
+        private final Supplier<List<Property>> read;
+
+        OwnSupplier(Supplier<List<Property>> read) {
+            this.read = read;
+        }
+
+        static OwnSupplier mustNotBeCalled() {
+            return new OwnSupplier(() -> {
+                throw new AssertionError("the own properties must not be read");
+            });
+        }
+
+        @Override
+        public List<Property> get() {
+            calls.incrementAndGet();
+            return read.get();
+        }
+    }
 
     private ManagementService service(VersionGate gate) {
         return new ManagementService(server, cache, gate, node -> TIMEOUT, clock);

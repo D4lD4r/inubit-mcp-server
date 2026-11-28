@@ -45,7 +45,7 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Whether a system diagram manages a module (feature 026, data-model.md → ManagementService).
- * T008: the index load.
+ * T008: the index load; T009: the section of one module ({@link #forModule}).
  *
  * <ul>
  *   <li>Gate {@code MODULE_MANAGEMENT} (READ, REST): a refusal is no index, but an
@@ -138,6 +138,72 @@ public final class ManagementService {
      */
     public Duration managementBudget(NodeId server) {
         return timeouts.apply(server).multipliedBy(4);
+    }
+
+    /**
+     * The management section of {@code target} (data-model.md → ManagementMatcher): the index,
+     * {@link ManagementMatcher#match}, and only for a {@code MANAGED} module its own properties
+     * and {@link ManagementMatcher#compare}. Index wait and own-properties read together take at
+     * most {@code budget} (research D-5); a failed or late own-properties read only makes the
+     * comparison unavailable (research D-6).
+     *
+     * @param refresh bypass the cached diagram list and index
+     */
+    public ManagementSection forModule(NodeId server, String owner, ModuleTarget target,
+        boolean refresh, Duration budget) {
+        long started = System.nanoTime();
+        IndexRead read = index(server, owner, refresh, budget);
+        if (read.index().isEmpty()) {
+            return read.unknown(owner);
+        }
+        ManagementSection section = ManagementMatcher.match(read.index().get(), target,
+            read.gateWarnings());
+        if (section.status() != ManagementSection.Status.MANAGED) {
+            return section;
+        }
+        Duration remaining = budget.minusNanos(System.nanoTime() - started);
+        return ManagementMatcher.compare(section, ownProperties(server, target, remaining));
+    }
+
+    /**
+     * The module's own properties, read on a virtual thread and waited for at most
+     * {@code remaining}; nothing is read when nothing remains. A late read is interrupted, since
+     * its result is not cached. A {@code ToolErrorException} becomes its reason, an unexpected
+     * failure {@code INTERNAL} (its message is not taken), a late read {@code TIMEOUT}.
+     */
+    OwnProperties ownProperties(NodeId server, ModuleTarget target, Duration remaining) {
+        if (!remaining.isPositive()) {
+            return OwnProperties.unavailable(ownPropertiesTimeout(server, target, Duration.ZERO));
+        }
+        CompletableFuture<List<ModuleDetail.Property>> read = new CompletableFuture<>();
+        Thread thread = Thread.ofVirtual().name("management-own " + server).start(() -> {
+            try {
+                read.complete(target.ownProperties().get());
+            } catch (RuntimeException | Error e) {
+                read.completeExceptionally(e);
+            }
+        });
+        try {
+            return OwnProperties.of(read.get(remaining.toNanos(), TimeUnit.NANOSECONDS));
+        } catch (TimeoutException e) {
+            thread.interrupt();
+            return OwnProperties.unavailable(ownPropertiesTimeout(server, target, remaining));
+        } catch (InterruptedException e) {
+            thread.interrupt();
+            Thread.currentThread().interrupt();
+            return OwnProperties.unavailable(ownPropertiesTimeout(server, target, remaining));
+        } catch (ExecutionException e) {
+            if (e.getCause() instanceof ToolErrorException tool) {
+                return OwnProperties.unavailable(reason(tool.error()));
+            }
+            if (e.getCause() instanceof RuntimeException) {
+                return OwnProperties.unavailable(new Reason(ErrorCode.INTERNAL,
+                    "The module's own properties could not be read ("
+                        + e.getCause().getClass().getSimpleName() + ")",
+                    "Retry with refresh: true"));
+            }
+            throw (Error) e.getCause();
+        }
     }
 
     /**
@@ -308,6 +374,13 @@ public final class ManagementService {
         return new Reason(ErrorCode.TIMEOUT, "The system diagrams of " + server
             + " were not read within " + Durations.human(budget)
             + "; the read goes on and fills the cache", "Retry in a moment");
+    }
+
+    private static Reason ownPropertiesTimeout(NodeId server, ModuleTarget target,
+        Duration remaining) {
+        return new Reason(ErrorCode.TIMEOUT, ResultLimiter.truncateMessage("The own properties of '"
+            + target.name() + "' on " + server + " were not read within the remaining "
+            + Durations.human(remaining) + " of the budget"), "Retry in a moment");
     }
 
     /** The error's code, message and next step; never its excerpt. */
