@@ -541,9 +541,6 @@ final class Wiring implements AutoCloseable {
         // feature 022 (US2): the user reads of one server, gated per view by the coverage list
         this.readUsers = new ReadUsersTool(new UserReadService(targets, versionGate,
             gateways::userDirectory));
-        // feature 022 (US3): one module or the libraries of one server, gated per action
-        this.readModelDetails = new ReadModelDetailsTool(new ModelDetailService(targets,
-            versionGate, gateways::modelDetails));
         // feature 020 (FR-011): the configured credentials are replaced before the masking
         this.readQueueEntry = new ReadQueueEntryTool(new QueueEntryService(targets,
             id -> byId.get(id).queueEntryRead(), versionGate, gateways::processes,
@@ -569,6 +566,11 @@ final class Wiring implements AutoCloseable {
             id -> byId.get(id).cliExportTimeout(), id -> byId.get(id).cliTimeout(),
             CliRunner.KILL_GRACE.multipliedBy(2), ResultJson::size, terms, versionGate,
             secretTiming, partners, management);
+        // feature 022 (US3): one module or the libraries of one server, gated per action;
+        // feature 026 (FR-009): a module's management section through the same cache
+        this.readModelDetails = new ReadModelDetailsTool(new ModelDetailService(targets,
+            versionGate, gateways::modelDetails, gateways::inventory, inventoryCache,
+            id -> byId.get(id).inventory().owner(), management));
         // feature 010 (research R-16): built per lookup, so that the account of an AWS node is
         // the username fetched after startup; a lookup never fetches. Unknown ids give null,
         // which the guard treats as no write access

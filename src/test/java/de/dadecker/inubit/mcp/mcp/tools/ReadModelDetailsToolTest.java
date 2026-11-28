@@ -4,6 +4,8 @@ import static de.dadecker.inubit.mcp.mcp.tools.DiagnosisToolFixture.assertMatche
 import static de.dadecker.inubit.mcp.mcp.tools.DiagnosisToolFixture.toolError;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.dadecker.inubit.mcp.application.InventoryCache;
+import de.dadecker.inubit.mcp.application.ManagementService;
 import de.dadecker.inubit.mcp.application.ModelDetailService;
 import de.dadecker.inubit.mcp.application.NodeVersions;
 import de.dadecker.inubit.mcp.application.TargetResolver;
@@ -104,8 +106,15 @@ class ReadModelDetailsToolTest {
                 throw new AssertionError("no client probe expected for " + node);
             }, TestClientSelection.of(DEV1::equals), node -> Duration.ZERO,
             Terminology.DEFAULT, false, InterfaceCoverage.load(new StringReader(LIST)));
+        // no owner: the management check (feature 026) contacts nothing
+        InventoryCache cache = new InventoryCache(Clock.systemUTC(),
+            node -> Duration.ofMinutes(10));
         client = McpTestClient.start(List.of(new ReadModelDetailsTool(new ModelDetailService(
-            new TargetResolver(List.of(DEV1)), gate, node -> port))), new SecretScrubber());
+            new TargetResolver(List.of(DEV1)), gate, node -> port, node -> {
+                throw new AssertionError("no diagram list expected for " + node);
+            }, cache, node -> Optional.empty(), new ManagementService(
+                new FakeVersionDetection(versions), cache, gate, node -> Duration.ofSeconds(2),
+                Clock.systemUTC())))), new SecretScrubber());
         client.initialize();
     }
 

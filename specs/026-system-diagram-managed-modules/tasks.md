@@ -180,7 +180,7 @@ FR-013…FR-017).
 
 **Independent Test**: quickstart V-7…V-10, V-15, V-20.
 
-- [ ] T015 [US2] `application/ModelDetailService.java` (research D-7, D-13): `module(...)` returns
+- [X] T015 [US2] `application/ModelDetailService.java` (research D-7, D-13): `module(...)` returns
   `Read<ManagedModuleDetail>` (new `application/ManagedModuleDetail.java`, data-model.md
   "ManagedModuleDetail"), mapped by `ReadModelDetailsTool` to `Result.module`; owner per server,
   diagram-list check, `ManagementService.forModule` with a `ModuleTarget` from the cached module list

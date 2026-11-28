@@ -215,8 +215,7 @@ public final class ManagementService {
     IndexRead index(NodeId server, String owner, boolean refresh, Duration budget) {
         List<String> gateWarnings;
         try {
-            gateWarnings = gate.admit(server, Capability.MODULE_MANAGEMENT, Capability.Kind.READ,
-                Set.of(Channel.REST)).warnings();
+            gateWarnings = admit(server);
         } catch (ToolErrorException e) {
             return new IndexRead(Optional.empty(), Optional.of(reason(e.error())), List.of());
         }
@@ -248,6 +247,17 @@ public final class ManagementService {
             }
             throw (Error) e.getCause();
         }
+    }
+
+    /**
+     * Admits the check of {@code server} through the gate ({@code MODULE_MANAGEMENT}, READ, REST).
+     *
+     * @return the gate's warnings
+     * @throws ToolErrorException the gate's refusal; {@link #reason} makes it the section's reason
+     */
+    List<String> admit(NodeId server) {
+        return gate.admit(server, Capability.MODULE_MANAGEMENT, Capability.Kind.READ,
+            Set.of(Channel.REST)).warnings();
     }
 
     private ManagementIndex cached(NodeId server, String owner, boolean refresh) {
@@ -384,7 +394,7 @@ public final class ManagementService {
     }
 
     /** The error's code, message and next step; never its excerpt. */
-    private static Reason reason(ToolError error) {
+    static Reason reason(ToolError error) {
         return new Reason(error.code(), message(error),
             ResultLimiter.truncateMessage(error.nextStep()));
     }

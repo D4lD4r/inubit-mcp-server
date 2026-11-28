@@ -37,6 +37,8 @@ import de.dadecker.inubit.mcp.application.ArchiveExportService;
 import de.dadecker.inubit.mcp.application.ArchiveFolderWriter;
 import de.dadecker.inubit.mcp.application.DiagnosisService;
 import de.dadecker.inubit.mcp.application.FanOut;
+import de.dadecker.inubit.mcp.application.InventoryCache;
+import de.dadecker.inubit.mcp.application.ManagementService;
 import de.dadecker.inubit.mcp.application.ModelDetailService;
 import de.dadecker.inubit.mcp.application.NodeVersions;
 import de.dadecker.inubit.mcp.application.ResultLimiter;
@@ -254,8 +256,15 @@ class ModelDetailsSecretLeakTest {
                 throw new AssertionError("no client probe expected for " + node);
             }, TestClientSelection.of(DEV1::equals), node -> Duration.ZERO,
             Terminology.DEFAULT, false, InterfaceCoverage.load(new StringReader(COVERAGE)));
+        // no owner: the management check (feature 026) contacts nothing
+        InventoryCache cache = new InventoryCache(Clock.systemUTC(),
+            node -> Duration.ofMinutes(10));
         client = McpTestClient.start(List.of(new ReadModelDetailsTool(new ModelDetailService(
-            new TargetResolver(List.of(DEV1)), gate, node -> adapter()))), scrubber);
+            new TargetResolver(List.of(DEV1)), gate, node -> adapter(), node -> {
+                throw new AssertionError("no diagram list expected for " + node);
+            }, cache, node -> Optional.empty(), new ManagementService(
+                new FakeVersionDetection(versions), cache, gate, node -> Duration.ofSeconds(2),
+                Clock.systemUTC())))), scrubber);
         client.initialize();
     }
 

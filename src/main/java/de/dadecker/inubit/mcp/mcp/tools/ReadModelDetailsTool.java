@@ -1,5 +1,6 @@
 package de.dadecker.inubit.mcp.mcp.tools;
 
+import de.dadecker.inubit.mcp.application.ManagedModuleDetail;
 import de.dadecker.inubit.mcp.application.ModelDetailService;
 import de.dadecker.inubit.mcp.application.ModelDetailService.Libraries;
 import de.dadecker.inubit.mcp.application.ModelDetailService.Read;
@@ -96,9 +97,9 @@ public final class ReadModelDetailsTool implements ToolHandler {
         Optional<Page<LibraryEntry>> page, Optional<Boolean> rowFormatVerified,
         List<String> warnings) {
 
-        static Result module(Read<ModuleDetail> read) {
+        static Result module(Read<ManagedModuleDetail> read) {
             return new Result(read.node(), "module", read.source(),
-                Optional.of(Module.of(read.value())), Optional.empty(), Optional.empty(),
+                Optional.of(Module.of(read.value().module())), Optional.empty(), Optional.empty(),
                 read.warnings());
         }
 
