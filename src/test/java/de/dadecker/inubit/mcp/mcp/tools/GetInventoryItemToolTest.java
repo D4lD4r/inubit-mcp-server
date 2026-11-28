@@ -3,6 +3,7 @@ package de.dadecker.inubit.mcp.mcp.tools;
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
+import static de.dadecker.inubit.mcp.mcp.tools.DiagnosisToolFixture.JSON;
 import static de.dadecker.inubit.mcp.mcp.tools.DiagnosisToolFixture.assertMatchesOutputSchema;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -10,6 +11,9 @@ import com.github.tomakehurst.wiremock.WireMockServer;
 import de.dadecker.inubit.mcp.adapter.cli.FakeProcessLauncher;
 import de.dadecker.inubit.mcp.adapter.rest.TestCertificates;
 import de.dadecker.inubit.mcp.domain.model.VersionSetting;
+import de.dadecker.inubit.mcp.mcp.SchemaResources;
+import io.modelcontextprotocol.json.schema.JsonSchemaValidator;
+import io.modelcontextprotocol.json.schema.jackson3.DefaultJsonSchemaValidator;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.Duration;
@@ -24,11 +28,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * T088: {@code get_inventory_item} over MCP with the real adapters against WireMock and a fake
  * StartCLI (contracts/mcp-tools.md §6, quickstart V8). Feature 009 (T012): the version warning
- * of a node is in its entry.
+ * of a node is in its entry. Feature 026 (T012): a found module's {@code management} section in
+ * every status matches {@code $defs.Management} (contracts/management-section.md §1).
  */
 @Timeout(60)
 class GetInventoryItemToolTest {
@@ -241,5 +247,129 @@ class GetInventoryItemToolTest {
         assertThat(unavailable.path("reason").asString()).startsWith("TIMEOUT: ");
         assertThat(unavailable.path("nextStep").asString()).contains("cliExportTimeout");
         assertThat(fixture.launcher.last().destroyedForcibly()).isTrue();
+    }
+
+    /** {@code dev/node1} on the {@link ManagementFixture} fake server (feature 026). */
+    private void useManagementFixture() {
+        fixture.close();
+        dev.resetAll();
+        ManagementFixture.stub(dev);
+        fixture = new InventoryToolFixture(dev, integration, GetInventoryItemTool::new,
+            ManagementFixture.startCli(), Duration.ofSeconds(120));
+    }
+
+    private JsonNode management(String module) {
+        JsonNode result = call(Map.of("target", "dev/node1", "kind", "MODULE", "name", module));
+        assertMatchesOutputSchema("get_inventory_item", result);
+        return entry(result, 0).path("item").path("management");
+    }
+
+    private static JsonSchemaValidator.ValidationResponse validate(JsonNode structuredContent) {
+        @SuppressWarnings("unchecked")
+        Map<String, Object> schema = JSON.readValue(SchemaResources.forClasspath()
+            .load("schemas/get_inventory_item.output.json"), Map.class);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> content = JSON.treeToValue(structuredContent, Map.class);
+        return new DefaultJsonSchemaValidator().validate(schema, content);
+    }
+
+    @Test
+    void aManagedModuleMatchesTheManagementSchema() {
+        useManagementFixture();
+
+        JsonNode management = management("Demo-HTTP-Out-A");
+
+        assertThat(management.path("status").asString()).isEqualTo("managed");
+        assertThat(management.path("complete").asBoolean()).isTrue();
+        JsonNode element = management.path("elements").get(0);
+        assertThat(element.path("element").asString()).isEqualTo("Central-Backend");
+        assertThat(element.path("settings")).anySatisfy(setting ->
+            assertThat(setting.path("masked").asBoolean()).isTrue());
+        assertThat(element.path("differing")).isNotEmpty();
+        assertThat(management.has("reason")).isFalse();
+    }
+
+    @Test
+    void aNotManagedModuleMatchesTheManagementSchema() {
+        useManagementFixture();
+
+        JsonNode management = management("Demo-HTTP-Out-D");
+
+        assertThat(management.path("status").asString()).isEqualTo("not_managed");
+        assertThat(management.path("complete").asBoolean()).isTrue();
+        assertThat(management.has("elements")).isFalse();
+        assertThat(management.has("firstNotRead")).isFalse();
+    }
+
+    @Test
+    void anUnknownModuleOfARefusedVersionMatchesTheManagementSchema() throws IOException {
+        // INUBIT 9.0: checking module management is not yet verified, so the gate refuses it
+        fixture.close();
+        fixture = new InventoryToolFixture(dev, integration, GetInventoryItemTool::new,
+            VersionSetting.AUTO);
+        try (InputStream body = getClass().getResourceAsStream(
+            "/fixtures/v9_0/rest/system_info.xml")) {
+            dev.stubFor(get(urlPathEqualTo("/ibis/rest/system/info")).willReturn(aResponse()
+                .withStatus(200).withHeader("Content-Type", "application/xml;charset=UTF-8")
+                .withBody(body.readAllBytes())));
+        }
+
+        JsonNode management = management("Module-0001");
+
+        assertThat(management.path("status").asString()).isEqualTo("unknown");
+        assertThat(management.path("reason").path("code").asString())
+            .isEqualTo("UNSUPPORTED_VERSION");
+        assertThat(management.has("firstNotRead")).isFalse();
+        assertThat(management.has("elements")).isFalse();
+    }
+
+    @Test
+    void anIncompleteManagedModuleMatchesTheManagementSchema() {
+        useManagementFixture();
+        dev.stubFor(get(urlPathEqualTo("/ibis/rest/model/nodeByModel/SD-HTTP/202"))
+            .willReturn(aResponse().withStatus(500)));
+
+        JsonNode management = management("Demo-HTTP-Out-A");
+
+        assertThat(management.path("status").asString()).isEqualTo("managed");
+        assertThat(management.path("complete").asBoolean(true)).isFalse();
+        JsonNode firstNotRead = management.path("firstNotRead");
+        assertThat(firstNotRead.path("kind").asString()).isEqualTo("element");
+        assertThat(firstNotRead.path("nodeId").asString()).isEqualTo("202");
+        assertThat(firstNotRead.path("systemDiagram").path("name").asString())
+            .isEqualTo("SD-HTTP");
+    }
+
+    @Test
+    void anUnknownModuleWithFirstNotReadMatchesTheManagementSchema() {
+        useManagementFixture();
+        dev.stubFor(get(urlPathEqualTo("/ibis/rest/model/nodeByModel/SD-HTTP/202"))
+            .willReturn(aResponse().withStatus(500)));
+
+        JsonNode management = management("Demo-HTTP-Out-D");
+
+        assertThat(management.path("status").asString()).isEqualTo("unknown");
+        assertThat(management.path("firstNotRead").path("kind").asString())
+            .isEqualTo("element");
+        assertThat(management.has("reason")).isTrue();
+        assertThat(management.has("elements")).isFalse();
+    }
+
+    @Test
+    void theSchemaRejectsANotManagedModuleWithElements() {
+        useManagementFixture();
+        JsonNode result = call(Map.of("target", "dev/node1", "kind", "MODULE",
+            "name", "Demo-HTTP-Out-D"));
+        JsonNode content = result.path("structuredContent");
+        assertThat(validate(content).valid()).isTrue();
+        ObjectNode management = (ObjectNode) content.path("results").get(0).path("item")
+            .path("management");
+        assertThat(management.path("status").asString()).isEqualTo("not_managed");
+
+        management.set("elements", JSON.readTree("""
+            [{"systemDiagram": {"name": "SD-HTTP", "diagramGroup": "GRP-CONNECT"},
+              "element": "Central-Backend", "settings": []}]"""));
+
+        assertThat(validate(content).valid()).isFalse();
     }
 }

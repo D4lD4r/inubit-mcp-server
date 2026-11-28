@@ -9,3 +9,5 @@
 - T009: `ManagementService.java:62` – a supplier returning `null` fails `forModule`; treat it as `INTERNAL` or document the non-null contract.
 - T010: `InventoryServiceManagementTest.java:154-156` leak check covers only results (logs/excerpts left to T014).
 - T011: `ManagementBounds.java:83` – the size floor (one element, warnings/reasons untouched) can exceed the 25 % share at the minimum budget; document it or pin the realistic case with a size assertion.
+- T012: `GetInventoryItemToolTest.java:484` duplicates `DiagnosisToolFixture.assertMatchesOutputSchema`; share a `validateOutputSchema` helper.
+- T012: `GetInventoryItemToolTest.java:576` – negative schema tests only for not_managed+elements; add a parameterized mutate-and-reject test for the other rules.

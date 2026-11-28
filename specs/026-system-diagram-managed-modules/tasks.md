@@ -162,7 +162,7 @@ FR-013…FR-017).
 - [X] T011 [US1] `application/ManagementBounds.java` and `application/InventoryBounds.java`: cut the
   module item's `management` per research D-10 (settings per `ItemBounds`, warnings, `truncated`).
   Tests first in `application/InventoryBoundsTest.java`
-- [ ] T012 [US1] `src/main/resources/schemas/get_inventory_item.output.json`: `$defs.Management` per
+- [X] T012 [US1] `src/main/resources/schemas/get_inventory_item.output.json`: `$defs.Management` per
   contracts/management-section.md §1 with its schema rules; `InventoryDetail.management` references
   it. Tests first in `mcp/tools/GetInventoryItemToolTest.java` (`assertMatchesOutputSchema` for
   `managed`, `not_managed`, `unknown`, incomplete `managed`, `unknown` with `firstNotRead`; the
