@@ -5,30 +5,17 @@ import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static de.dadecker.inubit.mcp.mcp.tools.DiagnosisToolFixture.assertMatchesOutputSchema;
 import static de.dadecker.inubit.mcp.mcp.tools.DiagnosisToolFixture.toolError;
-import static de.dadecker.inubit.mcp.testing.FakeVersionDetection.gateWithoutClients;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
-import de.dadecker.inubit.mcp.adapter.AdapterGatewayFactory;
-import de.dadecker.inubit.mcp.adapter.PortSetRegistry;
-import de.dadecker.inubit.mcp.adapter.TestNodeConfig;
-import de.dadecker.inubit.mcp.adapter.cli.CliResources;
-import de.dadecker.inubit.mcp.adapter.cli.CliRunner;
 import de.dadecker.inubit.mcp.adapter.rest.RestFixtures;
 import de.dadecker.inubit.mcp.adapter.rest.TestCertificates;
-import de.dadecker.inubit.mcp.application.FanOut;
 import de.dadecker.inubit.mcp.application.InventoryCache;
-import de.dadecker.inubit.mcp.application.InventoryService;
 import de.dadecker.inubit.mcp.application.ManagementService;
 import de.dadecker.inubit.mcp.application.ModelDetailService;
 import de.dadecker.inubit.mcp.application.NodeVersions;
-import de.dadecker.inubit.mcp.application.PartnerAudit;
-import de.dadecker.inubit.mcp.application.PartnerService;
-import de.dadecker.inubit.mcp.application.ResultLimiter;
-import de.dadecker.inubit.mcp.application.SecretTiming;
 import de.dadecker.inubit.mcp.application.TargetResolver;
 import de.dadecker.inubit.mcp.application.VersionGate;
-import de.dadecker.inubit.mcp.config.EffectiveNodeConfig;
 import de.dadecker.inubit.mcp.domain.model.Capability;
 import de.dadecker.inubit.mcp.domain.model.CapabilityMatrix;
 import de.dadecker.inubit.mcp.domain.model.ClientKey;
@@ -49,17 +36,12 @@ import de.dadecker.inubit.mcp.domain.model.ToolError;
 import de.dadecker.inubit.mcp.domain.model.ToolErrorException;
 import de.dadecker.inubit.mcp.domain.model.VersionSetting;
 import de.dadecker.inubit.mcp.domain.port.ModelDetailPort;
-import de.dadecker.inubit.mcp.infra.ResultJson;
 import de.dadecker.inubit.mcp.infra.SecretScrubber;
 import de.dadecker.inubit.mcp.mcp.McpTestClient;
 import de.dadecker.inubit.mcp.mcp.SchemaResources;
 import de.dadecker.inubit.mcp.testing.FakeStartCli;
 import de.dadecker.inubit.mcp.testing.FakeVersionDetection;
-import de.dadecker.inubit.mcp.testing.Platform;
-import de.dadecker.inubit.mcp.testing.PrivateFiles;
-import de.dadecker.inubit.mcp.testing.TestCliRunners;
 import de.dadecker.inubit.mcp.testing.TestClientSelection;
-import de.dadecker.inubit.mcp.testing.TestSecrets;
 import java.io.IOException;
 import java.io.StringReader;
 import java.io.UncheckedIOException;
@@ -72,7 +54,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterAll;
@@ -133,8 +114,7 @@ class ReadModelDetailsToolTest {
     private McpTestClient client;
     @TempDir
     Path cliHome;
-    private AdapterGatewayFactory gateways;
-    private McpTestClient managed;
+    private ManagementFixture.Tools managed;
 
     @BeforeAll
     static void start() {
@@ -175,7 +155,6 @@ class ReadModelDetailsToolTest {
         client.close();
         if (managed != null) {
             managed.close();
-            gateways.close();
         }
     }
 
@@ -369,8 +348,8 @@ class ReadModelDetailsToolTest {
     @Test
     void v7TheManagedModuleCarriesTheSectionOfGetInventoryItemNextToItsProperties() {
         startManaged();
-        JsonNode item = managed.callTool("get_inventory_item", Map.of("target", "dev/node1",
-            "kind", "MODULE", "name", "Demo-HTTP-Out-A"));
+        JsonNode item = managed.client().callTool("get_inventory_item", Map.of("target",
+            "dev/node1", "kind", "MODULE", "name", "Demo-HTTP-Out-A"));
         assertMatchesOutputSchema("get_inventory_item", item);
         JsonNode expected = item.path("structuredContent").path("results").get(0).path("item")
             .path("management");
@@ -488,8 +467,8 @@ class ReadModelDetailsToolTest {
 
     /** {@code module} on the {@link ManagementFixture} server; validated as {@link #call}. */
     private JsonNode callManaged(String diagram, String moduleId) {
-        JsonNode response = managed.callTool("read_model_details", Map.of("target", "dev/node1",
-            "action", "module", "diagram", diagram, "moduleId", moduleId));
+        JsonNode response = managed.client().callTool("read_model_details", Map.of("target",
+            "dev/node1", "action", "module", "diagram", diagram, "moduleId", moduleId));
         assertMatchesOutputSchema("read_model_details", response);
         return response.path("structuredContent");
     }
@@ -503,11 +482,7 @@ class ReadModelDetailsToolTest {
                     .replace("id=\"301\"", "id=\"302\""))));
     }
 
-    /**
-     * {@link #managed}: {@code get_inventory_item} and {@code read_model_details} for
-     * {@code dev/node1} (owner {@code OWNERS}, INUBIT 8.1) on the {@link ManagementFixture}
-     * server, sharing one {@link InventoryCache} and {@link ManagementService} as in production.
-     */
+    /** {@link #managed}: {@link ManagementFixture#start} on its fake server. */
     private void startManaged() {
         server.resetAll();
         ManagementFixture.stub(server);
@@ -516,44 +491,8 @@ class ReadModelDetailsToolTest {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
-        EffectiveNodeConfig node = TestNodeConfig.node().id(DEV1.value())
-            .baseUrl("https://localhost:" + server.httpsPort())
-            .trustStore(TestCertificates.get().trustStore()).timeout(Duration.ofSeconds(2))
-            .cliHome(cliHome).cliJavaHome(Path.of("/opt/jdk-17")).versionLine(VersionSetting.V8_1)
-            .build();
-        List<EffectiveNodeConfig> servers = List.of(node);
-        Clock clock = Clock.systemUTC();
-        SecretScrubber scrubber = new SecretScrubber();
-        NodeVersions versions = new NodeVersions(clock, id -> node.versionLine(),
-            id -> node.inventory().cacheTtl());
-        gateways = new AdapterGatewayFactory(servers, TestSecrets.credentialStore(servers, Map.of(
-            "INUBIT_DEV_USERNAME", "jdoe", "INUBIT_DEV_PASSWORD", "read-model-details-test-pw"),
-            scrubber), scrubber, clock, TestCliRunners.forHost(ManagementFixture.startCli(),
-                Map.of("PATH", Platform.searchPath()),
-                new CliResources("acme", PrivateFiles.forHost())),
-            versions, PortSetRegistry.v81Default());
-        InventoryCache cache = new InventoryCache(clock, id -> node.inventory().cacheTtl());
-        VersionGate gate = gateWithoutClients(versions, gateways, CapabilityMatrix.production(),
-            InterfaceCoverage.production());
-        TargetResolver targets = new TargetResolver(List.of(DEV1));
-        PartnerService partners = new PartnerService(gateways, targets, new FanOut(),
-            ResultLimiter.withDefaults(), cache, id -> node.inventory().owner(),
-            id -> node.timeout(), id -> node.cliExportTimeout(), ResultJson::size,
-            Terminology.DEFAULT, gate, SecretTiming.NONE, new PartnerAudit.Dependencies(record -> {
-                throw new AssertionError("no audit record expected");
-            }, clock, "default", UUID::randomUUID));
-        ManagementService management = new ManagementService(gateways, cache, gate,
-            id -> node.timeout(), clock);
-        InventoryService inventory = new InventoryService(gateways, targets, new FanOut(),
-            ResultLimiter.withDefaults(), cache, id -> node.inventory().owner(),
-            id -> node.timeout(), id -> node.cliExportTimeout(), id -> node.cliTimeout(),
-            CliRunner.KILL_GRACE.multipliedBy(2), ResultJson::size, Terminology.DEFAULT, gate,
-            SecretTiming.NONE, partners, management);
-        managed = McpTestClient.start(List.of(new GetInventoryItemTool(inventory),
-            new ReadModelDetailsTool(new ModelDetailService(targets, gate,
-                gateways::modelDetails, gateways::inventory, cache,
-                id -> node.inventory().owner(), management))), scrubber);
-        managed.initialize();
+        managed = ManagementFixture.start(server, cliHome, new SecretScrubber(),
+            "read-model-details-test-pw");
     }
 
     private static ModuleDetail module(String diagram, String moduleId) {

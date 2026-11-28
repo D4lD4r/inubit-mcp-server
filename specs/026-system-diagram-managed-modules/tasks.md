@@ -200,7 +200,7 @@ FR-013…FR-017).
   (schema for all statuses; no section for an `sdExtSystem`; the section's JSON equals
   `get_inventory_item`'s for the same module) and `adapter/rest/v81/ModelDetailsV81ContractTest.java`
   (V-7, V-8)
-- [ ] T017 [US2] `security/ModelDetailsSecretLeakTest.java`: the managed-module fixture and the
+- [X] T017 [US2] `security/ModelDetailsSecretLeakTest.java`: the managed-module fixture and the
   `sdExtSystem` fixtures (`central-backend`, `sd-ext-system`, `sd-ext-system-2`) through `read_model_details`; leak check on result, errors and logs
 
 ## Phase 5: User Story 3 — a system diagram's detail lists the modules it manages (P2)
