@@ -197,7 +197,8 @@ class InventoryServiceTest {
         return new InventoryService(gateways, new TargetResolver(SERVERS), new FanOut(), limiter,
             cache, server -> Optional.of("OWNERS"), server -> timeout, server -> exportTimeout,
             server -> CLI_TIMEOUT, KILL_GRACES, ResultJson::size, Terminology.DEFAULT, gate,
-            secretTiming, partnerService);
+            secretTiming, partnerService,
+            new ManagementService(gateways, cache, gate, server -> timeout, clock));
     }
 
     private static ListRequest list(String target, InventoryKind kind) {
@@ -437,8 +438,10 @@ class InventoryServiceTest {
         service.list(new ListRequest("dev/node1", InventoryKind.MODULE, Optional.empty(),
             Optional.empty(), Optional.empty(), 0, 50, true));
 
-        assertThat(cached).isEqualTo(4);
-        assertThat(port(DEV).detailCalls).hasValue(8);
+        // the four technical workflows once, plus the system diagram once for the management
+        // index of the module detail (feature 026)
+        assertThat(cached).isEqualTo(5);
+        assertThat(port(DEV).detailCalls).hasValue(9);
     }
 
     @Test
@@ -1264,9 +1267,11 @@ class InventoryServiceTest {
         assertThat(service.itemDeadline(InventoryKind.DIAGRAM, DEV))
             .isEqualTo(probe.plus(export).plus(TIMEOUT.multipliedBy(6))
                 .plus(TIMEOUT.multipliedBy(3)).plus(EXPORT_TIMEOUT).plus(grace));
+        // feature 026 (research D-5): a module's management check adds managementBudget
+        // (4 x timeout)
         assertThat(service.itemDeadline(InventoryKind.MODULE, DEV))
             .isEqualTo(probe.plus(export.multipliedBy(2)).plus(EXPORT_TIMEOUT)
-                .plus(TIMEOUT.multipliedBy(5)).plus(grace));
+                .plus(TIMEOUT.multipliedBy(5)).plus(TIMEOUT.multipliedBy(4)).plus(grace));
     }
 
     @Test

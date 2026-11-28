@@ -7,3 +7,4 @@
 - T008: `ManagementService.java:171-174` – an interrupted caller gets the "budget reached" text; give it its own `TIMEOUT` reason as `PartnerService.awaitReference`.
 - T009: `ManagementServiceTest.anOwnPropertiesReadBeyondTheRemainingBudgetIsATimeoutAndIsStopped` does not prove the remaining (not the full) budget is used; delay the index read and check the total wait.
 - T009: `ManagementService.java:62` – a supplier returning `null` fails `forModule`; treat it as `INTERNAL` or document the non-null contract.
+- T010: `InventoryServiceManagementTest.java:154-156` leak check covers only results (logs/excerpts left to T014).

@@ -49,7 +49,7 @@ class InventoryBoundsTest {
             Optional.of(workflows), Optional.of(workflows.size()), Optional.of(true),
             Optional.of("comment"), Optional.empty(), versions, Optional.empty(),
             Optional.of(new ConnectorFlags(false, false, false)), Optional.empty(),
-            Optional.empty(), List.of(), false);
+            Optional.empty(), Optional.empty(), List.of(), false);
     }
 
     private static InventoryDetail workflowDetail(PartnerUsage usage,
@@ -58,7 +58,8 @@ class InventoryBoundsTest {
             Optional.of("technical"), Optional.of("GRP-41"), "OWNERS", Optional.of(true),
             Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
             Optional.of("comment"), Optional.empty(), versions, Optional.of(List.of()),
-            Optional.empty(), Optional.empty(), Optional.of(usage), List.of(), false);
+            Optional.empty(), Optional.empty(), Optional.of(usage), Optional.empty(), List.of(),
+            false);
     }
 
     private static List<VersionEntry> versions(int count) {

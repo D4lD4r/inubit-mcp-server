@@ -140,7 +140,7 @@ FR-013…FR-017).
   the budget, as `PartnerServicePerformanceTest`); leak check on the log
 - [X] T009 [US1] `ManagementService.forModule` (data-model.md "ModuleTarget", "ManagementService"):
   calls `match`; only for a `MANAGED` result calls `ModuleTarget.ownProperties` within the remaining budget, catching a `ToolErrorException` (or "no using technical workflow") into `OwnProperties.unavailable`; then `compare`. Tests first in `application/ManagementServiceTest.java`
-- [ ] T010 [US1] `application/InventoryService.java` MODULE lookup: builds the `ModuleTarget` from the
+- [X] T010 [US1] `application/InventoryService.java` MODULE lookup: builds the `ModuleTarget` from the
   module list it has loaded (`sameName`, `pluginType`) and an own-properties supplier
   (`diagramDetail` of the first using technical workflow → node id → `ModelDetailPort.module`, not
   cached); `InventoryDetail.management` (new field in `domain/model/InventoryDetail.java`) on every

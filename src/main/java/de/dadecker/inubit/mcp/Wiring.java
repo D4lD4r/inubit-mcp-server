@@ -62,6 +62,7 @@ import de.dadecker.inubit.mcp.application.ImportService;
 import de.dadecker.inubit.mcp.application.InventoryCache;
 import de.dadecker.inubit.mcp.application.InventoryService;
 import de.dadecker.inubit.mcp.application.LogFileWriter;
+import de.dadecker.inubit.mcp.application.ManagementService;
 import de.dadecker.inubit.mcp.application.ModelDetailService;
 import de.dadecker.inubit.mcp.application.NodeDeployer;
 import de.dadecker.inubit.mcp.application.NodeOverview;
@@ -558,12 +559,16 @@ final class Wiring implements AutoCloseable {
             inventoryCache, id -> byId.get(id).inventory().owner(), timeouts::get,
             id -> byId.get(id).cliExportTimeout(), ResultJson::size, terms, versionGate,
             secretTiming, partnerAudits);
-        // feature 018 (FR-015): a technical workflow's partner usage reads through partners
+        // feature 026 (research D-4): the management index uses the same cache
+        ManagementService management = new ManagementService(gateways, inventoryCache,
+            versionGate, timeouts::get, clock.clock());
+        // feature 018 (FR-015): a technical workflow's partner usage reads through partners;
+        // feature 026 (FR-001): a found module's management section through management
         this.inventory = new InventoryService(gateways, targets, fanOut, limiter, inventoryCache,
             id -> byId.get(id).inventory().owner(), timeouts::get,
             id -> byId.get(id).cliExportTimeout(), id -> byId.get(id).cliTimeout(),
             CliRunner.KILL_GRACE.multipliedBy(2), ResultJson::size, terms, versionGate,
-            secretTiming, partners);
+            secretTiming, partners, management);
         // feature 010 (research R-16): built per lookup, so that the account of an AWS node is
         // the username fetched after startup; a lookup never fetches. Unknown ids give null,
         // which the guard treats as no write access

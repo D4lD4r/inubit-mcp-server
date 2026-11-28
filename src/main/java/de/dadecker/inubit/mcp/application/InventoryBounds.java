@@ -10,6 +10,7 @@ import de.dadecker.inubit.mcp.domain.model.NodeId;
 import de.dadecker.inubit.mcp.domain.model.ToolError;
 import de.dadecker.inubit.mcp.domain.model.UnavailableInventoryPart;
 import de.dadecker.inubit.mcp.domain.model.VersionEntry;
+import de.dadecker.inubit.mcp.domain.model.management.ManagementSection;
 import de.dadecker.inubit.mcp.domain.model.partner.DiagramRef;
 import de.dadecker.inubit.mcp.domain.model.partner.PartnerUsage;
 import de.dadecker.inubit.mcp.domain.model.partner.PartnerUsage.CloudUse;
@@ -235,6 +236,7 @@ final class InventoryBounds {
         private final Optional<ConnectorFlags> connector;
         private Optional<List<String>> similarNames;
         private Optional<PartnerUsage> partnerUsage;
+        private final Optional<ManagementSection> management;
         private List<UnavailableInventoryPart> unavailable;
         private boolean truncated;
 
@@ -257,6 +259,7 @@ final class InventoryBounds {
             connector = detail.connector();
             similarNames = detail.similarNames();
             partnerUsage = detail.partnerUsage();
+            management = detail.management();
             unavailable = detail.unavailable();
             truncated = detail.truncated();
         }
@@ -352,8 +355,8 @@ final class InventoryBounds {
         InventoryDetail build() {
             return new InventoryDetail(server, kind, name, type, group, owner, active,
                 lastChange, workflows, workflowCount, usageComplete, checkinComment, userComment,
-                versions, modules, connector, similarNames, partnerUsage, unavailable,
-                truncated);
+                versions, modules, connector, similarNames, partnerUsage, management,
+                unavailable, truncated);
         }
     }
 }

@@ -1,5 +1,6 @@
 package de.dadecker.inubit.mcp.domain.model;
 
+import de.dadecker.inubit.mcp.domain.model.management.ManagementSection;
 import de.dadecker.inubit.mcp.domain.model.partner.PartnerUsage;
 import java.time.Instant;
 import java.util.List;
@@ -26,6 +27,8 @@ import java.util.Optional;
  *   <li>Technical workflows (feature 018, FR-015): {@code partnerUsage}, the partner variables
  *       and {@code PartnerManagement} module from the REST export and the communication clouds
  *       of the owner's system diagrams whose {@code ReferencableTWFs} name the workflow.
+ *   <li>Found modules (feature 026, FR-001): {@code management}, whether a system diagram
+ *       manages the module's connection settings centrally.
  *   <li>Not found: only {@code server}, {@code kind}, {@code name}, {@code owner} and up to five
  *       {@code similarNames} (Story 3 / AS 5).
  *   <li>There is no "active version": INUBIT 8.1 does not expose one (FR-016).
@@ -33,6 +36,7 @@ import java.util.Optional;
  *
  * @param versions     newest first; absent if unavailable (then {@code unavailable} says why)
  * @param partnerUsage technical workflows only: how the workflow uses the Partner Management
+ * @param management   found modules only: whether a system diagram manages the module
  * @param unavailable  parts that could not be obtained, e.g. the version history
  * @param truncated    true if text or list entries were cut to keep the result bounded
  */
@@ -55,6 +59,7 @@ public record InventoryDetail(
     Optional<ConnectorFlags> connector,
     Optional<List<String>> similarNames,
     Optional<PartnerUsage> partnerUsage,
+    Optional<ManagementSection> management,
     List<UnavailableInventoryPart> unavailable,
     boolean truncated) {
 
@@ -86,6 +91,7 @@ public record InventoryDetail(
             }
         });
         partnerUsage = partnerUsage == null ? Optional.empty() : partnerUsage;
+        management = management == null ? Optional.empty() : management;
         unavailable = List.copyOf(unavailable);
     }
 
@@ -96,6 +102,6 @@ public record InventoryDetail(
             Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
             Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
             Optional.empty(), Optional.empty(), Optional.of(similarNames), Optional.empty(),
-            List.of(), false);
+            Optional.empty(), List.of(), false);
     }
 }

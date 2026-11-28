@@ -214,7 +214,8 @@ class CapabilityExtensionTest {
             ResultLimiter.withDefaults(), cache, id -> byId.get(id).inventory().owner(),
             timeouts, id -> byId.get(id).cliExportTimeout(), id -> byId.get(id).cliTimeout(),
             CliRunner.KILL_GRACE.multipliedBy(2), ResultJson::size, Terminology.DEFAULT, gate,
-            SecretTiming.NONE, partners);
+            SecretTiming.NONE, partners, new ManagementService(gateways, cache, gate, timeouts,
+                clock));
         HealthService health = new HealthService(gateways, targets, new FanOut(), timeouts,
             clock, gate, versions, (node, version, timeout) -> {
                 throw new AssertionError("no client probe expected for " + node);

@@ -147,6 +147,10 @@
             "type": "string"
           }
         },
+        "management": {
+          "type": "object",
+          "description": "Found modules only: whether a system diagram manages the module's connection settings centrally"
+        },
         "partnerUsage": {
           "type": "object",
           "description": "Technical workflows only: the partner variables it uses, whether it has a PartnerManagement module, and the communication clouds of the owner's system diagrams whose ReferencableTWFs name it; names only, no partner data. Without variables and module no system diagram is read",
