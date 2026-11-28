@@ -186,7 +186,9 @@ public final class ManagementService {
      * {@code collectedAt}), the index's {@code DIAGRAM_LIST} item, the diagram's
      * {@code SYSTEM_DIAGRAM} item, or {@code NOT_FOUND} when the index has no external system
      * element of the diagram (it was collected before the diagram or its elements were
-     * created). The caller asks only for a diagram whose element list has an external system
+     * created). A diagram whose external system elements all have invalid node ids is missing
+     * from the index too, since those elements are skipped, and is reported {@code NOT_FOUND} as
+     * well. The caller asks only for a diagram whose element list has an external system
      * element. The gate's warnings are the detail's warnings.
      *
      * @param refresh bypass the cached diagram list and index
@@ -274,7 +276,7 @@ public final class ManagementService {
      * {@code remaining}; nothing is read when nothing remains. A late read is interrupted, since
      * its result is not cached. A {@code ToolErrorException} becomes its reason, an unexpected
      * failure or a {@code null} result {@code INTERNAL} (its message is not taken), a late read
-     * {@code TIMEOUT}.
+     * or an interrupted caller {@code TIMEOUT}.
      */
     OwnProperties ownProperties(NodeId server, ModuleTarget target, Duration remaining) {
         if (!remaining.isPositive()) {
@@ -301,7 +303,7 @@ public final class ManagementService {
         } catch (InterruptedException e) {
             thread.interrupt();
             Thread.currentThread().interrupt();
-            return OwnProperties.unavailable(ownPropertiesTimeout(server, target, remaining));
+            return OwnProperties.unavailable(ownPropertiesStopped(server, target));
         } catch (ExecutionException e) {
             if (e.getCause() instanceof ToolErrorException tool) {
                 return OwnProperties.unavailable(reason(tool.error()));
@@ -525,6 +527,13 @@ public final class ManagementService {
         return new Reason(ErrorCode.TIMEOUT, ResultLimiter.truncateMessage("The own properties of '"
             + target.name() + "' on " + server + " were not read within the remaining "
             + Durations.human(remaining) + " of the budget"), "Retry in a moment");
+    }
+
+    /** The caller was interrupted: the call reached its deadline (as {@link #stopped}). */
+    private static Reason ownPropertiesStopped(NodeId server, ModuleTarget target) {
+        return new Reason(ErrorCode.TIMEOUT, ResultLimiter.truncateMessage("The read of the own"
+            + " properties of '" + target.name() + "' on " + server + " was stopped because the"
+            + " call reached its deadline"), "Retry in a moment");
     }
 
     /** The error's code, message and next step; never its excerpt. */

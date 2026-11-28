@@ -693,6 +693,38 @@ class ManagementServiceTest {
     }
 
     @Test
+    void anInterruptedOwnPropertiesWaitIsATimeoutThatNamesTheDeadlineNotTheBudget()
+        throws Exception {
+        CountDownLatch release = new CountDownLatch(1);
+        CountDownLatch interrupted = new CountDownLatch(1);
+        OwnSupplier own = new OwnSupplier(() -> {
+            try {
+                release.await(20, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                interrupted.countDown();
+            }
+            return List.of();
+        });
+        ManagementService service = service(FakeVersionDetection.pinned81());
+        try {
+            Thread.currentThread().interrupt();
+            OwnProperties result = service.ownProperties(NODE, target("TW-Backend", own), BUDGET);
+
+            assertThat(Thread.interrupted()).as("the interrupt is kept").isTrue();
+            assertThat(result.unavailable()).hasValueSatisfying(reason -> {
+                assertThat(reason.code()).isEqualTo(ErrorCode.TIMEOUT);
+                assertThat(reason.message()).contains("TW-Backend", "dev/node1", "deadline")
+                    .doesNotContain("within", "budget");
+                assertThat(reason.nextStep()).isEqualTo("Retry in a moment");
+            });
+            assertThat(interrupted.await(5, TimeUnit.SECONDS))
+                .as("the read is not cached, so it is stopped").isTrue();
+        } finally {
+            release.countDown();
+        }
+    }
+
+    @Test
     void noRemainingBudgetIsATimeoutWithoutReadingTheOwnProperties() {
         OwnSupplier own = OwnSupplier.mustNotBeCalled();
 
