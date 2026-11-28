@@ -45,7 +45,11 @@ class GetInventoryItemToolTest {
     private static final String DESCRIPTION = "[acme] Show details of one diagram or module:"
         + " version history (version, check-in user and time, comment, tags), active flag,"
         + " modules used (diagrams), last change. Call it with the id of one group to compare its"
-        + " nodes.";
+        + " nodes. A connector module's connection settings can be managed centrally by a"
+        + " system diagram; the module result's `management` says whether, by which element and"
+        + " with which settings — read it before trusting the module's own connection properties."
+        + " The detail of a system diagram lists in `managedModules` the modules its external"
+        + " systems manage.";
     private static WireMockServer dev;
     private static WireMockServer integration;
 

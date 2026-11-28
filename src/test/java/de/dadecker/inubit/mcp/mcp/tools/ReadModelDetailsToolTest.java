@@ -94,7 +94,10 @@ class ReadModelDetailsToolTest {
         + " `driver` or `plugin`, or both without it (one StartCLI run per type, drivers first),"
         + " paged with `offset` and `limit` (at most 100); `nextOffset` gives the next page. Until"
         + " a listed library is recorded, each line of the answer is read as one file name and"
-        + " `rowFormatVerified` is false. Reads only; changes nothing on INUBIT.";
+        + " `rowFormatVerified` is false. Reads only; changes nothing on INUBIT. A connector"
+        + " module's connection settings can be managed centrally by a system diagram; the module"
+        + " result's `management` says whether, by which element and with which settings — read"
+        + " it before trusting the module's own connection properties.";
 
     private static final NodeId DEV1 = NodeId.parse("dev/node1");
     private static final String DIAGRAM = "Workflow-0301";

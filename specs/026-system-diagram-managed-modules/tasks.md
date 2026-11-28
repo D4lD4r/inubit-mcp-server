@@ -230,7 +230,7 @@ FR-013…FR-017).
 
 **Independent Test**: quickstart V-14.
 
-- [ ] T020 [US4] (after T016 and T019: they edit `ReadModelDetailsTool`/its test and `GetInventoryItemToolTest`) `mcp/tools/GetInventoryItemTool.java`
+- [X] T020 [US4] (after T016 and T019: they edit `ReadModelDetailsTool`/its test and `GetInventoryItemToolTest`) `mcp/tools/GetInventoryItemTool.java`
   and `mcp/tools/ReadModelDetailsTool.java` descriptions gain the sentences of
   contracts/management-section.md §3. Tests first: the pinned descriptions in
   `GetInventoryItemToolTest` and `ReadModelDetailsToolTest`
