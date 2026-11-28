@@ -1,77 +1,69 @@
-# Handoff — IMC-17 · Verifying · 2026-11-28 · implementation merged (#114)
+# Handoff — IMC-17 · Verifying → Awaiting approval (M6) · 2026-11-28 · run verifier-1
 
 ## Status
-Mandate B is **replanned** on the owner's decisions of 2026-11-26: no recording session, no live
-check; INUBIT **6.1 and 7.4** `get_health` and `find_processes` become `UNVERIFIED` (run with the
-"not verified … results may be incomplete" warning, docs say untested) on **pinned nodes only**;
-`AUTO` never selects 7.4. Constitution **2.1.0 ratified** by the owner in the chat (2026-11-26,
-IMC-25, `660683ba`): unverified evidence level for reads (Principles III and V), on reconstructed
-fixtures incl. ones built from vendor documentation.
-Spec, plan, tasks, research, data-model, contracts, quickstart replanned on this branch;
-review-spec: `reviews/spec-replan-r1.md` (CHANGES_REQUESTED) → `spec-replan-r2.md` (APPROVED,
-minors applied); review-plan: `plan-replan-r1.md`, `r2` (CHANGES_REQUESTED) → `r3` (APPROVED,
-minors applied). Merged to main with PR #109 (`3e0bde00`, CI 5/5 green); the mandate is
-re-pinned to spec 025 at `3e0bde00`. No Mandate B code written.
+Verification of 025 Mandate B (INUBIT 6.1 and 7.4 `get_health` / `find_processes` as
+`UNVERIFIED` on pinned nodes) at main `bdeb447d` is complete: PR
+https://github.com/D4lD4r/inubit-mcp-server/pull/114 (`299441f3`, base `812212c4`) plus the
+test-only PR https://github.com/D4lD4r/inubit-mcp-server/pull/115 (`bdeb447d`). The evidence is
+complete; no blocker, no major. The card goes to `Awaiting approval` (M6) so the Product Engineer
+decides (M8). The code is already on main (merged by the executor before verification, see m1).
+Mandate: card description, re-pinned by comment 10067 to spec 025 at `3e0bde00` with constitution
+2.1.0 (US6, US7, US9; FR-024 – FR-031, FR-034 – FR-037; SC-005, SC-009, SC-010; T030 – T046,
+T034 withdrawn). spec.md is unchanged since the pin.
 
-## Jira
-- IMC-17: summary/description rewritten to the replan, comment 10062; `Blocked` flag cleared
-  after the merge.
-- IMC-22 (recording session): cancelled, comment 10061 — **owner** moves it to Done and tells the
-  colleague the kit is no longer needed (executor has no transition on Owner action cards).
-- IMC-24: superseded, comment 10064 — **owner** moves it to Applied/Done.
-- IMC-25 (new, Owner action): ratify 2.1.0 — ratified in the chat (comment 10066); **owner**
-  moves it to Done and deletes the wrongly directed link 10025 ("IMC-17 blocks IMC-25"); the
-  correct link "IMC-25 blocks IMC-17" exists (comment 10063).
-- IMC-6: scope change commented (10065): criterion 1 (detection) dropped, criterion 2 met as
-  unverified.
-
-## Implementation (done, 2026-11-28)
-All Mandate B tasks T030–T046 plus a cleanup pass of 13 review minors are done with
-`/d4ld4r-speckit-duo:implement`; every task was APPROVED in review round 1 (reviews in
-`specs/025-inubit-74-support/reviews/`). Local `mvn clean verify` green (11,470 tests).
-Merged to main with PR #114 (`299441f3`). The Windows CI job (not a required check) failed on
-two `ConfigSummaryTest` cases that expected `/opt/client` literally; fixed test-only in PR #115.
+## Done since last handoff
+- Assigned IMC-17 to the APEX Verifier account (read back).
+- Built and tested `bdeb447d` in this worktree: `mvn -B clean verify` exit 0 in 14:08 min,
+  11,470 tests, 0 failures, 0 errors, 62 skipped (macOS), plus ITs 17 + 4.
+- Mutation check (sources restored): CliRunner never marking contact, and the 7.4 client check
+  accepting any client, each make tests fail (CliRunnerTest, V61UnverifiedReadsTest;
+  VersionGateTest, HealthServiceTest).
+- GitHub CI on main `bdeb447d` green (CI run 46158369396 build + windows, Push on main
+  46158369270). Counts vs base `812212c4` (CI run 46022798484): Linux 11,275 → 11,470 (skipped
+  61 → 61), ITs 16 + 4 → 17 + 4; Windows 11,437 → 11,632 (skipped 157 → 157). PR #114's own
+  Windows job was red (ConfigSummaryTest path literal), fixed by #115.
+- Traced every Mandate B FR and SC to code and tests (matrix and guards, write guard, contact
+  marker and warning attachment, fail-closed 7.4 client check, 7.4 contracts incl. CRLF/German,
+  `lines()`, docs, fixtures); details in the evidence comment on IMC-17.
+- Docs: README, docs/setup.md, docs/tools.md, CHANGELOG and the research notes mark both tools
+  untested on 6.1 and 7.4.
+- Hygiene: NoCustomerIdentifiersTest with the local lists ran (not skipped) and is green; PR
+  texts, commit messages and the full diff scanned with the local lists: 0 matches.
+- Evidence comment 10071 on IMC-17, then M6.
 
 ## Next step
-1. Merge PR #115 once the Windows job is green; then main is green on Linux and Windows.
-2. Owner: move IMC-22, IMC-24, IMC-25 to Done; delete link 10025; tell the colleague the kit is
-   no longer needed.
-3. Release only on the owner's decision. Raising 6.1/7.4 to supported needs recordings plus a
-   live check (constitution 2.1.0), a later mandate.
+M8 by the Product Engineer: read the evidence comment 10071 and decide on its m1 and m3 (merge
+before verification, touch set); m2 is decided (comment 10072). Accept → Integrating /
+Released (the code is already on main; no merge step left); reject → Executing with the reason
+(a revert PR).
 
-## Decisions received (2026-11-26, owner, chat)
-- 7.4 integration "will not work this way": offer 7.4 support, marked untested in the docs.
-- Mechanism: reuse `SupportState.UNVERIFIED` (no new state).
-- Scope: "everything 6.1 can" = `get_health` and `find_processes` (only 6.1 CLI adapters).
-- AUTO detection of 7.4: no, pinned nodes only.
-- IMC-22: cancel; kit and recorder stay in the repo as optional later verification.
-- Spec review blocker: unverified may rest on fixtures derived from 6.1 vendor documentation →
-  2.1.0 widened; 6.1 also becomes unverified (US9, FR-036, FR-037, SC-010).
-- "Ich ratifiziere die Constitution 2.1.0".
+## Open questions
+- None beyond the M8 decision on m1 and m3.
 
-## Executor defaults (owner may revise)
-- uname version on 7.4 counts as the client's (6.1 behaviour): no server version, no pin
-  contradiction from 7.4, no `-sv` run.
-- Refusal next step for the other tools on 7.4 unchanged; no extra `list_nodes` warning.
-- Warning on every per-node entry after the gate incl. contacted errors; pre-contact refusals
-  (launch guard, cooldown, start failure, missing credentials, refused TLS options, no client,
-  no free slot) carry none; the call's deadline TIMEOUT of an admitted node carries it.
-- German variants built in tests; unreadable `-v` fails closed (CLI_UNAVAILABLE).
+## Decisions received
+- Owner decisions of 2026-11-26 (replan, 6.1 included, constitution 2.1.0 ratified, IMC-25), as
+  recorded in the spec and the executor handoff. Verification order by the coordinator session
+  (verify at `bdeb447d`, offline only).
+- m2 confirmed by Daniel Decker (agent chat, 2026-11-28; comment 10072 on IMC-17): the 6.1
+  scope (US9, FR-036, FR-037, SC-010, T041 – T046) belongs to this mandate.
 
 ## Tried and discarded
-- Recording session with the Windows kit (IMC-21/22/24) — cancelled by the owner.
-- Constitution 2.0.0 route "evaluated recordings + live check" for 7.4 — still valid for a later
-  mandate that raises 6.1/7.4 to supported.
+- None in verification.
 
 ## Assumptions, risks, gotchas
-- 6.1 and 7.4 fixtures are reconstructed (6.1 from vendor docs, 7.4 from 6.1); the only real
-  output is the 7.4 `help`. First real use may show format differences → bugs fixed as they come.
-- Jira: executor cannot transition Owner action cards and cannot delete issue links;
-  `createJiraIssueLink` takes `linkType`, and `inwardIssue` is the blocker ("inwardIssue: X,
-  outwardIssue: Y" = X blocks Y).
-- context-mode intercepts long tool output; read long files with offsets.
+- 6.1 and 7.4 fixtures are reconstructed; the only real 7.4 output is `help`. First real use may
+  show format differences (accepted at the unverified level).
+- "AUTO never selects 7.4" rests on detection being REST-only and 7.4 answering 404 (m4); no
+  code guard or test for an AUTO node that observes 7.4.
+- Jira: the verifier service account cannot read `/myself` (401); its accountId comes from its
+  own comments (`712020:26445287-…`). `editJiraIssue` needs `{"assignee": {"accountId": …}}`; a
+  bare accountId string cleared the assignee. A comment sent with a transition is dropped, so
+  post it separately.
+- context-mode intercepts long tool output, also of `ctx_execute` run outside the worktree: its
+  shell starts in the main checkout, so `cd` into the worktree first.
 
 ## Claims for verification
-- 6.1/7.4 pinned nodes: get_health and find_processes run over StartCLI with the
-  "not verified … results may be incomplete" warning; other tools refuse; wrong 7.4 client is
-  refused before contact (fail-closed). Evidence: reviews T031–T046, T037-r1, PR #114 CI.
+- Verified by the verifier, not claimed: see the evidence comment on IMC-17.
+
+## Budget
+Not tracked by the pilot setup.
