@@ -112,7 +112,7 @@ FR-013…FR-017).
 
 **Independent Test**: quickstart V-1…V-6, V-15…V-19, V-21, V-22 against the fake server.
 
-- [ ] T007 [US1] `application/ManagementMatcher.java` with `match` and `compare`, `application/ModuleTarget.java` and `application/OwnProperties.java` (pure, data-model.md "ManagementMatcher", research D-3, D-6, D-13): exact name
+- [X] T007 [US1] `application/ManagementMatcher.java` with `match` and `compare`, `application/ModuleTarget.java` and `application/OwnProperties.java` (pure, data-model.md "ManagementMatcher", research D-3, D-6, D-13): exact name
   match; shared names (data-model.md `ModuleTarget.sameName`) narrowed by plugin type vs.
   `ResourceType` ignoring case, else every module of the name with "cannot be attributed to a single
   module"; no module list at hand → that fallback with "module list not loaded …"; single module
