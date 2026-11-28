@@ -5,6 +5,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static de.dadecker.inubit.mcp.mcp.tools.DiagnosisToolFixture.JSON;
 import static de.dadecker.inubit.mcp.mcp.tools.DiagnosisToolFixture.assertMatchesOutputSchema;
+import static de.dadecker.inubit.mcp.mcp.tools.DiagnosisToolFixture.validateOutputSchema;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
@@ -13,9 +14,7 @@ import de.dadecker.inubit.mcp.adapter.cli.FakeProcessLauncher;
 import de.dadecker.inubit.mcp.adapter.rest.RestFixtures;
 import de.dadecker.inubit.mcp.adapter.rest.TestCertificates;
 import de.dadecker.inubit.mcp.domain.model.VersionSetting;
-import de.dadecker.inubit.mcp.mcp.SchemaResources;
 import io.modelcontextprotocol.json.schema.JsonSchemaValidator;
-import io.modelcontextprotocol.json.schema.jackson3.DefaultJsonSchemaValidator;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.Duration;
@@ -23,12 +22,16 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -271,15 +274,6 @@ class GetInventoryItemToolTest {
         return entry(result, 0).path("item").path("management");
     }
 
-    private static JsonSchemaValidator.ValidationResponse validate(JsonNode structuredContent) {
-        @SuppressWarnings("unchecked")
-        Map<String, Object> schema = JSON.readValue(SchemaResources.forClasspath()
-            .load("schemas/get_inventory_item.output.json"), Map.class);
-        @SuppressWarnings("unchecked")
-        Map<String, Object> content = JSON.treeToValue(structuredContent, Map.class);
-        return new DefaultJsonSchemaValidator().validate(schema, content);
-    }
-
     @Test
     void aManagedModuleMatchesTheManagementSchema() {
         useManagementFixture();
@@ -362,22 +356,149 @@ class GetInventoryItemToolTest {
         assertThat(management.has("elements")).isFalse();
     }
 
-    @Test
-    void theSchemaRejectsANotManagedModuleWithElements() {
+    // --- the schema rules (T012, T019) ----------------------------------------------------------
+
+    private static final String REASON = """
+        {"code": "UNEXPECTED_RESPONSE", "message": "m", "nextStep": "n"}""";
+    private static final String SD_HTTP = """
+        {"name": "SD-HTTP", "diagramGroup": "GRP-CONNECT"}""";
+
+    /**
+     * One rule of a schema definition, checked on the result of looking up {@code name}:
+     * {@code prepare} turns its section into another valid one, {@code breaking} then breaks
+     * exactly that rule.
+     */
+    record Rule(String rule, String name, Consumer<ObjectNode> prepare,
+        Consumer<ObjectNode> breaking) {
+
+        @Override
+        public String toString() {
+            return rule;
+        }
+    }
+
+    private static Consumer<ObjectNode> set(String field, String json) {
+        return node -> node.set(field, JSON.readTree(json));
+    }
+
+    private static Consumer<ObjectNode> remove(String field) {
+        return node -> node.remove(field);
+    }
+
+    private static Consumer<ObjectNode> in(String field, Consumer<ObjectNode> change) {
+        return node -> change.accept((ObjectNode) node.path(field));
+    }
+
+    private static Consumer<ObjectNode> inFirst(String field, Consumer<ObjectNode> change) {
+        return node -> change.accept((ObjectNode) node.path(field).get(0));
+    }
+
+    private static Consumer<ObjectNode> unchanged() {
+        return node -> { };
+    }
+
+    /** The rules of {@code $defs.Management} (contracts/management-section.md §1). */
+    static Stream<Rule> managementRules() {
+        String managed = "Demo-HTTP-Out-A";
+        String notManaged = "Demo-HTTP-Out-D";
+        String elements = """
+            [{"systemDiagram": %s, "element": "Central-Backend", "settings": []}]"""
+            .formatted(SD_HTTP);
+        String element = """
+            {"kind": "element", "name": "Second-Backend", "systemDiagram": %s, "nodeId": "202",
+             "code": "UNEXPECTED_RESPONSE", "message": "m"}""".formatted(SD_HTTP);
+        String diagramList = """
+            {"kind": "diagramList", "code": "UNREACHABLE", "message": "m"}""";
+        Consumer<ObjectNode> unknown = set("status", "\"unknown\"")
+            .andThen(set("complete", "false")).andThen(set("reason", REASON));
+        return Stream.of(
+            new Rule("managed without elements", managed, unchanged(), remove("elements")),
+            new Rule("managed with reason", managed, set("elements", elements),
+                set("reason", REASON)),
+            new Rule("unknown without reason", notManaged, unknown, remove("reason")),
+            new Rule("unknown with elements", notManaged, unknown, set("elements", elements)),
+            new Rule("not_managed with elements", notManaged, unchanged(),
+                set("elements", elements)),
+            new Rule("not_managed not complete", notManaged, unchanged(),
+                set("complete", "false")),
+            new Rule("not_managed with reason", notManaged, unchanged(), set("reason", REASON)),
+            new Rule("not_managed with firstNotRead", notManaged, unchanged(),
+                set("firstNotRead", element)),
+            new Rule("an element firstNotRead without nodeId", notManaged,
+                unknown.andThen(set("firstNotRead", element)),
+                in("firstNotRead", remove("nodeId"))),
+            new Rule("a diagramList firstNotRead with systemDiagram", notManaged,
+                unknown.andThen(set("firstNotRead", diagramList)),
+                in("firstNotRead", set("systemDiagram", SD_HTTP))),
+            new Rule("a diagramList firstNotRead with nodeId", notManaged,
+                unknown.andThen(set("firstNotRead", diagramList)),
+                in("firstNotRead", set("nodeId", "\"202\""))));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("managementRules")
+    void theSchemaRejectsAManagementSectionThatBreaksARule(Rule rule) {
         useManagementFixture();
         JsonNode result = call(Map.of("target", "dev/node1", "kind", "MODULE",
-            "name", "Demo-HTTP-Out-D"));
-        JsonNode content = result.path("structuredContent");
-        assertThat(validate(content).valid()).isTrue();
-        ObjectNode management = (ObjectNode) content.path("results").get(0).path("item")
-            .path("management");
-        assertThat(management.path("status").asString()).isEqualTo("not_managed");
+            "name", rule.name()));
 
-        management.set("elements", JSON.readTree("""
-            [{"systemDiagram": {"name": "SD-HTTP", "diagramGroup": "GRP-CONNECT"},
-              "element": "Central-Backend", "settings": []}]"""));
+        assertBroken(result.path("structuredContent"),
+            (ObjectNode) entry(result, 0).path("item").path("management"), rule);
+    }
 
-        assertThat(validate(content).valid()).isFalse();
+    /**
+     * The rules of {@code $defs.SystemDiagramManagement} (§2), on {@code SD-HTTP} with the
+     * owner's module list cached; a gate's {@code unavailable} without {@code collectedAt},
+     * {@code truncated: true} and warnings are prepared as valid sections.
+     */
+    static Stream<Rule> managedModulesRules() {
+        String sd = "SD-HTTP";
+        Consumer<ObjectNode> gateRefused = set("elements", "[]").andThen(remove("collectedAt"))
+            .andThen(set("unavailable", """
+                {"code": "UNSUPPORTED_VERSION", "message": "m", "nextStep": "n"}"""));
+        Consumer<ObjectNode> failedElement = inFirst("elements", remove("connectorType")
+            .andThen(remove("settings")).andThen(remove("linked")).andThen(set("error", REASON)));
+        return Stream.of(
+            new Rule("elements beside unavailable", sd, unchanged(), set("unavailable", REASON)),
+            new Rule("no elements without unavailable", sd, unchanged(), set("elements", "[]")),
+            new Rule("moduleListUnavailable beside the gate's unavailable", sd, gateRefused,
+                set("moduleListUnavailable", REASON)),
+            new Rule("no collectedAt without unavailable", sd, unchanged(),
+                remove("collectedAt")),
+            new Rule("found beside moduleListUnavailable", sd, unchanged(),
+                set("moduleListUnavailable", REASON)),
+            new Rule("no found without moduleListUnavailable", sd, unchanged(),
+                inFirst("elements", inFirst("linked", remove("found")))),
+            new Rule("an error entry with settings", sd, failedElement,
+                inFirst("elements", set("settings", "[]"))),
+            new Rule("no truncated", sd,
+                set("truncated", "true").andThen(set("warnings", "[\"w\"]")),
+                remove("truncated")));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("managedModulesRules")
+    void theSchemaRejectsManagedModulesThatBreakARule(Rule rule) {
+        useManagementFixture();
+        management("Demo-HTTP-Out-D"); // loads the owner's module list into the cache
+        JsonNode result = call(Map.of("target", "dev/node1", "kind", "DIAGRAM",
+            "name", rule.name()));
+
+        assertBroken(result.path("structuredContent"),
+            (ObjectNode) entry(result, 0).path("item").path("managedModules"), rule);
+    }
+
+    /** {@code content} is valid with {@code section} prepared and invalid once broken. */
+    private static void assertBroken(JsonNode content, ObjectNode section, Rule rule) {
+        assertThat(validateOutputSchema("get_inventory_item", content).valid())
+            .as("the lookup").isTrue();
+        rule.prepare().accept(section);
+        JsonSchemaValidator.ValidationResponse prepared =
+            validateOutputSchema("get_inventory_item", content);
+        assertThat(prepared.valid()).as("prepared: " + prepared.errorMessage()).isTrue();
+        rule.breaking().accept(section);
+        assertThat(validateOutputSchema("get_inventory_item", content).valid())
+            .as("broken: " + section).isFalse();
     }
 
     // --- managedModules of a system diagram (T019) ---------------------------------------------
@@ -463,34 +584,5 @@ class GetInventoryItemToolTest {
             .isEqualTo("UNEXPECTED_RESPONSE");
         assertThat(managed.path("collectedAt").isString()).isTrue();
         assertThat(managed.has("moduleListUnavailable")).isFalse();
-    }
-
-    /** {@code managedModules} of the first entry of a result's {@code structuredContent}. */
-    private static ObjectNode managedModulesIn(JsonNode content) {
-        return (ObjectNode) content.path("results").get(0).path("item").path("managedModules");
-    }
-
-    @Test
-    void theSchemaRejectsAnErrorEntryWithSettingsAndElementsBesideUnavailable() {
-        useManagementFixture();
-        management("Demo-HTTP-Out-D");
-        JsonNode content = systemDiagram().path("structuredContent");
-        assertThat(validate(content).valid()).isTrue();
-
-        JsonNode withSettings = content.deepCopy();
-        ObjectNode element = (ObjectNode) managedModulesIn(withSettings).path("elements").get(0);
-        element.remove("connectorType");
-        element.remove("settings");
-        element.remove("linked");
-        element.set("error", JSON.readTree("""
-            {"code": "UNEXPECTED_RESPONSE", "message": "m", "nextStep": "n"}"""));
-        assertThat(validate(withSettings).valid()).as("a plain error entry").isTrue();
-        element.set("settings", JSON.readTree("[]"));
-        assertThat(validate(withSettings).valid()).as("an error entry with settings").isFalse();
-
-        JsonNode beside = content.deepCopy();
-        managedModulesIn(beside).set("unavailable", JSON.readTree("""
-            {"code": "TIMEOUT", "message": "m", "nextStep": "n"}"""));
-        assertThat(validate(beside).valid()).as("elements beside unavailable").isFalse();
     }
 }

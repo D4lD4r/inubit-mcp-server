@@ -148,8 +148,8 @@ class ModelDetailServiceManagementTest {
         return TestNodeConfig.node().id(id.toString())
             .baseUrl("https://localhost:" + server.httpsPort())
             .trustStore(TestCertificates.get().trustStore()).timeout(Duration.ofSeconds(2))
-            .cliHome(cliHome).cliJavaHome(Path.of("/opt/jdk-17")).inventoryOwner(owner).versionLine(version)
-            .build();
+            .cliHome(cliHome).cliJavaHome(Path.of("/opt/jdk-17")).inventoryOwner(owner)
+            .versionLine(version).build();
     }
 
     private Read<ManagedModuleDetail> module(NodeId node, String diagram, String moduleId) {

@@ -88,9 +88,12 @@ public final class ManagementFixture {
         return InventoryToolFixture.exportingStartCli("export_modules_management.zip");
     }
 
-    /** Both tools over MCP and the gateways they read through; closing closes both. */
-    public record Tools(McpTestClient client, AdapterGatewayFactory gateways)
-        implements AutoCloseable {
+    /**
+     * Both tools over MCP, the gateways they read through and the cache they share; closing
+     * closes client and gateways.
+     */
+    public record Tools(McpTestClient client, AdapterGatewayFactory gateways,
+        InventoryCache cache) implements AutoCloseable {
 
         @Override
         public void close() {
@@ -147,6 +150,6 @@ public final class ManagementFixture {
                 gateways::modelDetails, gateways::inventory, cache,
                 id -> node.inventory().owner(), management))), scrubber);
         client.initialize();
-        return new Tools(client, gateways);
+        return new Tools(client, gateways, cache);
     }
 }

@@ -65,7 +65,8 @@ import org.slf4j.LoggerFactory;
  *   <li>Per system diagram its element list ({@code diagramDetail}), then per {@code sdExtSystem}
  *       element its module detail ({@code ModelDetailPort.module}), each round at most
  *       {@value #CONCURRENCY} reads at a time on virtual threads (research D-1, D-5). Every
- *       failure is an {@link Unreadable} and the rest is still read.
+ *       failure is an {@link Unreadable} and the rest is still read; an element whose node id is
+ *       not 1–10 digits is skipped with a warning.
  *   <li>Cached under {@code (server, DIAGRAM, "management:<owner>")}; an incomplete index is
  *       served to the callers of its load and then discarded (research D-4).
  *   <li>The load runs on its own virtual thread; the caller waits at most its budget, then gets
@@ -272,7 +273,8 @@ public final class ManagementService {
      * The module's own properties, read on a virtual thread and waited for at most
      * {@code remaining}; nothing is read when nothing remains. A late read is interrupted, since
      * its result is not cached. A {@code ToolErrorException} becomes its reason, an unexpected
-     * failure {@code INTERNAL} (its message is not taken), a late read {@code TIMEOUT}.
+     * failure or a {@code null} result {@code INTERNAL} (its message is not taken), a late read
+     * {@code TIMEOUT}.
      */
     OwnProperties ownProperties(NodeId server, ModuleTarget target, Duration remaining) {
         if (!remaining.isPositive()) {
@@ -287,7 +289,12 @@ public final class ManagementService {
             }
         });
         try {
-            return OwnProperties.of(read.get(remaining.toNanos(), TimeUnit.NANOSECONDS));
+            List<ModuleDetail.Property> properties = read.get(remaining.toNanos(),
+                TimeUnit.NANOSECONDS);
+            if (properties == null) {
+                return OwnProperties.unavailable(internal("no result"));
+            }
+            return OwnProperties.of(properties);
         } catch (TimeoutException e) {
             thread.interrupt();
             return OwnProperties.unavailable(ownPropertiesTimeout(server, target, remaining));
@@ -300,13 +307,16 @@ public final class ManagementService {
                 return OwnProperties.unavailable(reason(tool.error()));
             }
             if (e.getCause() instanceof RuntimeException) {
-                return OwnProperties.unavailable(new Reason(ErrorCode.INTERNAL,
-                    "The module's own properties could not be read ("
-                        + e.getCause().getClass().getSimpleName() + ")",
-                    "Retry with refresh: true"));
+                return OwnProperties.unavailable(
+                    internal(e.getCause().getClass().getSimpleName()));
             }
             throw (Error) e.getCause();
         }
+    }
+
+    private static Reason internal(String failure) {
+        return new Reason(ErrorCode.INTERNAL, "The module's own properties could not be read ("
+            + failure + ")", "Retry with refresh: true");
     }
 
     /**
@@ -338,8 +348,7 @@ public final class ManagementService {
                 gateWarnings);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return new IndexRead(Optional.empty(), Optional.of(timeout(server, budget)),
-                gateWarnings);
+            return new IndexRead(Optional.empty(), Optional.of(stopped(server)), gateWarnings);
         } catch (ExecutionException e) {
             if (e.getCause() instanceof ToolErrorException tool) {
                 return new IndexRead(Optional.empty(), Optional.of(reason(tool.error())),
@@ -403,6 +412,7 @@ public final class ManagementService {
                     // the element list's order, whatever order the reads finish in
                     List<ModuleRef> ext = await(details.get(i)).modules().stream()
                         .filter(node -> node.type().equals(EXTERNAL_SYSTEM))
+                        .filter(node -> hasNodeId(server, sd, node))
                         .toList();
                     if (!ext.isEmpty()) {
                         elementNodeIds.put(sd, ext.stream().map(ModuleRef::nodeId).toList());
@@ -435,6 +445,20 @@ public final class ManagementService {
         }
         return logged(server, started, new ManagementIndex(owner, systemDiagrams,
             externalSystems, unreadable, elementNodeIds, clock.instant()));
+    }
+
+    /**
+     * Whether the element's node id is 1–10 digits; an element without one can be neither read
+     * nor named in the index, so it is skipped with a warning that does not show the id.
+     */
+    private static boolean hasNodeId(NodeId server, DiagramRef systemDiagram, ModuleRef node) {
+        if (ExternalSystem.NODE_ID.matcher(node.nodeId()).matches()) {
+            return true;
+        }
+        LOG.warn("Management index of {}: element '{}' of system diagram '{}' has no valid node id"
+            + " and was skipped", server, LogText.loggable(node.name()),
+            LogText.loggable(systemDiagram.name()));
+        return false;
     }
 
     /** Starts one read per item, at most {@value #CONCURRENCY} running at once. */
@@ -487,6 +511,13 @@ public final class ManagementService {
         return new Reason(ErrorCode.TIMEOUT, "The system diagrams of " + server
             + " were not read within " + Durations.human(budget)
             + "; the read goes on and fills the cache", "Retry in a moment");
+    }
+
+    /** The caller was interrupted: the call reached its deadline (as in PartnerService). */
+    private static Reason stopped(NodeId server) {
+        return new Reason(ErrorCode.TIMEOUT, "The wait for the system diagrams of " + server
+            + " was stopped because the call reached its deadline; the read goes on and fills the"
+            + " cache", "Retry in a moment");
     }
 
     private static Reason ownPropertiesTimeout(NodeId server, ModuleTarget target,

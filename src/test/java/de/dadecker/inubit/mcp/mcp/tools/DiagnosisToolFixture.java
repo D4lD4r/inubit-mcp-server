@@ -126,17 +126,22 @@ final class DiagnosisToolFixture implements AutoCloseable {
 
     static void assertMatchesOutputSchema(String tool, JsonNode result) {
         assertThat(result.path("isError").asBoolean()).as(result.toString()).isFalse();
+        JsonSchemaValidator.ValidationResponse validation =
+            validateOutputSchema(tool, result.path("structuredContent"));
+        assertThat(validation.valid()).as(validation.errorMessage()).isTrue();
+        assertThat(JSON.readTree(result.path("content").get(0).path("text").asString()))
+            .isEqualTo(result.path("structuredContent"));
+    }
+
+    /** {@code structuredContent} validated against the output schema of {@code tool}. */
+    static JsonSchemaValidator.ValidationResponse validateOutputSchema(String tool,
+        JsonNode structuredContent) {
         @SuppressWarnings("unchecked")
         Map<String, Object> schema = JSON.readValue(SchemaResources.forClasspath()
             .load("schemas/" + tool + ".output.json"), Map.class);
         @SuppressWarnings("unchecked")
-        Map<String, Object> content = JSON.treeToValue(result.path("structuredContent"),
-            Map.class);
-        JsonSchemaValidator.ValidationResponse validation =
-            new DefaultJsonSchemaValidator().validate(schema, content);
-        assertThat(validation.valid()).as(validation.errorMessage()).isTrue();
-        assertThat(JSON.readTree(result.path("content").get(0).path("text").asString()))
-            .isEqualTo(result.path("structuredContent"));
+        Map<String, Object> content = JSON.treeToValue(structuredContent, Map.class);
+        return new DefaultJsonSchemaValidator().validate(schema, content);
     }
 
     @Override

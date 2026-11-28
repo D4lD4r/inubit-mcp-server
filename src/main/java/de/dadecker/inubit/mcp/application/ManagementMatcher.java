@@ -163,8 +163,9 @@ public final class ManagementMatcher {
     }
 
     /**
-     * Research D-6: the central top-level settings that are shown and hold no secret placeholder,
-     * whose module property of the same name is shown too and has another value.
+     * Research D-6: the central top-level settings that are shown, not cut and hold no secret
+     * placeholder, whose module property of the same name is shown and not cut too and has another
+     * value.
      */
     private static List<Difference> differing(List<Property> central, List<Property> module) {
         List<Difference> differing = new ArrayList<>();
@@ -183,8 +184,11 @@ public final class ManagementMatcher {
         return differing;
     }
 
-    /** The value of a shown, non-container property without a secret placeholder. */
+    /** The value of a shown, uncut, non-container property without a secret placeholder. */
     private static Optional<String> comparable(Property property) {
+        if (property.truncated()) {
+            return Optional.empty();
+        }
         return property.value().filter(value -> !value.contains(SECRET_PLACEHOLDER));
     }
 }

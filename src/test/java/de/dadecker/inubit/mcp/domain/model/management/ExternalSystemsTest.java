@@ -80,6 +80,14 @@ class ExternalSystemsTest {
     }
 
     @Test
+    void aTruncatedResourceTypeGivesNoConnectorType() {
+        ExternalSystems.Result result = ExternalSystems.from(SD, ELEMENT,
+            detail(Property.shown("ResourceType", "String", "HTTP Conn…", true)));
+
+        assertThat(result.system().connectorType()).isEmpty();
+    }
+
+    @Test
     void aMaskedSettingsContainerStaysOneMaskedSetting() {
         Property container = Property.masked("ResourceSettings", "Map");
 
@@ -116,6 +124,18 @@ class ExternalSystemsTest {
         assertThat(result.warnings()).hasSize(3).allSatisfy(warning -> assertThat(warning)
             .contains("SD-HTTP", "Central-Backend", "201", "ResourcesLinked")
             .doesNotContain("42", "Nested"));
+    }
+
+    @Test
+    void aTruncatedModuleEntryIsSkippedWithAWarning() {
+        ExternalSystems.Result result = ExternalSystems.from(SD, ELEMENT, detail(linked(
+            Property.shown("Module", "String", "Demo-HTTP-Out-Cut", true),
+            module("Demo-HTTP-Out-B"))));
+
+        assertThat(result.system().linkedNames()).containsExactly("Demo-HTTP-Out-B");
+        assertThat(result.warnings()).singleElement().asString()
+            .contains("SD-HTTP", "Central-Backend", "201", "ResourcesLinked", "cut")
+            .doesNotContain("Demo-HTTP-Out-Cut");
     }
 
     @Test

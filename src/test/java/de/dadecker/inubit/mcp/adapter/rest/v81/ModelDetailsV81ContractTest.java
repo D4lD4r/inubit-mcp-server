@@ -83,8 +83,8 @@ class ModelDetailsV81ContractTest {
 
     private static final NodeId ID = NodeId.parse("dev/node1");
     private static final String DIAGRAM = "Workflow-0301";
-    private static final String MODULES = "/ibis/rest/model/nodeByModel/Workflow-0301/";
     private static final String NODES = "/ibis/rest/model/nodeByModel/";
+    private static final String MODULES = NODES + DIAGRAM + "/";
     private static final String USER = "jdoe";
     private static final String PASSWORD = "S3cr3t-model-contract-pw";
     /** The planted secrets of {@code admin-model-node-by-model.xml}. */

@@ -4,7 +4,6 @@ import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
-import static de.dadecker.inubit.mcp.testing.FakeVersionDetection.gateWithoutClients;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import ch.qos.logback.classic.Level;
@@ -15,50 +14,23 @@ import ch.qos.logback.classic.spi.ThrowableProxyUtil;
 import ch.qos.logback.core.read.ListAppender;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
-import de.dadecker.inubit.mcp.adapter.AdapterGatewayFactory;
-import de.dadecker.inubit.mcp.adapter.PortSetRegistry;
-import de.dadecker.inubit.mcp.adapter.TestNodeConfig;
-import de.dadecker.inubit.mcp.adapter.cli.CliResources;
-import de.dadecker.inubit.mcp.adapter.cli.CliRunner;
 import de.dadecker.inubit.mcp.adapter.rest.RestFixtures;
 import de.dadecker.inubit.mcp.adapter.rest.TestCertificates;
-import de.dadecker.inubit.mcp.application.FanOut;
 import de.dadecker.inubit.mcp.application.InventoryCache;
-import de.dadecker.inubit.mcp.application.InventoryService;
 import de.dadecker.inubit.mcp.application.ManagementService;
-import de.dadecker.inubit.mcp.application.NodeVersions;
-import de.dadecker.inubit.mcp.application.PartnerAudit;
-import de.dadecker.inubit.mcp.application.PartnerService;
-import de.dadecker.inubit.mcp.application.ResultLimiter;
-import de.dadecker.inubit.mcp.application.SecretTiming;
-import de.dadecker.inubit.mcp.application.TargetResolver;
-import de.dadecker.inubit.mcp.application.VersionGate;
-import de.dadecker.inubit.mcp.config.EffectiveNodeConfig;
-import de.dadecker.inubit.mcp.domain.model.CapabilityMatrix;
 import de.dadecker.inubit.mcp.domain.model.InventoryKind;
 import de.dadecker.inubit.mcp.domain.model.ModuleDetail;
 import de.dadecker.inubit.mcp.domain.model.NodeId;
-import de.dadecker.inubit.mcp.domain.model.Terminology;
 import de.dadecker.inubit.mcp.domain.model.ToolError;
 import de.dadecker.inubit.mcp.domain.model.ToolErrorException;
-import de.dadecker.inubit.mcp.domain.model.VersionSetting;
 import de.dadecker.inubit.mcp.domain.model.management.ManagementIndex;
-import de.dadecker.inubit.mcp.infra.ResultJson;
 import de.dadecker.inubit.mcp.infra.SecretScrubber;
-import de.dadecker.inubit.mcp.mcp.McpTestClient;
-import de.dadecker.inubit.mcp.mcp.tools.GetInventoryItemTool;
 import de.dadecker.inubit.mcp.mcp.tools.ManagementFixture;
 import de.dadecker.inubit.mcp.testing.FakeStartCli;
-import de.dadecker.inubit.mcp.testing.Platform;
-import de.dadecker.inubit.mcp.testing.PrivateFiles;
-import de.dadecker.inubit.mcp.testing.TestCliRunners;
-import de.dadecker.inubit.mcp.testing.TestSecrets;
 import java.io.IOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.nio.file.Path;
-import java.time.Clock;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.IdentityHashMap;
@@ -66,7 +38,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
@@ -137,12 +108,9 @@ class ManagementSecretLeakTest {
     /** As in production: the module detail parser scrubs its excerpt with the global one. */
     private final SecretScrubber scrubber = SecretScrubber.global();
     private final ListAppender<ILoggingEvent> logs = new ListAppender<>();
-    private final InventoryCache cache =
-        new InventoryCache(Clock.systemUTC(), node -> Duration.ofMinutes(10));
     private final AtomicInteger maskedInCache = new AtomicInteger();
     private Level previousLevel;
-    private AdapterGatewayFactory gateways;
-    private McpTestClient client;
+    private ManagementFixture.Tools tools;
 
     @BeforeAll
     static void start() {
@@ -166,13 +134,13 @@ class ManagementSecretLeakTest {
         Logger ours = context.getLogger("de.dadecker");
         previousLevel = ours.getLevel();
         ours.setLevel(Level.TRACE);
-        startClient();
+        tools = ManagementFixture.start(wireMock, cliHome, scrubber, PASSWORD);
     }
 
     @AfterEach
     void tearDown() {
-        if (client != null) {
-            client.close();
+        if (tools != null) {
+            tools.close();
         }
         LoggerContext context = (LoggerContext) LoggerFactory.getILoggerFactory();
         context.getLogger(Logger.ROOT_LOGGER_NAME).detachAppender(logs);
@@ -231,11 +199,10 @@ class ManagementSecretLeakTest {
     }
 
     /**
-     * Each element read and the own-properties read answered by a {@code 500} echoing the node's
-     * password and that read's own served answer (the PR #113 element on its own as node 202),
-     * and by an unreadable {@code 200} cut right after a planted secret: the management section is
-     * incomplete or not compared, and neither the result nor the adapter's error with its
-     * (masked) excerpt nor a log line carries a secret; an incomplete index is not cached.
+     * Each element read and the own-properties read answered by the {@link #echoes} of that
+     * read's own served answer (the PR #113 element on its own as node 202): the management
+     * section is incomplete or not compared, and neither the result nor the adapter's error with
+     * its (masked) excerpt nor a log line carries a secret; an incomplete index is not cached.
      */
     @Test
     void errorAnswersEchoingThePlantedSecretsLeakNoSecret() {
@@ -245,17 +212,14 @@ class ManagementSecretLeakTest {
         for (ResponseDefinitionBuilder answer : echoes(SD_EXT_SYSTEM)) {
             failOnce("SD-HTTP/202", answer, results, errors);
         }
-        assertThat(cache.peek(managementKey())).as("an incomplete index is not held").isEmpty();
+        assertThat(tools.cache().peek(managementKey())).as("an incomplete index is not held")
+            .isEmpty();
 
         for (Map.Entry<String, String> node : SERVED.entrySet()) {
-            String body = node.getValue();
-            String secret = PLANTED.stream().filter(body::contains).findFirst().orElseThrow();
-            List<ResponseDefinitionBuilder> answers = new ArrayList<>(echoes(body));
-            answers.add(xml(body.substring(0, body.indexOf(secret) + secret.length())));
-            for (ResponseDefinitionBuilder answer : answers) {
+            for (ResponseDefinitionBuilder answer : echoes(node.getValue())) {
                 failOnce(node.getKey(), answer, results, errors);
             }
-            stubNode(node.getKey(), xml(body));
+            stubNode(node.getKey(), xml(node.getValue()));
         }
 
         assertNoSecret(results, errors);
@@ -265,43 +229,8 @@ class ManagementSecretLeakTest {
 
     // --- support -------------------------------------------------------------------------------
 
-    /** The production composition of {@code get_inventory_item} for {@code dev/node1}. */
-    private void startClient() {
-        EffectiveNodeConfig server = TestNodeConfig.node().id(DEV1.value())
-            .baseUrl("https://localhost:" + wireMock.httpsPort())
-            .trustStore(TestCertificates.get().trustStore()).timeout(Duration.ofSeconds(10))
-            .versionLine(VersionSetting.V8_1).cliHome(cliHome).cliJavaHome(Path.of("/opt/jdk-17"))
-            .cliExportTimeout(Duration.ofSeconds(120)).build();
-        List<EffectiveNodeConfig> servers = List.of(server);
-        NodeVersions versions = new NodeVersions(Clock.systemUTC(),
-            id -> server.versionLine(), id -> server.inventory().cacheTtl());
-        gateways = new AdapterGatewayFactory(servers, TestSecrets.credentialStore(servers, Map.of(
-            "INUBIT_DEV_USERNAME", "jdoe", "INUBIT_DEV_PASSWORD", PASSWORD), scrubber), scrubber,
-            Clock.systemUTC(), TestCliRunners.forHost(ManagementFixture.startCli(),
-                Map.of("PATH", Platform.searchPath()),
-                new CliResources("acme", PrivateFiles.forHost())),
-            versions, PortSetRegistry.v81Default());
-        VersionGate gate = gateWithoutClients(versions, gateways, CapabilityMatrix.production());
-        TargetResolver targets = new TargetResolver(List.of(DEV1));
-        PartnerService partners = new PartnerService(gateways, targets, new FanOut(),
-            ResultLimiter.withDefaults(), cache, id -> server.inventory().owner(),
-            id -> server.timeout(), id -> server.cliExportTimeout(), ResultJson::size,
-            Terminology.DEFAULT, gate, SecretTiming.NONE, new PartnerAudit.Dependencies(record -> {
-                throw new AssertionError("get_inventory_item writes no audit record");
-            }, Clock.systemUTC(), "default", UUID::randomUUID));
-        InventoryService inventory = new InventoryService(gateways, targets, new FanOut(),
-            ResultLimiter.withDefaults(), cache, id -> server.inventory().owner(),
-            id -> server.timeout(), id -> server.cliExportTimeout(), id -> server.cliTimeout(),
-            CliRunner.KILL_GRACE.multipliedBy(2), ResultJson::size, Terminology.DEFAULT, gate,
-            SecretTiming.NONE, partners,
-            new ManagementService(gateways, cache, gate, id -> server.timeout(),
-                Clock.systemUTC()));
-        client = McpTestClient.start(List.of(new GetInventoryItemTool(inventory)), scrubber);
-        client.initialize();
-    }
-
     private JsonNode call(String module, boolean refresh) {
-        return client.callTool("get_inventory_item", Map.of("target", DEV1.value(),
+        return tools.client().callTool("get_inventory_item", Map.of("target", DEV1.value(),
             "kind", "MODULE", "name", module, "refresh", refresh));
     }
 
@@ -320,26 +249,45 @@ class ManagementSecretLeakTest {
     }
 
     /**
-     * A {@code 500} as HTML and as XML whose body is the node's password followed by {@code body}.
-     * Every secret of that echo ends inside the raw excerpt window and, with the HTML tags
-     * removed, inside what ToolError keeps of an excerpt, so only masking keeps it out; a fixture
-     * that grows past that fails here instead of passing because the secret is cut off.
+     * The error answers echoing {@code body}: a {@code 500} as HTML with the node's password and
+     * the whole body, and for each planted secret a {@code 500} as XML with the password and the
+     * secret's own {@code Property} element, and an unreadable {@code 200} of the same cut right
+     * after the secret. Each echoed secret ends inside the raw excerpt window and inside what
+     * ToolError keeps of the excerpt as the parser builds it for the content type (tags removed
+     * only for HTML), so only masking keeps it out; a fixture that grows past that fails here
+     * instead of passing because the secret is cut off.
      */
     private static List<ResponseDefinitionBuilder> echoes(String body) {
-        String echo = PASSWORD + " " + body;
-        String text = HTML_TAG.matcher(echo).replaceAll(" ").replaceAll("\\s+", " ").strip();
-        List<String> echoed = SECRETS.stream().filter(echo::contains).toList();
+        String html = PASSWORD + " " + body;
+        assertInsideTheExcerpt(html, true);
+        List<ResponseDefinitionBuilder> answers = new ArrayList<>(List.of(aResponse()
+            .withStatus(500).withHeader("Content-Type", "text/html").withBody(html)));
+        for (String secret : PLANTED.stream().filter(body::contains).toList()) {
+            int end = body.indexOf(secret) + secret.length();
+            String piece = PASSWORD + " " + body.substring(body.lastIndexOf("<ns2:Property", end),
+                body.indexOf("</ns2:Property>", end) + "</ns2:Property>".length());
+            String cut = piece.substring(0, piece.indexOf(secret) + secret.length());
+            assertInsideTheExcerpt(piece, false);
+            assertInsideTheExcerpt(cut, false);
+            answers.add(aResponse().withStatus(500).withHeader("Content-Type", "application/xml")
+                .withBody(piece));
+            answers.add(xml(cut));
+        }
+        return answers;
+    }
+
+    /** Each secret of {@code body}, the password and at least one more, ends inside the excerpt. */
+    private static void assertInsideTheExcerpt(String body, boolean html) {
+        String text = (html ? HTML_TAG.matcher(body).replaceAll(" ") : body)
+            .replaceAll("\\s+", " ").strip();
+        List<String> echoed = SECRETS.stream().filter(body::contains).toList();
         assertThat(echoed).as("echoed secrets").contains(PASSWORD).hasSizeGreaterThan(1);
         for (String secret : echoed) {
-            assertThat(echo.indexOf(secret) + secret.length()).as("raw end of " + secret)
+            assertThat(body.indexOf(secret) + secret.length()).as("raw end of " + secret)
                 .isLessThanOrEqualTo(EXCERPT_WINDOW);
             assertThat(text.indexOf(secret) + secret.length()).as("text end of " + secret)
                 .isLessThanOrEqualTo(ToolError.MAX_EXCERPT_LENGTH);
         }
-        return List.of(
-            aResponse().withStatus(500).withHeader("Content-Type", "text/html").withBody(echo),
-            aResponse().withStatus(500).withHeader("Content-Type", "application/xml")
-                .withBody(echo));
     }
 
     /**
@@ -363,7 +311,8 @@ class ManagementSecretLeakTest {
         }
         results.add(result);
         String[] parts = diagramAndId.split("/");
-        ToolError error = errorOf(() -> gateways.modelDetails(DEV1).module(parts[0], parts[1]));
+        ToolError error = errorOf(() -> tools.gateways().modelDetails(DEV1)
+            .module(parts[0], parts[1]));
         assertThat(error.excerpt()).as("excerpt of " + diagramAndId)
             .hasValueSatisfying(excerpt -> assertThat(excerpt).contains(SecretScrubber.MASK));
         errors.add(reported(error) + "\n" + error.excerpt().orElse(""));
@@ -405,7 +354,8 @@ class ManagementSecretLeakTest {
      * masked setting, so the settings were held.
      */
     private void assertCacheHoldsNoSecret() {
-        Optional<InventoryCache.Snapshot<ManagementIndex>> snapshot = cache.peek(managementKey());
+        Optional<InventoryCache.Snapshot<ManagementIndex>> snapshot =
+            tools.cache().peek(managementKey());
         assertThat(snapshot).as("cached management index").isPresent();
         List<String> held = new ArrayList<>();
         maskedInCache.set(0);

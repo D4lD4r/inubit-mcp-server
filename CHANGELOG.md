@@ -58,7 +58,6 @@ connection properties that INUBIT does not use. **Supported on INUBIT 8.1**; on 
   `--check-config`. A refusal makes the section `unknown`; the tools still answer.
 - The descriptions of `get_inventory_item` and `read_model_details` point to `management` and
   `managedModules`.
-
 - `operate_server` (feature 022) changes the operating state of ONE node with one `action`:
   `setMaintenance` (`maintenance on|off`, with `on` optionally `-eq` as `executeQueued`),
   `setReadiness` (`POST /ready/on|off`), `setTrace` (`trace on|off`), `setTraceLevel`

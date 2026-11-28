@@ -121,8 +121,9 @@ index) gives the module's node id, then `nodeByModel`. Not cached (two requests,
 modules). If the module is used by no technical workflow, or a read fails, the section says the
 comparison is unavailable with the reason; status and elements are unaffected.
 
-**Comparison**: for each central entry that is shown (not masked) and whose value contains no
-`${secret:` placeholder, and a module property of the same name that is shown, the values differ
+**Comparison**: for each central entry that is shown (not masked, not cut by the size limit) and
+whose value contains no `${secret:` placeholder, and a module property of the same name that is
+shown and not cut, the values differ
 if they are not equal as strings. Nested entries (a central entry that is itself a container) are not
 compared.
 
@@ -149,8 +150,9 @@ diagram list failed, budget reached), or the index has no usable entry for this 
 is itself an unreadable `SYSTEM_DIAGRAM` item; or it is missing from a cached index because it was
 created after the index was collected), `managedModules` carries only `unavailable` with the reason:
 the gate's, the `DIAGRAM_LIST` or `SYSTEM_DIAGRAM` item's code and message with a fixed next step, the
-budget's `TIMEOUT` ("the read goes on and fills the cache"), or `NOT_FOUND` "the system diagram is not
-in the index collected at <time>; call again with `refresh: true`". `collectedAt` is present whenever
+budget's `TIMEOUT` ("the read goes on and fills the cache"), or `NOT_FOUND` "the system diagram has no
+external system element in the index of <server> collected at <time>" with the next step "call again
+with `refresh: true`". `collectedAt` is present whenever
 an index was had (also with a failed diagram list). The gate's warnings go to
 `managedModules.warnings`.
 

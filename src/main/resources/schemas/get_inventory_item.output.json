@@ -774,7 +774,7 @@
         },
         "truncated": {
           "type": "boolean",
-          "description": "elements or a linked list was cut"
+          "description": "elements, a list inside or a text inside was cut"
         }
       },
       "additionalProperties": false,

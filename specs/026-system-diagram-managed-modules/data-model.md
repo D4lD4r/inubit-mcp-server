@@ -26,13 +26,13 @@ One `sdExtSystem` element of a system diagram, as read with `nodeByModel` (resea
 | `systemDiagram` | `DiagramRef` (existing, feature 018) | name and diagram group |
 | `element` | String | the element's module name (from `modelByName`) |
 | `nodeId` | String | 1–10 digits |
-| `connectorType` | `Optional<String>` | the shown value of `ResourceType`; empty if absent or masked |
+| `connectorType` | `Optional<String>` | the shown value of `ResourceType`; empty if absent, masked or cut |
 | `settings` | `List<ModuleDetail.Property>` | the entries of `ResourceSettings` in INUBIT's order; one masked property if the container is masked as a whole; empty if absent |
 | `linkedNames` | `List<String>` | the shown values of `ResourcesLinked/Module` in INUBIT's order; empty if absent |
 
 Built by `ExternalSystems.from(DiagramRef, ModuleRef, ModuleDetail)`: takes `ResourceType`,
 `ResourceSettings` and `ResourcesLinked` by exact name from the detail's top-level properties;
-ignores other properties; a `Module` entry that is masked or not a String is skipped with a warning
+ignores other properties; a `Module` entry that is masked, cut or not a String is skipped with a warning
 (not expected; names are not secret).
 
 ### Unreadable

@@ -226,6 +226,30 @@ class ManagementServiceTest {
     }
 
     @Test
+    void anElementWithoutAValidNodeIdIsSkippedWithAWarningAndTheRestIsRead() {
+        ModuleRef noId = new ModuleRef("Broken\nBackend", "sdExtSystem", "");
+        ModuleRef longId = new ModuleRef("Odd-Backend", "sdExtSystem", "12345678901");
+        server.elements.put(SD_HTTP.name(), List.of(BACKEND, noId, IS, longId, ARCHIVE));
+
+        ManagementIndex index = service(FakeVersionDetection.pinned81())
+            .index(NODE, OWNER, false, BUDGET).index().orElseThrow();
+
+        assertThat(index.externalSystems()).extracting(ExternalSystem::nodeId)
+            .containsExactly(BACKEND.nodeId(), ARCHIVE.nodeId(), PARTNER.nodeId());
+        assertThat(index.unreadable()).isEmpty();
+        assertThat(index.elementNodeIds().get(SD_HTTP))
+            .containsExactly(BACKEND.nodeId(), ARCHIVE.nodeId());
+        assertThat(server.moduleReads)
+            .containsExactlyInAnyOrder("SD-HTTP/201", "SD-HTTP/202", "SD-FTP/301");
+        assertThat(logs.list).filteredOn(event -> event.getLevel() == Level.WARN)
+            .extracting(ILoggingEvent::getFormattedMessage)
+            .satisfiesExactly(
+                line -> assertThat(line).contains("dev/node1", "SD-HTTP", "Broken?Backend"),
+                line -> assertThat(line).contains("dev/node1", "SD-HTTP", "Odd-Backend")
+                    .doesNotContain("12345678901"));
+    }
+
+    @Test
     void aLongErrorMessageIsCutAndNoExcerptIsTaken() {
         server.detailFailures.put(ARCHIVE.nodeId(), new ToolErrorException(ToolError.of(
                 ErrorCode.UNEXPECTED_RESPONSE, "x".repeat(ItemBounds.MAX_MESSAGE_CHARS + 100),
@@ -434,6 +458,28 @@ class ManagementServiceTest {
         assertThat(server.diagramReads).hasSize(2);
     }
 
+    @Test
+    void anInterruptedCallerIsATimeoutThatNamesTheDeadlineNotTheBudget() {
+        CountDownLatch release = new CountDownLatch(1);
+        server.detailWaits.put(ARCHIVE.nodeId(), release);
+        ManagementService service = service(FakeVersionDetection.pinned81());
+        try {
+            Thread.currentThread().interrupt();
+            IndexRead read = service.index(NODE, OWNER, false, BUDGET);
+
+            assertThat(Thread.interrupted()).as("the interrupt is kept").isTrue();
+            assertThat(read.index()).isEmpty();
+            assertThat(read.unavailable()).hasValueSatisfying(reason -> {
+                assertThat(reason.code()).isEqualTo(ErrorCode.TIMEOUT);
+                assertThat(reason.message()).contains("dev/node1", "deadline")
+                    .doesNotContain("within");
+                assertThat(reason.nextStep()).isEqualTo("Retry in a moment");
+            });
+        } finally {
+            release.countDown();
+        }
+    }
+
     // --- log -----------------------------------------------------------------------------------
 
     @Test
@@ -598,6 +644,18 @@ class ManagementServiceTest {
     }
 
     @Test
+    void anOwnPropertiesReadThatGivesNullIsAnInternalReason() {
+        OwnSupplier own = new OwnSupplier(() -> null);
+
+        ManagementSection section = service(FakeVersionDetection.pinned81())
+            .forModule(NODE, OWNER, target("TW-Backend", own), false, BUDGET);
+
+        assertThat(section.status()).isEqualTo(Status.MANAGED);
+        assertThat(section.elements().get(0).comparisonUnavailable())
+            .hasValueSatisfying(reason -> assertThat(reason.code()).isEqualTo(ErrorCode.INTERNAL));
+    }
+
+    @Test
     void anOwnPropertiesReadBeyondTheRemainingBudgetIsATimeoutAndIsStopped() throws Exception {
         CountDownLatch release = new CountDownLatch(1);
         CountDownLatch interrupted = new CountDownLatch(1);
@@ -609,14 +667,18 @@ class ManagementServiceTest {
             }
             return List.of();
         });
-        Duration budget = Duration.ofMillis(500);
+        // the index takes two rounds of 600 ms: a wait of the full budget for the own properties
+        // would end after about 3.2 s, the remaining budget ends after about 2 s
+        server.latency = Duration.ofMillis(600);
+        Duration budget = Duration.ofMillis(2000);
         long started = System.nanoTime();
         try {
             ManagementSection section = service(FakeVersionDetection.pinned81())
                 .forModule(NODE, OWNER, target("TW-Backend", own), false, budget);
 
             assertThat(Duration.ofNanos(System.nanoTime() - started))
-                .as("waits no longer than the budget").isLessThan(Duration.ofSeconds(5));
+                .as("index wait and own properties together take at most the budget")
+                .isLessThan(budget.plusMillis(600));
             assertThat(section.status()).isEqualTo(Status.MANAGED);
             assertThat(section.elements().get(0).comparisonUnavailable())
                 .hasValueSatisfying(reason -> {

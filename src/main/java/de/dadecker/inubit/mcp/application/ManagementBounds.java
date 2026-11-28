@@ -32,15 +32,19 @@ import java.util.function.ToIntFunction;
  *   <li>{@link #within}: while the section exceeds its {@code max}, the settings of the managing
  *       elements are cut, the last element first, then their differing settings the same way,
  *       then the last elements are dropped; the first element always stays, so a
- *       {@code MANAGED} section keeps at least one.
+ *       {@code MANAGED} section keeps at least one. Warnings, reasons and {@code firstNotRead}
+ *       are never shortened here, so in a pathological case this floor (one element without
+ *       settings and differing settings) can exceed {@code max}, e.g. the section's share of the
+ *       minimum result budget; it stays bounded by the fixed maxima of the records and
+ *       {@link #cutTexts}.
  *   <li>Every cut sets the section's {@code truncated}.
  * </ul>
  *
  * <p>The same for a system diagram's {@code managedModules} (T018, contracts/management-section.md
  * §2): {@link Counts} cuts its elements to {@link SystemDiagramManagement#MAX_ELEMENTS} and the
  * linked names of each to {@link ElementEntry#MAX_LINKED} while the detail is built;
- * {@link #cutTexts(SystemDiagramManagement)} cuts the names (element, node id, connector type,
- * settings, linked names) and warnings as above; {@link #within(SystemDiagramManagement, int,
+ * {@link #cutTexts(SystemDiagramManagement)} cuts the names (element, connector type, settings,
+ * linked names) and warnings as above (a node id is 1–10 digits); {@link #within(SystemDiagramManagement, int,
  * ToIntFunction)} cuts the settings of the elements, the last element first, then their linked
  * names the same way, then drops the last elements; the first element always stays. Every cut
  * sets its {@code truncated}.
@@ -183,7 +187,7 @@ final class ManagementBounds {
         int max = ItemBounds.MAX_FIELD_CHARS;
         List<ElementEntry> elements = detail.elements().stream()
             .map(entry -> new ElementEntry(texts.cut(entry.element(), max),
-                texts.cut(entry.nodeId(), max), texts.cut(entry.connectorType(), max),
+                entry.nodeId(), texts.cut(entry.connectorType(), max),
                 entry.settings().map(list -> list.stream()
                     .map(setting -> names(setting, texts)).toList()),
                 entry.linked().map(list -> list.stream()

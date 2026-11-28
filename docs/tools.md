@@ -234,7 +234,9 @@ warning; every other capability is refused, on 7.4 as "not yet verified" (see
 [INUBIT 6.1](#inubit-61-feature-012) and [INUBIT 7.4](#inubit-74-feature-025)).
 
 INUBIT 9.0 (feature 017) has the capabilities of 8.1, with the same result shapes and without
-the "not verified" warning — except `partner_management` (feature 018): the Partner Management
+the "not verified" warning — except `server_operation` (feature 022) and `module_management`
+(feature 026), which 9.0 refuses as "not yet verified" until a 9.0 recording exists, and
+`partner_management` (feature 018): the Partner Management
 export has been checked on INUBIT 8.1 only, so on 9.0 `find_partners` and the partner usage of
 `get_inventory_item` run with the warning `INUBIT 9.0.3 on qa/node1 is not verified for partner
 management; results may be incomplete`, and `list_nodes` shows a 9.0 node as
@@ -2934,9 +2936,9 @@ with its masking), at most 4 reads at a time. A failed read is noted and the res
   central settings: in `read_model_details` the properties just read, in `get_inventory_item`
   the properties read through the first technical workflow that uses the module (one
   `modelByName` and one `nodeByModel`, not cached). Only top-level settings that are shown on
-  both sides (not masked, no `${secret:` placeholder) are compared, as strings. A module used
-  by no technical workflow, or a failed read, gives `comparisonUnavailable`; status and
-  elements stay.
+  both sides (not masked, not cut by the size limit, no `${secret:` placeholder) are compared,
+  as strings. A module used by no technical workflow, or a failed read, gives
+  `comparisonUnavailable`; status and elements stay.
 - **`read_model_details` and the owner**: without `inventory.owner` the section is `unknown`
   with `NOT_CONFIGURED`; a `diagram` outside the owner's diagram list gives `unknown` with
   `NOT_FOUND` ("… does not belong to the configured owner …"). The module itself is read and
@@ -2989,7 +2991,6 @@ with its masking), at most 4 reads at a time. A failed read is noted and the res
 
 ```json
 "managedModules": {
-  "collectedAt": "2026-11-28T08:00:00Z",
   "elements": [
     {"element": "Central-Backend", "nodeId": "201", "connectorType": "HTTP Connector",
      "settings": [
@@ -2999,7 +3000,7 @@ with its masking), at most 4 reads at a time. A failed read is noted and the res
     {"element": "Second-Backend", "nodeId": "202",
      "error": {"code": "UNEXPECTED_RESPONSE", "message": "…", "nextStep":
        "check the system diagram with get_inventory_item, then retry with refresh: true"}}],
-  "warnings": [], "truncated": false
+  "collectedAt": "2026-11-28T08:00:00Z", "warnings": [], "truncated": false
 }
 ```
 

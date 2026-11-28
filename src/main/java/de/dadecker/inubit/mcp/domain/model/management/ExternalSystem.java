@@ -14,7 +14,7 @@ import java.util.regex.Pattern;
  * @param systemDiagram the system diagram the element belongs to
  * @param element       the element's module name
  * @param nodeId        the element's node id, 1 to 10 digits
- * @param connectorType the shown value of {@code ResourceType}; empty if absent or masked
+ * @param connectorType the shown value of {@code ResourceType}; empty if absent, masked or cut
  * @param settings      the entries of {@code ResourceSettings} in INUBIT's order; one masked
  *                      property if the container is masked as a whole; empty if absent
  * @param linkedNames   the shown values of {@code ResourcesLinked/Module} in INUBIT's order;
@@ -25,7 +25,7 @@ public record ExternalSystem(DiagramRef systemDiagram, String element, String no
     List<String> linkedNames) {
 
     /** A node id: 1 to 10 digits. */
-    static final Pattern NODE_ID = Pattern.compile("[0-9]{1,10}");
+    public static final Pattern NODE_ID = Pattern.compile("[0-9]{1,10}");
 
     public ExternalSystem {
         Objects.requireNonNull(systemDiagram, "systemDiagram");

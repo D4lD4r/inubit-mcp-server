@@ -440,6 +440,24 @@ class ManagementMatcherTest {
     }
 
     @Test
+    void aSettingCutOnEitherSideIsNotCompared() {
+        List<Property> settings = List.of(
+            Property.shown("ServerName", "String", "https://central.example.test/a…", true),
+            Property.shown("Login", "String", "central-user", false));
+        ExternalSystem element = system(SD_A, "Central-Backend", "201", Optional.of(HTTP),
+            settings, MODULE);
+
+        ManagementSection matched = ManagementMatcher.match(
+            index(List.of(SD_A), List.of(element), List.of()), single(HTTP), List.of());
+        ManagementSection compared = ManagementMatcher.compare(matched, OwnProperties.of(List.of(
+            Property.shown("ServerName", "String", "https://central.example.test/b", false),
+            Property.shown("Login", "String", "module-user-…", true))));
+
+        assertThat(compared.elements()).singleElement()
+            .satisfies(managing -> assertThat(managing.differing()).isEmpty());
+    }
+
+    @Test
     void aMaskedModulePropertyIsNotCompared() {
         ManagementSection matched = ManagementMatcher.match(
             index(List.of(SD_A), List.of(central(SD_A, "201", MODULE)), List.of()),

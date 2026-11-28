@@ -9,6 +9,12 @@ import static de.dadecker.inubit.mcp.testing.FakeVersionDetection.gateWithoutCli
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.LoggerContext;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.classic.spi.ThrowableProxyUtil;
+import ch.qos.logback.core.read.ListAppender;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.stubbing.Scenario;
 import de.dadecker.inubit.mcp.adapter.AdapterGatewayFactory;
@@ -65,6 +71,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
+import org.slf4j.LoggerFactory;
 
 /**
  * Feature 026 (T010, US1, quickstart V-1 … V-6, V-17): every module found by
@@ -95,6 +102,8 @@ class InventoryServiceManagementTest {
     @TempDir
     Path cliHome;
 
+    private final ListAppender<ILoggingEvent> logs = new ListAppender<>();
+    private Level previousLevel;
     private AdapterGatewayFactory gateways;
     private InventoryService service;
     private FakeProcessLauncher startCli;
@@ -118,6 +127,12 @@ class InventoryServiceManagementTest {
         ManagementFixture.stub(server1);
         ManagementFixture.stub(server2);
         FakeStartCli.install(cliHome);
+        Logger ours = (Logger) LoggerFactory.getLogger("de.dadecker");
+        logs.setContext((LoggerContext) LoggerFactory.getILoggerFactory());
+        logs.start();
+        ours.addAppender(logs);
+        previousLevel = ours.getLevel();
+        ours.setLevel(Level.TRACE);
         List<EffectiveNodeConfig> servers = List.of(node(NODE1, server1), node(NODE2, server2));
         List<NodeId> ids = servers.stream().map(EffectiveNodeConfig::id).toList();
         Map<NodeId, EffectiveNodeConfig> byId = servers.stream().collect(
@@ -155,6 +170,10 @@ class InventoryServiceManagementTest {
     @AfterEach
     void tearDown() {
         gateways.close();
+        Logger ours = (Logger) LoggerFactory.getLogger("de.dadecker");
+        ours.detachAppender(logs);
+        ours.setLevel(previousLevel);
+        logs.stop();
     }
 
     private EffectiveNodeConfig node(NodeId id, WireMockServer server) {
@@ -167,10 +186,24 @@ class InventoryServiceManagementTest {
     private List<NodeResult<Lookup>> module(String target, String name) {
         List<NodeResult<Lookup>> results = service.item(
             new ItemRequest(target, InventoryKind.MODULE, name, false));
-        // leak check: no planted secret of the fixtures in the serialized results
-        String json = ResultJson.mapper().writeValueAsString(results);
-        PLANTED.forEach(secret -> assertThat(json).doesNotContain(secret));
+        assertNoPlantedSecret(results);
         return results;
+    }
+
+    /** Leak check: no planted secret of the fixtures in the serialized results or a log line. */
+    private void assertNoPlantedSecret(List<NodeResult<Lookup>> results) {
+        String json = ResultJson.mapper().writeValueAsString(results);
+        StringBuilder log = new StringBuilder();
+        for (ILoggingEvent event : List.copyOf(logs.list)) {
+            log.append(event.getFormattedMessage()).append('\n');
+            if (event.getThrowableProxy() != null) {
+                log.append(ThrowableProxyUtil.asString(event.getThrowableProxy())).append('\n');
+            }
+        }
+        PLANTED.forEach(secret -> {
+            assertThat(json).as("result").doesNotContain(secret);
+            assertThat(log.toString()).as("log").doesNotContain(secret);
+        });
     }
 
     private ManagementSection management(String name) {
@@ -321,9 +354,7 @@ class InventoryServiceManagementTest {
     private List<NodeResult<Lookup>> diagram(String name, boolean refresh) {
         List<NodeResult<Lookup>> results = service.item(
             new ItemRequest(NODE1.toString(), InventoryKind.DIAGRAM, name, refresh));
-        // leak check: no planted secret of the fixtures in the serialized results
-        String json = ResultJson.mapper().writeValueAsString(results);
-        PLANTED.forEach(secret -> assertThat(json).doesNotContain(secret));
+        assertNoPlantedSecret(results);
         return results;
     }
 

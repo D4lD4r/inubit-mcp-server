@@ -46,9 +46,10 @@ import java.util.regex.Pattern;
  *       system diagrams of the server's {@code inventory.owner}; none for a type starting with
  *       {@code sd}. Without owner, when the gate refuses {@code MODULE_MANAGEMENT} (FR-015), or
  *       for a diagram outside the owner's diagram list {@code (server, DIAGRAM, "all")}, the
- *       section is {@code UNKNOWN} and nothing else is read. The module list is only taken from the cache ({@link InventoryCache#peek}), never
- *       exported; the properties just read are the module's own properties. No call deadline:
- *       the diagram list and the check together are bounded by {@code managementBudget}.
+ *       section is {@code UNKNOWN} and nothing else is read. The module list is only taken from
+ *       the cache ({@link InventoryCache#peek}), never exported; the properties just read are the
+ *       module's own properties. No call deadline: the diagram list and the check together are
+ *       bounded by {@code managementBudget}.
  *   <li>{@code libraries}: one StartCLI run per type, {@code driver} before {@code plugin} when
  *       no type is given, each listing in the answer's order; the joined list is paged
  *       ({@code offset} 0–{@value #MAX_OFFSET}, {@code limit} 1–{@value #MAX_LIMIT}, default

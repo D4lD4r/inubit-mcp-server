@@ -13,8 +13,8 @@ import java.util.Optional;
  * Builds an {@link ExternalSystem} from the module detail of an {@code sdExtSystem} element
  * (data-model.md → ExternalSystem). Only the top-level properties {@code ResourceType},
  * {@code ResourceSettings} and {@code ResourcesLinked} are read, by exact name; all others are
- * ignored. The settings are the already masked {@link Property} values of the detail (research
- * D-9), so no raw value is kept.
+ * ignored; a cut {@code ResourceType} counts as absent. The settings are the already masked
+ * {@link Property} values of the detail (research D-9), so no raw value is kept.
  */
 public final class ExternalSystems {
 
@@ -25,9 +25,9 @@ public final class ExternalSystems {
      * The external system and the warnings found while building it.
      *
      * @param system   the external system
-     * @param warnings one per {@code ResourcesLinked} entry that was skipped (masked or not a
-     *                 {@code String}) and one if {@code ResourcesLinked} is masked as a whole; they
-     *                 name the system diagram, the element and its node id, never a value
+     * @param warnings one per {@code ResourcesLinked} entry that was skipped (masked, cut or not
+     *                 a {@code String}) and one if {@code ResourcesLinked} is masked as a whole;
+     *                 they name the system diagram, the element and its node id, never a value
      */
     public record Result(ExternalSystem system, List<String> warnings) {
 
@@ -44,6 +44,7 @@ public final class ExternalSystems {
      */
     public static Result from(DiagramRef systemDiagram, ModuleRef element, ModuleDetail detail) {
         Optional<String> connectorType = property(detail, "ResourceType")
+            .filter(type -> !type.truncated())
             .flatMap(Property::value);
         List<Property> settings = property(detail, "ResourceSettings")
             .map(container -> container.masked() ? List.of(container) : container.entries())
@@ -62,7 +63,10 @@ public final class ExternalSystems {
             if (!entry.name().equals("Module")) {
                 continue;
             }
-            if (entry.type().equals("String") && entry.value().isPresent()) {
+            if (entry.truncated()) {
+                warnings.add(where + ": a ResourcesLinked Module entry was cut by the size limit"
+                    + " and was skipped");
+            } else if (entry.type().equals("String") && entry.value().isPresent()) {
                 linkedNames.add(entry.value().get());
             } else {
                 warnings.add(where + ": a ResourcesLinked Module entry of type '" + entry.type()
