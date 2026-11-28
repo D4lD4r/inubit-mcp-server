@@ -234,6 +234,7 @@ REST	DELETE /modules/{id}/version/{version}	WRITE	E	US6	planned	planned	-
 REST	GET /model/models	READ	E	-	reachable:list_inventory/default	reachable:list_inventory/default	-
 REST	GET /model/modelByName/{name}	READ	E	-	reachable:get_inventory_item/default	reachable:get_inventory_item/default	-
 # GET /model/nodeByModel/{model}/{node}: the read_model_details action module (T039 and T039a recordings, contract tests T046, T046a)
+# GET /model/nodeByModel/{model}/{node}: also read by get_inventory_item for the management check (feature 026: the external systems' settings of a system diagram); the check's GET /model/modelByName/{name} and GET /model/models reads also run from read_model_details; the state stays reachable:read_model_details/module
 REST	GET /model/nodeByModel/{model}/{node}	READ	E	US3	reachable:read_model_details/module	reachable:read_model_details/module	-
 REST	GET /model/export/{name}	EXPORT	E	-	reachable:get_inventory_item/default	reachable:get_inventory_item/default	-
 # GET /model/nodeByName/{diagram}/{module}: 404 "Not Found" on 8.1.17 for an existing diagram and module (T039 recording, contract tests T046); not documented for 9.0, where it answers 404 too (T039a; it stays undocumented, owner decision 2026-11-14)
