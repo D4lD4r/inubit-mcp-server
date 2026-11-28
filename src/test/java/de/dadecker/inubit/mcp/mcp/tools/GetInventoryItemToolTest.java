@@ -8,7 +8,9 @@ import static de.dadecker.inubit.mcp.mcp.tools.DiagnosisToolFixture.assertMatche
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
+import com.github.tomakehurst.wiremock.stubbing.Scenario;
 import de.dadecker.inubit.mcp.adapter.cli.FakeProcessLauncher;
+import de.dadecker.inubit.mcp.adapter.rest.RestFixtures;
 import de.dadecker.inubit.mcp.adapter.rest.TestCertificates;
 import de.dadecker.inubit.mcp.domain.model.VersionSetting;
 import de.dadecker.inubit.mcp.mcp.SchemaResources;
@@ -34,7 +36,8 @@ import tools.jackson.databind.node.ObjectNode;
  * T088: {@code get_inventory_item} over MCP with the real adapters against WireMock and a fake
  * StartCLI (contracts/mcp-tools.md §6, quickstart V8). Feature 009 (T012): the version warning
  * of a node is in its entry. Feature 026 (T012): a found module's {@code management} section in
- * every status matches {@code $defs.Management} (contracts/management-section.md §1).
+ * every status matches {@code $defs.Management} (contracts/management-section.md §1); (T019) a
+ * system diagram's {@code managedModules} matches {@code $defs.SystemDiagramManagement} (§2).
  */
 @Timeout(60)
 class GetInventoryItemToolTest {
@@ -371,5 +374,119 @@ class GetInventoryItemToolTest {
               "element": "Central-Backend", "settings": []}]"""));
 
         assertThat(validate(content).valid()).isFalse();
+    }
+
+    // --- managedModules of a system diagram (T019) ---------------------------------------------
+
+    private JsonNode systemDiagram() {
+        JsonNode result = call(Map.of("target", "dev/node1", "kind", "DIAGRAM", "name", "SD-HTTP"));
+        assertMatchesOutputSchema("get_inventory_item", result);
+        return result;
+    }
+
+    private static JsonNode managedModules(JsonNode result) {
+        return entry(result, 0).path("item").path("managedModules");
+    }
+
+    @Test
+    void aSystemDiagramWithFoundMarksMatchesTheManagedModulesSchema() {
+        useManagementFixture();
+        management("Demo-HTTP-Out-D"); // loads the owner's module list into the cache
+
+        JsonNode managed = managedModules(systemDiagram());
+
+        assertThat(managed.path("collectedAt").isString()).isTrue();
+        assertThat(managed.has("moduleListUnavailable")).isFalse();
+        assertThat(managed.has("unavailable")).isFalse();
+        assertThat(managed.path("truncated").asBoolean(true)).isFalse();
+        JsonNode central = managed.path("elements").get(0);
+        assertThat(central.path("element").asString()).isEqualTo("Central-Backend");
+        assertThat(central.path("nodeId").asString()).isEqualTo("201");
+        assertThat(central.path("connectorType").asString()).isEqualTo("HTTP Connector");
+        assertThat(central.path("settings")).anySatisfy(setting ->
+            assertThat(setting.path("masked").asBoolean()).isTrue());
+        JsonNode second = managed.path("elements").get(1).path("linked");
+        assertThat(second.get(0).path("found").asBoolean()).isTrue();
+        assertThat(second.get(2).path("name").asString()).isEqualTo("Demo-HTTP-Gone");
+        assertThat(second.get(2).path("found").asBoolean(true)).isFalse();
+    }
+
+    @Test
+    void aSystemDiagramWithAnUnreadableElementMatchesTheManagedModulesSchema() {
+        useManagementFixture();
+        dev.stubFor(get(urlPathEqualTo("/ibis/rest/model/nodeByModel/SD-HTTP/201"))
+            .willReturn(aResponse().withStatus(500)));
+        management("Demo-HTTP-Out-D");
+
+        JsonNode failed = managedModules(systemDiagram()).path("elements").get(0);
+
+        assertThat(failed.path("element").asString()).isEqualTo("Central-Backend");
+        assertThat(failed.path("error").path("code").asString())
+            .isEqualTo("UNEXPECTED_RESPONSE");
+        assertThat(failed.has("settings")).isFalse();
+        assertThat(failed.has("linked")).isFalse();
+        assertThat(failed.has("connectorType")).isFalse();
+    }
+
+    @Test
+    void aSystemDiagramWithoutACachedModuleListMatchesTheManagedModulesSchema() {
+        useManagementFixture();
+
+        JsonNode managed = managedModules(systemDiagram());
+
+        assertThat(managed.path("moduleListUnavailable").path("code").asString())
+            .isEqualTo("PRECONDITION_FAILED");
+        assertThat(managed.path("elements")).hasSize(2).allSatisfy(element ->
+            assertThat(element.path("linked")).isNotEmpty().allSatisfy(module ->
+                assertThat(module.has("found")).isFalse()));
+    }
+
+    @Test
+    void anUnavailableSystemDiagramMatchesTheManagedModulesSchema() {
+        useManagementFixture();
+        // the detail's own element list is read, the index's read of it fails
+        String model = "/ibis/rest/model/modelByName/SD-HTTP";
+        dev.stubFor(get(urlPathEqualTo(model)).inScenario("sd")
+            .whenScenarioStateIs(Scenario.STARTED).willSetStateTo("failing")
+            .willReturn(RestFixtures.response("model-by-name-systemdiagram", "xml")));
+        dev.stubFor(get(urlPathEqualTo(model)).inScenario("sd")
+            .whenScenarioStateIs("failing").willReturn(aResponse().withStatus(500)));
+
+        JsonNode managed = managedModules(systemDiagram());
+
+        assertThat(managed.path("elements")).isEmpty();
+        assertThat(managed.path("unavailable").path("code").asString())
+            .isEqualTo("UNEXPECTED_RESPONSE");
+        assertThat(managed.path("collectedAt").isString()).isTrue();
+        assertThat(managed.has("moduleListUnavailable")).isFalse();
+    }
+
+    /** {@code managedModules} of the first entry of a result's {@code structuredContent}. */
+    private static ObjectNode managedModulesIn(JsonNode content) {
+        return (ObjectNode) content.path("results").get(0).path("item").path("managedModules");
+    }
+
+    @Test
+    void theSchemaRejectsAnErrorEntryWithSettingsAndElementsBesideUnavailable() {
+        useManagementFixture();
+        management("Demo-HTTP-Out-D");
+        JsonNode content = systemDiagram().path("structuredContent");
+        assertThat(validate(content).valid()).isTrue();
+
+        JsonNode withSettings = content.deepCopy();
+        ObjectNode element = (ObjectNode) managedModulesIn(withSettings).path("elements").get(0);
+        element.remove("connectorType");
+        element.remove("settings");
+        element.remove("linked");
+        element.set("error", JSON.readTree("""
+            {"code": "UNEXPECTED_RESPONSE", "message": "m", "nextStep": "n"}"""));
+        assertThat(validate(withSettings).valid()).as("a plain error entry").isTrue();
+        element.set("settings", JSON.readTree("[]"));
+        assertThat(validate(withSettings).valid()).as("an error entry with settings").isFalse();
+
+        JsonNode beside = content.deepCopy();
+        managedModulesIn(beside).set("unavailable", JSON.readTree("""
+            {"code": "TIMEOUT", "message": "m", "nextStep": "n"}"""));
+        assertThat(validate(beside).valid()).as("elements beside unavailable").isFalse();
     }
 }

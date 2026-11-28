@@ -18,3 +18,5 @@
 - T018: `ManagementService.forSystemDiagram` NOT_FOUND message differs from research D-8's wording (same meaning); align or update D-8.
 - T018: `InventoryServiceManagementTest.diagram()` leak check covers results only, not logs.
 - T018: `ManagementBounds.cutTexts(SystemDiagramManagement)` also cuts `nodeId` (dead work).
+- T019: `get_inventory_item.output.json:777` – description of `managedModules.truncated` narrower than the code; align with `$defs.Management.truncated`.
+- T019: `GetInventoryItemToolTest.java:445-490` – add schema cases for a gate `unavailable`, `truncated: true`, warnings, and negative cases (`found` with `moduleListUnavailable`, missing `collectedAt`).

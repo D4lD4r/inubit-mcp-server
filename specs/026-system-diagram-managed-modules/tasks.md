@@ -221,7 +221,7 @@ FR-013…FR-017).
   data-model.md `SystemDiagramManagement.elements` and `ElementEntry.linked` in `ManagementBounds`;
   DIAGRAM `itemDeadline` grows by `managementBudget`. Tests first in
     `application/InventoryServiceManagementTest.java` (V-11, V-12, V-13 including a readable element without `ResourcesLinked` → `linked: []`, V-19, V-20, V-21); leak check
-- [ ] T019 [US3] `get_inventory_item.output.json` `$defs.SystemDiagramManagement` per
+- [X] T019 [US3] `get_inventory_item.output.json` `$defs.SystemDiagramManagement` per
   contracts/management-section.md §2. Tests first in `mcp/tools/GetInventoryItemToolTest.java`
 
 ## Phase 6: User Story 4 — the agent is told about the check (P3)
