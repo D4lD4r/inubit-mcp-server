@@ -10,6 +10,8 @@ import de.dadecker.inubit.mcp.domain.model.NodeId;
 import de.dadecker.inubit.mcp.domain.model.ToolError;
 import de.dadecker.inubit.mcp.domain.model.UnavailableInventoryPart;
 import de.dadecker.inubit.mcp.domain.model.VersionEntry;
+import de.dadecker.inubit.mcp.domain.model.management.ManagementSection;
+import de.dadecker.inubit.mcp.domain.model.management.SystemDiagramManagement;
 import de.dadecker.inubit.mcp.domain.model.partner.DiagramRef;
 import de.dadecker.inubit.mcp.domain.model.partner.PartnerUsage;
 import de.dadecker.inubit.mcp.domain.model.partner.PartnerUsage.CloudUse;
@@ -37,11 +39,17 @@ import java.util.function.ToIntFunction;
  *       are what the detail is for, the workflows are only names and {@code workflowCount} keeps
  *       the full number) and the variables and system diagrams of {@code partnerUsage} to half
  *       of {@link #PARTNER_SHARE} each (feature 018; only a module has workflows, only a
- *       technical workflow a partner usage); then the oldest versions are dropped (the newest
- *       are kept), then the last modules, then the last similar names, then the longest texts
- *       are halved and the {@code unavailable} parts dropped (the capped lists always leave
- *       three quarters of the budget, so they need no second cut).
- *   <li>Every cut sets {@code truncated} (list: on the page; detail: on the item).
+ *       technical workflow a partner usage) and a module's {@code management} section or a
+ *       system diagram's {@code managedModules} to {@link #MANAGEMENT_SHARE}
+ *       ({@link ManagementBounds#within}, feature 026); then the oldest
+ *       versions are dropped (the newest are kept), then the last modules, then the last similar
+ *       names, then the longest texts are halved and the {@code unavailable} parts dropped (the
+ *       capped parts always leave half of the budget, so they need no second cut).
+ *   <li>The texts of a {@code management} section and of {@code managedModules} are cut by
+ *       {@link ManagementBounds#cutTexts}.
+ *   <li>Every cut sets {@code truncated} (list: on the page; detail: on the item; a
+ *       {@code management} section or {@code managedModules} also on itself, and one cut while
+ *       it was built also sets the item's).
  * </ul>
  */
 final class InventoryBounds {
@@ -54,6 +62,11 @@ final class InventoryBounds {
      * half each (feature 018: a technical workflow has no list of using workflows).
      */
     static final double PARTNER_SHARE = 0.25;
+    /**
+     * The part of a detail's budget that a module's {@code management} or a system diagram's
+     * {@code managedModules} may take at most.
+     */
+    static final double MANAGEMENT_SHARE = 0.25;
 
     /** A bounded value and whether anything was cut. */
     record Bounded<T>(T value, boolean cut) {
@@ -116,6 +129,11 @@ final class InventoryBounds {
                 prefixWithin(usage.variables(), partnerShare, sizeOf),
                 usage.partnerManagementNode(), usage.systemDiagrams().map(list ->
                     prefixWithin(list, partnerShare, sizeOf)), usage.unavailable()));
+            int managementShare = (int) (budget * MANAGEMENT_SHARE);
+            draft.management = draft.management.map(section ->
+                ManagementBounds.within(section, managementShare, sizeOf));
+            draft.managedModules = draft.managedModules.map(managed ->
+                ManagementBounds.within(managed, managementShare, sizeOf));
             draft.versions = draft.versions.map(list ->
                 fit(list, kept -> draft.with(d -> d.versions = Optional.of(kept)), budget,
                     sizeOf));
@@ -196,7 +214,7 @@ final class InventoryBounds {
     }
 
     /** Remembers whether any text was cut. */
-    private static final class Texts {
+    static final class Texts {
         boolean cut;
 
         String cut(String text, int max) {
@@ -235,6 +253,8 @@ final class InventoryBounds {
         private final Optional<ConnectorFlags> connector;
         private Optional<List<String>> similarNames;
         private Optional<PartnerUsage> partnerUsage;
+        private Optional<ManagementSection> management;
+        private Optional<SystemDiagramManagement> managedModules;
         private List<UnavailableInventoryPart> unavailable;
         private boolean truncated;
 
@@ -257,6 +277,8 @@ final class InventoryBounds {
             connector = detail.connector();
             similarNames = detail.similarNames();
             partnerUsage = detail.partnerUsage();
+            management = detail.management();
+            managedModules = detail.managedModules();
             unavailable = detail.unavailable();
             truncated = detail.truncated();
         }
@@ -293,7 +315,10 @@ final class InventoryBounds {
                 usage.unavailable().map(reason -> new PartnerUsage.Unavailable(reason.code(),
                     texts.cut(reason.message(), longMax),
                     texts.cut(reason.nextStep(), longMax)))));
-            truncated |= texts.cut;
+            management = management.map(ManagementBounds::cutTexts);
+            managedModules = managedModules.map(ManagementBounds::cutTexts);
+            truncated |= texts.cut || management.filter(ManagementSection::truncated).isPresent()
+                || managedModules.filter(SystemDiagramManagement::truncated).isPresent();
         }
 
         /** The detail with one change applied to a copy of this draft. */
@@ -352,8 +377,8 @@ final class InventoryBounds {
         InventoryDetail build() {
             return new InventoryDetail(server, kind, name, type, group, owner, active,
                 lastChange, workflows, workflowCount, usageComplete, checkinComment, userComment,
-                versions, modules, connector, similarNames, partnerUsage, unavailable,
-                truncated);
+                versions, modules, connector, similarNames, partnerUsage, management,
+                managedModules, unavailable, truncated);
         }
     }
 }

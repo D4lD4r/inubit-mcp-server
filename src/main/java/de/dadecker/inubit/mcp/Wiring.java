@@ -62,6 +62,7 @@ import de.dadecker.inubit.mcp.application.ImportService;
 import de.dadecker.inubit.mcp.application.InventoryCache;
 import de.dadecker.inubit.mcp.application.InventoryService;
 import de.dadecker.inubit.mcp.application.LogFileWriter;
+import de.dadecker.inubit.mcp.application.ManagementService;
 import de.dadecker.inubit.mcp.application.ModelDetailService;
 import de.dadecker.inubit.mcp.application.NodeDeployer;
 import de.dadecker.inubit.mcp.application.NodeOverview;
@@ -540,9 +541,6 @@ final class Wiring implements AutoCloseable {
         // feature 022 (US2): the user reads of one server, gated per view by the coverage list
         this.readUsers = new ReadUsersTool(new UserReadService(targets, versionGate,
             gateways::userDirectory));
-        // feature 022 (US3): one module or the libraries of one server, gated per action
-        this.readModelDetails = new ReadModelDetailsTool(new ModelDetailService(targets,
-            versionGate, gateways::modelDetails));
         // feature 020 (FR-011): the configured credentials are replaced before the masking
         this.readQueueEntry = new ReadQueueEntryTool(new QueueEntryService(targets,
             id -> byId.get(id).queueEntryRead(), versionGate, gateways::processes,
@@ -558,12 +556,21 @@ final class Wiring implements AutoCloseable {
             inventoryCache, id -> byId.get(id).inventory().owner(), timeouts::get,
             id -> byId.get(id).cliExportTimeout(), ResultJson::size, terms, versionGate,
             secretTiming, partnerAudits);
-        // feature 018 (FR-015): a technical workflow's partner usage reads through partners
+        // feature 026 (research D-4): the management index uses the same cache
+        ManagementService management = new ManagementService(gateways, inventoryCache,
+            versionGate, timeouts::get, clock.clock());
+        // feature 018 (FR-015): a technical workflow's partner usage reads through partners;
+        // feature 026 (FR-001): a found module's management section through management
         this.inventory = new InventoryService(gateways, targets, fanOut, limiter, inventoryCache,
             id -> byId.get(id).inventory().owner(), timeouts::get,
             id -> byId.get(id).cliExportTimeout(), id -> byId.get(id).cliTimeout(),
             CliRunner.KILL_GRACE.multipliedBy(2), ResultJson::size, terms, versionGate,
-            secretTiming, partners);
+            secretTiming, partners, management);
+        // feature 022 (US3): one module or the libraries of one server, gated per action;
+        // feature 026 (FR-009): a module's management section through the same cache
+        this.readModelDetails = new ReadModelDetailsTool(new ModelDetailService(targets,
+            versionGate, gateways::modelDetails, gateways::inventory, inventoryCache,
+            id -> byId.get(id).inventory().owner(), management));
         // feature 010 (research R-16): built per lookup, so that the account of an AWS node is
         // the username fetched after startup; a lookup never fetches. Unknown ids give null,
         // which the guard treats as no write access
@@ -1057,13 +1064,14 @@ final class Wiring implements AutoCloseable {
      * {@code unsupported.ioLogRead}, reading the node configuration with the client and the
      * group's {@code unsupported.nodeConfigRead}, changing the temporary log level with the
      * client, effective write access and the group's {@code unsupported.logLevelWrite}; feature
-     * 022 (US4): operating the server and managing tags with write access, like process control.
+     * 022 (US4): operating the server and managing tags with write access, like process control;
+     * feature 026 (research D-2): checking module management, a REST read, always.
      */
     private Set<Capability> allowed(EffectiveNodeConfig server, boolean withClient) {
         Set<Capability> allowed = EnumSet.of(Capability.MONITORING,
             Capability.PROCESS_DIAGNOSIS, Capability.LOG_DIAGNOSIS, Capability.INVENTORY,
             Capability.PARTNER_MANAGEMENT, Capability.SERVER_SETTINGS, Capability.USER_DIRECTORY,
-            Capability.MODEL_DETAILS);
+            Capability.MODEL_DETAILS, Capability.MODULE_MANAGEMENT);
         if (withClient) {
             allowed.add(Capability.WORKSPACE_EXPORT);
         }

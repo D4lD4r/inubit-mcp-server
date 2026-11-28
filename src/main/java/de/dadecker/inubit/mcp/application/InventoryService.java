@@ -11,6 +11,8 @@ import de.dadecker.inubit.mcp.domain.model.InventoryDetail;
 import de.dadecker.inubit.mcp.domain.model.InventoryItem;
 import de.dadecker.inubit.mcp.domain.model.InventoryKind;
 import de.dadecker.inubit.mcp.domain.model.ItemBounds;
+import de.dadecker.inubit.mcp.domain.model.ModuleDetail;
+import de.dadecker.inubit.mcp.domain.model.ModuleRef;
 import de.dadecker.inubit.mcp.domain.model.Names;
 import de.dadecker.inubit.mcp.domain.model.NodeId;
 import de.dadecker.inubit.mcp.domain.model.NodeResult;
@@ -20,6 +22,9 @@ import de.dadecker.inubit.mcp.domain.model.ToolError;
 import de.dadecker.inubit.mcp.domain.model.ToolErrorException;
 import de.dadecker.inubit.mcp.domain.model.UnavailableInventoryPart;
 import de.dadecker.inubit.mcp.domain.model.VersionEntry;
+import de.dadecker.inubit.mcp.domain.model.management.ManagementSection;
+import de.dadecker.inubit.mcp.domain.model.management.SystemDiagramManagement;
+import de.dadecker.inubit.mcp.domain.model.partner.DiagramRef;
 import de.dadecker.inubit.mcp.domain.model.partner.PartnerUsage;
 import de.dadecker.inubit.mcp.domain.port.GatewayFactory;
 import de.dadecker.inubit.mcp.domain.port.InventoryPort.DiagramDetail;
@@ -92,6 +97,16 @@ import java.util.stream.Stream;
  *       A module without using workflow has no {@code versions} and an {@code unavailable} part:
  *       "not used by any technical workflow" if the usage index is complete, otherwise that its
  *       usage could not be determined.
+ *   <li>Module management (feature 026, FR-001, research D-6, D-13): every found module carries
+ *       {@code management} from {@link ManagementService#forModule}, with the module list just
+ *       loaded (its modules of the same name, its plugin type) and, read only for a managed
+ *       module, its own properties: the node of the module in the first using technical
+ *       workflow ({@code modelByName}), then that node's detail ({@code nodeByModel}), not
+ *       cached. A not-found module and a failed server have no section.
+ *   <li>Managed modules (feature 026, FR-010, research D-8): the detail of a system diagram
+ *       whose element list ({@code modelByName}) has an external system element carries
+ *       {@code managedModules} from {@link ManagementService#forSystemDiagram}; a system diagram
+ *       without one (e.g. only communication clouds) has none, and no index is read for it.
  *   <li>A name that does not exist: {@code NOT_FOUND} together with an item holding up to five
  *       similar names ({@link SimilarNames}).
  *   <li>No "active version" is inferred (FR-016).
@@ -106,7 +121,9 @@ import java.util.stream.Stream;
  *       the same reason; a node whose credentials are not held yet adds the
  *       {@link SecretTiming} allowance for their first read (feature 010, 011); a diagram
  *       detail adds the partner read of a technical workflow ({@code 3 × timeout} plus
- *       {@code cliExportTimeout}, feature 018); plus {@link #FAN_OUT_GRACE}.
+ *       {@code cliExportTimeout}, feature 018); a module and a diagram detail add the management
+ *       check's {@code managementBudget} (feature 026, research D-5); plus
+ *       {@link #FAN_OUT_GRACE}.
  * </ul>
  */
 public final class InventoryService {
@@ -119,6 +136,7 @@ public final class InventoryService {
     private static final String VERSIONS_SCOPE = "versions:";
     private static final String USAGE_SCOPE = "usage";
     private static final String TECHNICAL = "technical";
+    private static final String SYSTEM_DIAGRAM = "systemdiagram";
     private static final String GET_ITEM = "get_inventory_item";
     private static final Comparator<InventoryItem> ORDER = Comparator
         .comparing(InventoryItem::name, String.CASE_INSENSITIVE_ORDER)
@@ -195,6 +213,7 @@ public final class InventoryService {
     private final VersionGate gate;
     private final SecretTiming secretTiming;
     private final PartnerService partners;
+    private final ManagementService management;
 
     /**
      * @param owners         the effective {@code inventory.owner} of each node; empty if none is
@@ -211,13 +230,14 @@ public final class InventoryService {
      * @param secretTiming   feature 010: the fan-out allowance for fetching the secrets
      * @param partners       feature 018: reads the clouds naming a technical workflow, through
      *                       the cache of {@code find_partners} (FR-015)
+     * @param management     feature 026: the management section of a found module (FR-001)
      */
     public InventoryService(GatewayFactory gateways, TargetResolver targets, FanOut fanOut,
         ResultLimiter limiter, InventoryCache cache, Function<NodeId, Optional<String>> owners,
         Function<NodeId, Duration> timeouts, Function<NodeId, Duration> exportTimeouts,
         Function<NodeId, Duration> cliTimeouts, Duration exportStopGrace,
         ToIntFunction<Object> sizeOf, Terminology terms, VersionGate gate,
-        SecretTiming secretTiming, PartnerService partners) {
+        SecretTiming secretTiming, PartnerService partners, ManagementService management) {
         this.gateways = Objects.requireNonNull(gateways, "gateways");
         this.targets = Objects.requireNonNull(targets, "targets");
         this.fanOut = Objects.requireNonNull(fanOut, "fanOut");
@@ -233,6 +253,7 @@ public final class InventoryService {
         this.gate = Objects.requireNonNull(gate, "gate");
         this.secretTiming = Objects.requireNonNull(secretTiming, "secretTiming");
         this.partners = Objects.requireNonNull(partners, "partners");
+        this.management = Objects.requireNonNull(management, "management");
     }
 
     /**
@@ -310,15 +331,19 @@ public final class InventoryService {
      * workflow (feature 018, FR-015): {@code 3 × timeout} (guard wait, detection, system diagram
      * list) and {@code cliExportTimeout}, the read budget of {@code find_partners}, which
      * {@link PartnerService#referencingClouds} waits at most (a longer read is a {@code TIMEOUT}
-     * of the partner usage only).
+     * of the partner usage only). Both kinds also add the management check's
+     * {@code managementBudget} (feature 026, research D-5), which
+     * {@link ManagementService#forModule} and {@link ManagementService#forSystemDiagram} wait
+     * at most.
      */
     Duration itemDeadline(InventoryKind kind, NodeId server) {
         Duration timeout = timeouts.apply(server);
         Duration deadline = probe(server).plus(kind == InventoryKind.DIAGRAM
             ? export(server).plus(timeout.multipliedBy(6))
                 .plus(timeout.multipliedBy(3)).plus(exportTimeouts.apply(server))
+                .plus(management.managementBudget(server))
             : export(server).multipliedBy(2).plus(usageBudget(server))
-                .plus(timeout.multipliedBy(5)));
+                .plus(timeout.multipliedBy(5)).plus(management.managementBudget(server)));
         return deadline.plus(FAN_OUT_GRACE).plus(secretTiming.allowance(server));
     }
 
@@ -458,13 +483,20 @@ public final class InventoryService {
             }
             partnerUsage = Optional.of(usage);
         }
+        Optional<SystemDiagramManagement> managedModules = Optional.empty();
+        if (diagram.type().equalsIgnoreCase(SYSTEM_DIAGRAM) && nodes.modules().stream()
+            .anyMatch(node -> node.type().equals(ManagementService.EXTERNAL_SYSTEM))) {
+            managedModules = Optional.of(management.forSystemDiagram(server, owner,
+                new DiagramRef(diagram.name(), diagram.group()), request.refresh(),
+                management.managementBudget(server)));
+        }
         InventoryDetail detail = new InventoryDetail(server, InventoryKind.DIAGRAM,
             diagram.name(), Optional.of(diagram.type()), Optional.of(diagram.group()),
             metadata.owner().orElse(owner), metadata.active(),
             versions.flatMap(InventoryService::newestCheckin), Optional.empty(), Optional.empty(),
             Optional.empty(), metadata.checkinComment(), Optional.empty(), versions,
             Optional.of(nodes.modules()), Optional.empty(), Optional.empty(), partnerUsage,
-            unavailable, false);
+            Optional.empty(), managedModules, unavailable, false);
         return NodeResult.success(server,
             new Lookup(collectedAt, InventoryBounds.detail(detail, budget, sizeOf), warnings));
     }
@@ -533,15 +565,52 @@ public final class InventoryService {
                     e.error()));
             }
         }
+        ModuleTarget target = new ModuleTarget(module.name(), Optional.of(module.type()),
+            Optional.of(index.value().stream()
+                .filter(other -> other.item().name().equals(module.name()))
+                .toList()),
+            () -> ownProperties(server, owner, module.name(), workflows));
+        ManagementSection section = management.forModule(server, owner, target,
+            request.refresh(), management.managementBudget(server));
         InventoryDetail detail = new InventoryDetail(server, InventoryKind.MODULE, module.name(),
             Optional.of(module.type()), Optional.of(module.group()), module.owner(),
             module.active(), module.lastChange(), Optional.of(workflows),
             Optional.of(workflows.size()), Optional.of(usage.value().complete()),
             found.checkinComment(), found.userComment(), versions, Optional.empty(),
-            Optional.of(found.connector()), Optional.empty(), Optional.empty(), unavailable,
-            false);
+            Optional.of(found.connector()), Optional.empty(), Optional.empty(),
+            Optional.of(section), Optional.empty(), unavailable, false);
         return NodeResult.success(server,
             new Lookup(collectedAt, InventoryBounds.detail(detail, budget, sizeOf), warnings));
+    }
+
+    /**
+     * The own properties of module {@code name} for the management comparison (research D-6):
+     * its node in the first of its using technical {@code workflows}, then that node's detail;
+     * not cached.
+     *
+     * @throws ToolErrorException {@code NOT_FOUND} if no technical workflow uses the module or
+     *     the workflow has no node of it; the failure of either read
+     */
+    private List<ModuleDetail.Property> ownProperties(NodeId server, String owner, String name,
+        List<String> workflows) {
+        if (workflows.isEmpty()) {
+            throw new ToolErrorException(ToolError.of(ErrorCode.NOT_FOUND,
+                "Module " + Names.quote(name) + " on " + server + " is used by no known"
+                    + " technical workflow, so its own properties were not read",
+                "INUBIT reads a module's properties through its node in a workflow",
+                "Compare the settings in the Workbench").withNode(server));
+        }
+        String workflow = workflows.get(0);
+        String nodeId = gateways.inventory(server).diagramDetail(owner, workflow).modules()
+            .stream()
+            .filter(node -> node.name().equals(name))
+            .map(ModuleRef::nodeId)
+            .findFirst()
+            .orElseThrow(() -> new ToolErrorException(ToolError.of(ErrorCode.NOT_FOUND,
+                "Workflow " + Names.quote(workflow) + " on " + server + " has no node of module "
+                    + Names.quote(name), "The module is bound to the workflow without a node",
+                "Compare the settings in the Workbench").withNode(server)));
+        return gateways.modelDetails(server).module(workflow, nodeId).properties();
     }
 
     /**

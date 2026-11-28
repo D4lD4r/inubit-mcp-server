@@ -87,8 +87,16 @@ class ModelDetailServiceTest {
 
     private final FakeModelDetails port = new FakeModelDetails();
 
+    private final InventoryCache cache = new InventoryCache(Clock.systemUTC(),
+        node -> Duration.ofMinutes(10));
+
+    /** No node has an owner, so the management check never contacts a node (feature 026). */
     private final ModelDetailService service = new ModelDetailService(
-        new TargetResolver(List.of(DEV1, TEST1)), gate, node -> port);
+        new TargetResolver(List.of(DEV1, TEST1)), gate, node -> port, node -> {
+            throw new AssertionError("no diagram list expected for " + node);
+        }, cache, node -> Optional.empty(), new ManagementService(
+            new FakeVersionDetection(versions), cache, gate, node -> Duration.ofSeconds(2),
+            Clock.systemUTC()));
 
     {
         versions.clientProbed(DEV1, new ProbedClient(ClientKey.NONE, client("8.1")));
@@ -101,10 +109,14 @@ class ModelDetailServiceTest {
     void aModuleIsReadOverRestWithItsMaskedProperties() {
         port.module = MODULE;
 
-        Read<ModuleDetail> read = service.module("dev/node1", DIAGRAM, "100");
+        Read<ManagedModuleDetail> read = service.module("dev/node1", DIAGRAM, "100");
 
         assertThat(read.node()).isEqualTo(DEV1);
-        assertThat(read.value()).isEqualTo(MODULE);
+        // the module's own properties exactly as the port read them (feature 026)
+        assertThat(read.value().module()).isSameAs(MODULE);
+        assertThat(read.value().management()).hasValueSatisfying(section ->
+            assertThat(section.reason()).hasValueSatisfying(reason ->
+                assertThat(reason.code()).isEqualTo(ErrorCode.NOT_CONFIGURED)));
         assertThat(read.source()).isEqualTo(Channel.REST);
         assertThat(read.warnings()).isEmpty();
         assertThat(port.moduleCalls).containsExactly(DIAGRAM + "/100");

@@ -61,7 +61,11 @@
           "description": "The properties in INUBIT's order, secret values masked",
           "items": { "$ref": "#/$defs/Property" }
         },
-        "maskedCount": { "type": "integer", "minimum": 0, "description": "The number of masked values, entries of Map and List properties included" }
+        "maskedCount": { "type": "integer", "minimum": 0, "description": "The number of masked values, entries of Map and List properties included" },
+        "management": {
+          "$ref": "#/$defs/Management",
+          "description": "Modules whose type does not start with sd only: whether a system diagram manages the module's connection settings centrally"
+        }
       },
       "additionalProperties": false
     },
@@ -87,6 +91,282 @@
         { "required": ["entries"], "not": { "anyOf": [{ "required": ["value"] }, { "required": ["truncated"] }, { "required": ["masked"] }] } }
       ],
       "additionalProperties": false
+    },
+    "DiagramRef": {
+      "type": "object",
+      "required": [
+        "name",
+        "diagramGroup"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "diagramGroup": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Management": {
+      "type": "object",
+      "description": "Whether a system diagram manages the module's connection settings centrally, by which element and with which settings",
+      "required": [
+        "status",
+        "complete",
+        "systemDiagramsChecked",
+        "systemDiagramsNotRead",
+        "warnings",
+        "truncated"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "managed",
+            "not_managed",
+            "unknown"
+          ]
+        },
+        "complete": {
+          "type": "boolean",
+          "description": "Every system diagram (and element) of the owner was read; not_managed only with true"
+        },
+        "owner": {
+          "type": "string",
+          "description": "The owner whose system diagrams were checked; absent for NOT_CONFIGURED"
+        },
+        "collectedAt": {
+          "type": "string",
+          "description": "ISO-8601: when the cached index was collected; present when an index was had"
+        },
+        "systemDiagramsChecked": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "System diagrams read completely (all elements read)"
+        },
+        "systemDiagramsNotRead": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "0 when complete"
+        },
+        "firstNotRead": {
+          "type": "object",
+          "description": "When an index was had and it is not complete: the first diagram list, system diagram or element that could not be read",
+          "required": [
+            "kind",
+            "code",
+            "message"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "diagramList",
+                "systemDiagram",
+                "element"
+              ]
+            },
+            "name": {
+              "type": "string"
+            },
+            "systemDiagram": {
+              "$ref": "#/$defs/DiagramRef"
+            },
+            "nodeId": {
+              "type": "string"
+            },
+            "code": {
+              "$ref": "#/$defs/Reason/properties/code"
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "element"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "systemDiagram",
+              "nodeId"
+            ]
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "systemDiagram"
+                  ]
+                },
+                {
+                  "required": [
+                    "nodeId"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        "elements": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 10,
+          "description": "managed only: the managing elements",
+          "items": {
+            "type": "object",
+            "required": [
+              "systemDiagram",
+              "element",
+              "settings"
+            ],
+            "properties": {
+              "systemDiagram": {
+                "$ref": "#/$defs/DiagramRef"
+              },
+              "element": {
+                "type": "string",
+                "description": "The external system element's name"
+              },
+              "connectorType": {
+                "type": "string",
+                "description": "The element's ResourceType"
+              },
+              "settings": {
+                "type": "array",
+                "description": "The element's settings as read_model_details writes properties, secret values masked",
+                "items": {
+                  "$ref": "#/$defs/Property"
+                }
+              },
+              "differing": {
+                "type": "array",
+                "minItems": 1,
+                "description": "Non-secret top-level settings whose central value differs from the module's own",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "name",
+                    "central",
+                    "module"
+                  ],
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "central": {
+                      "type": "string"
+                    },
+                    "module": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "comparisonUnavailable": {
+                "$ref": "#/$defs/Reason",
+                "description": "Why the module's own properties could not be read"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "reason": {
+          "$ref": "#/$defs/Reason",
+          "description": "unknown only: why management cannot be told"
+        },
+        "truncated": {
+          "type": "boolean",
+          "description": "elements, a list inside or a text inside was cut"
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "managed"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "elements"
+            ],
+            "not": {
+              "required": [
+                "reason"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "unknown"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "reason"
+            ],
+            "not": {
+              "required": [
+                "elements"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "not_managed"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "complete": {
+                "const": true
+              }
+            },
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "elements"
+                  ]
+                },
+                {
+                  "required": [
+                    "reason"
+                  ]
+                },
+                {
+                  "required": [
+                    "firstNotRead"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
     },
     "Page": {
       "type": "object",
@@ -114,6 +394,46 @@
           "type": "integer",
           "minimum": 0,
           "description": "Offset of the next page, if there is one"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Reason": {
+      "type": "object",
+      "required": [
+        "code",
+        "message",
+        "nextStep"
+      ],
+      "properties": {
+        "code": {
+          "enum": [
+            "TARGET_UNKNOWN",
+            "UNREACHABLE",
+            "TIMEOUT",
+            "TLS_ERROR",
+            "AUTH_FAILED",
+            "FORBIDDEN",
+            "MAINTENANCE_MODE",
+            "NOT_FOUND",
+            "INVALID_INPUT",
+            "CLI_UNAVAILABLE",
+            "UNEXPECTED_RESPONSE",
+            "WRITE_DISABLED",
+            "PRODUCTION_PROTECTED",
+            "CONFIRMATION_REQUIRED",
+            "CONFIRMATION_INVALID",
+            "PRECONDITION_FAILED",
+            "UNSUPPORTED_VERSION",
+            "NOT_CONFIGURED",
+            "INTERNAL"
+          ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "nextStep": {
+          "type": "string"
         }
       },
       "additionalProperties": false

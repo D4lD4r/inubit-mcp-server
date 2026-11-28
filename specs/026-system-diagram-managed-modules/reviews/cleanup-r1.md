@@ -1,0 +1,15 @@
+TASK: Cleanup pass 026 (minors-open.md)  ROUND: 1
+STAGE1: PASS
+STAGE2: PASS
+TESTS: `mvn -o test -Dtest=<list> -DargLine=-Djava.io.tmpdir=/private/tmp/inubit-026-tmp`: exit 0, 729 tests, 0 failures (ExternalSystem*Test, ExternalSystemsFixtureTest, ManagementMatcherTest 26, ManagementService*Test 35+1, ManagementIndexTest, SystemDiagramManagementTest, InventoryServiceManagementTest 16, InventoryServiceTest, InventoryBoundsTest, ModelDetailService*Test, ModelDetailsV81ContractTest 13, GetInventoryItemToolTest 35, ReadModelDetailsToolTest 14, ManagementSecretLeakTest 3, ModelDetailsSecretLeakTest 11, NoCustomerIdentifiersTest 20, PackageBoundaryTest 24, DevelopmentToolsReferenceTest 13, five *DocsTest, ~30 tests using `DiagnosisToolFixture.assertMatchesOutputSchema`).
+
+Scope: 24 modified files; spec.md, plan.md, tasks.md, contracts/ untouched; only data-model.md and research.md under specs/. The pre-existing deadline table (~docs/tools.md:2848) untouched.
+
+Per item: T002 READMEs fixed (wording leftover, minor 2); T005 cut ResourceType absent, cut Module skipped with warning, docs in line; T007 cut properties not compared (test), D-6/docs/Javadoc agree; T008 invalid node ids filtered before `elementNodeIds` and reads (invariants hold), sanitized WARN without id, tested; T008 interrupt own `stopped()` reason, tested (ownProperties leftover, minor 1); T009 remaining-budget test distinguishes remaining vs. full; T009 null → INTERNAL, tested; T010/T018 log leak checks added; T011 floor documented; T012 `validateOutputSchema` shared; T012/T019 parameterized prepare/break tests (11 + 8 rules, each prepared section first validated); T014 one XML 500 per planted secret, position per content type, cut 200 covers the PR #113 element; T014 wiring switch to `ManagementFixture.start` (timeout 10 s → 2 s, `InterfaceCoverage.production()`, default TTL) does not weaken the test; T015, T016 fixed; T018 research D-8 quotes the code's message exactly; T018 `cutTexts` no longer cuts nodeId; T019 description aligned; T021 CHANGELOG blank line, 9.0 paragraph (matches `V9_0_NOT_YET_VERIFIED`), JSON key order fixed.
+
+FINDINGS:
+- [minor] src/main/java/de/dadecker/inubit/mcp/application/ManagementService.java:301-304 – `ownProperties` still answers an interrupted caller with `ownPropertiesTimeout` ("not read within the remaining … of the budget"), the same wrong claim the T008 fix removed from `index()`. – Return a deadline-worded TIMEOUT like `stopped()`.
+- [minor] src/test/resources/fixtures/v8_1/rest/admin-model-node-by-model-central-backend.README:6-8 and admin-model-node-by-model-sd-ext-system-2.README:6-9 – the last paragraph starts as a verbless fragment. – Start it with "It has …".
+- [minor] src/main/java/de/dadecker/inubit/mcp/application/ManagementService.java:187-190, 209-216 – a system diagram whose only sdExtSystem elements have invalid node ids is missing from `elementNodeIds`; `forSystemDiagram` then reports NOT_FOUND "call again with refresh: true", which cannot help; practically unreachable. – At most a Javadoc sentence.
+
+VERDICT: APPROVED

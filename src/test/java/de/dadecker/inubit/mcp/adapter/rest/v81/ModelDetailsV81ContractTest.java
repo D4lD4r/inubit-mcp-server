@@ -69,7 +69,9 @@ import org.junit.jupiter.params.provider.ValueSource;
  * <ul>
  *   <li>{@code module}: {@code fixtures/v8_1/rest/admin-model-node-by-model*}
  *       ({@code GET /model/nodeByModel/{d}/{id}}, XML; the Database Connector module with the
- *       planted secrets, the IS Connector module, the unknown id {@code 999999});
+ *       planted secrets, the IS Connector module, the unknown id {@code 999999}); feature 026
+ *       (T016, quickstart V-7, V-8): the managed HTTP Connector module of {@code TW-Out} and the
+ *       {@code sdExtSystem} elements of {@code SD-HTTP};
  *   <li>{@code libraries}: {@code fixtures/v8_1/cli/admin-model-library-*} (script mode) and the
  *       two library blocks of {@code admin-model-session}, both the empty list (L-21);
  *   <li>the entries that are not read: {@code GET /model/nodeByName} (404 on 8.1.17),
@@ -81,7 +83,8 @@ class ModelDetailsV81ContractTest {
 
     private static final NodeId ID = NodeId.parse("dev/node1");
     private static final String DIAGRAM = "Workflow-0301";
-    private static final String MODULES = "/ibis/rest/model/nodeByModel/Workflow-0301/";
+    private static final String NODES = "/ibis/rest/model/nodeByModel/";
+    private static final String MODULES = NODES + DIAGRAM + "/";
     private static final String USER = "jdoe";
     private static final String PASSWORD = "S3cr3t-model-contract-pw";
     /** The planted secrets of {@code admin-model-node-by-model.xml}. */
@@ -108,6 +111,12 @@ class ModelDetailsV81ContractTest {
             .willReturn(RestFixtures.response("admin-model-node-by-model-sd-ext-system", "xml")));
         wireMock.stubFor(get(urlPathEqualTo(MODULES + "999999"))
             .willReturn(RestFixtures.response("admin-model-node-by-model-missing", "html")));
+        wireMock.stubFor(get(urlPathEqualTo(NODES + "TW-Out/301"))
+            .willReturn(RestFixtures.response("admin-model-node-by-model-managed-module", "xml")));
+        wireMock.stubFor(get(urlPathEqualTo(NODES + "SD-HTTP/201"))
+            .willReturn(RestFixtures.response("admin-model-node-by-model-central-backend", "xml")));
+        wireMock.stubFor(get(urlPathEqualTo(NODES + "SD-HTTP/202"))
+            .willReturn(RestFixtures.response("admin-model-node-by-model-sd-ext-system-2", "xml")));
     }
 
     @AfterAll
@@ -195,6 +204,39 @@ class ModelDetailsV81ContractTest {
         assertThat(detail.properties().get(2).entries()).extracting(Property::value)
             .containsExactly(Optional.of("Demo-HTTP-Out-A"), Optional.of("Demo-HTTP-Out-B"));
         assertThat(detail.maskedCount()).isEqualTo(7);
+        assertThat(detail.toString()).doesNotContain("synthetic-secret-391");
+    }
+
+    /**
+     * V-7: a centrally managed module keeps its own properties, its local dummy
+     * {@code ServerName} included; the management section is added next to them, not read here.
+     */
+    @Test
+    void theRecordedManagedModuleKeepsItsOwnProperties() {
+        ModuleDetail detail = restOnly().module("TW-Out", "301");
+
+        assertThat(detail.name()).isEqualTo("Demo-HTTP-Out-A");
+        assertThat(detail.type()).isEqualTo("twHTTPConnector").doesNotStartWith("sd");
+        assertThat(detail.properties()).containsExactly(
+            Property.shown("InputConnector", "Boolean", "false", false),
+            Property.shown("OutputConnector", "Boolean", "true", false),
+            Property.shown("IsActive", "Boolean", "true", false),
+            Property.shown("ServerName", "String", "http://localhost:8000/dummy", false),
+            Property.shown("Login", "String", "", false),
+            Property.masked("Password", "Password"));
+        assertThat(detail.maskedCount()).isEqualTo(1);
+        assertThat(detail.toString()).doesNotContain("synthetic-secret-3918");
+    }
+
+    /** V-8: the recorded system diagram elements have a type starting with {@code sd}. */
+    @ParameterizedTest
+    @ValueSource(strings = {"201", "202"})
+    void theRecordedSystemDiagramElementsAreSdTypes(String moduleId) {
+        ModuleDetail detail = restOnly().module("SD-HTTP", moduleId);
+
+        assertThat(detail.type()).isEqualTo("sdExtSystem");
+        assertThat(detail.properties()).extracting(Property::name)
+            .containsExactly("ResourceType", "ResourceSettings", "ResourcesLinked");
         assertThat(detail.toString()).doesNotContain("synthetic-secret-391");
     }
 

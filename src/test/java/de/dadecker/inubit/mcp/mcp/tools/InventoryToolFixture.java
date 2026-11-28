@@ -20,6 +20,7 @@ import de.dadecker.inubit.mcp.adapter.rest.TestCertificates;
 import de.dadecker.inubit.mcp.application.FanOut;
 import de.dadecker.inubit.mcp.application.InventoryCache;
 import de.dadecker.inubit.mcp.application.InventoryService;
+import de.dadecker.inubit.mcp.application.ManagementService;
 import de.dadecker.inubit.mcp.application.NodeVersions;
 import de.dadecker.inubit.mcp.application.PartnerAudit;
 import de.dadecker.inubit.mcp.application.PartnerService;
@@ -174,7 +175,9 @@ final class InventoryToolFixture implements AutoCloseable {
             id -> byId.get(id).inventory().owner(), id -> byId.get(id).timeout(),
             id -> byId.get(id).cliExportTimeout(), id -> byId.get(id).cliTimeout(),
             CliRunner.KILL_GRACE.multipliedBy(2),
-            ResultJson::size, Terminology.DEFAULT, gate, SecretTiming.NONE, partners);
+            ResultJson::size, Terminology.DEFAULT, gate, SecretTiming.NONE, partners,
+            new ManagementService(gateways, cache, gate, id -> byId.get(id).timeout(),
+                Clock.systemUTC()));
         client = McpTestClient.start(List.of(tool.apply(inventory)), scrubber);
         client.initialize();
     }
@@ -187,7 +190,12 @@ final class InventoryToolFixture implements AutoCloseable {
 
     /** StartCLI writing the recorded module or history export, depending on the command. */
     static FakeProcessLauncher exportingStartCli() {
-        byte[] modules = FakeProcessLauncher.fixture("export_modules_sample.zip");
+        return exportingStartCli("export_modules_sample.zip");
+    }
+
+    /** StartCLI writing {@code modulesFixture} as the module export, the recorded history else. */
+    static FakeProcessLauncher exportingStartCli(String modulesFixture) {
+        byte[] modules = FakeProcessLauncher.fixture(modulesFixture);
         byte[] history = FakeProcessLauncher.fixture("export_history_sample.zip");
         return FakeProcessLauncher.replaying("export_history_sample").onLaunch(spec -> {
             List<String> arguments = spec.startCliArguments();

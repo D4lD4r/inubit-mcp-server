@@ -1,9 +1,17 @@
 package de.dadecker.inubit.mcp.mcp.tools;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static de.dadecker.inubit.mcp.mcp.tools.DiagnosisToolFixture.assertMatchesOutputSchema;
 import static de.dadecker.inubit.mcp.mcp.tools.DiagnosisToolFixture.toolError;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.github.tomakehurst.wiremock.WireMockServer;
+import de.dadecker.inubit.mcp.adapter.rest.RestFixtures;
+import de.dadecker.inubit.mcp.adapter.rest.TestCertificates;
+import de.dadecker.inubit.mcp.application.InventoryCache;
+import de.dadecker.inubit.mcp.application.ManagementService;
 import de.dadecker.inubit.mcp.application.ModelDetailService;
 import de.dadecker.inubit.mcp.application.NodeVersions;
 import de.dadecker.inubit.mcp.application.TargetResolver;
@@ -30,9 +38,14 @@ import de.dadecker.inubit.mcp.domain.model.VersionSetting;
 import de.dadecker.inubit.mcp.domain.port.ModelDetailPort;
 import de.dadecker.inubit.mcp.infra.SecretScrubber;
 import de.dadecker.inubit.mcp.mcp.McpTestClient;
+import de.dadecker.inubit.mcp.mcp.SchemaResources;
+import de.dadecker.inubit.mcp.testing.FakeStartCli;
 import de.dadecker.inubit.mcp.testing.FakeVersionDetection;
 import de.dadecker.inubit.mcp.testing.TestClientSelection;
+import java.io.IOException;
 import java.io.StringReader;
+import java.io.UncheckedIOException;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.EnumMap;
@@ -43,10 +56,13 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.IntStream;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -55,6 +71,9 @@ import tools.jackson.databind.json.JsonMapper;
  * {@code read_model_details} over MCP on the real {@link ModelDetailService} with a fake
  * {@link ModelDetailPort}. The action enum has exactly {@code module} and {@code libraries}: no
  * {@code moduleName}, {@code metadata} or {@code checkIsConnector} (owner decision 2026-11-14).
+ * Feature 026 (T016, quickstart V-7 … V-10): {@code module.management} in every status matches
+ * {@code $defs.Management}, which is the same as {@code get_inventory_item}'s; the
+ * {@link ManagementFixture} tests run both tools on the production adapters and one cache.
  */
 @Timeout(60)
 class ReadModelDetailsToolTest {
@@ -75,7 +94,10 @@ class ReadModelDetailsToolTest {
         + " `driver` or `plugin`, or both without it (one StartCLI run per type, drivers first),"
         + " paged with `offset` and `limit` (at most 100); `nextOffset` gives the next page. Until"
         + " a listed library is recorded, each line of the answer is read as one file name and"
-        + " `rowFormatVerified` is false. Reads only; changes nothing on INUBIT.";
+        + " `rowFormatVerified` is false. Reads only; changes nothing on INUBIT. A connector"
+        + " module's connection settings can be managed centrally by a system diagram; the module"
+        + " result's `management` says whether, by which element and with which settings — read"
+        + " it before trusting the module's own connection properties.";
 
     private static final NodeId DEV1 = NodeId.parse("dev/node1");
     private static final String DIAGRAM = "Workflow-0301";
@@ -89,8 +111,23 @@ class ReadModelDetailsToolTest {
         CLI\tlibrary --type\tREAD\tC\tUS3\treachable:read_model_details/libraries\tplanned\t-
         """;
 
+    private static WireMockServer server;
+
     private final FakeModelDetails port = new FakeModelDetails();
     private McpTestClient client;
+    @TempDir
+    Path cliHome;
+    private ManagementFixture.Tools managed;
+
+    @BeforeAll
+    static void start() {
+        server = TestCertificates.httpsWireMock(TestCertificates.get().localhostKeyStore());
+    }
+
+    @AfterAll
+    static void stop() {
+        server.stop();
+    }
 
     @BeforeEach
     void setUp() {
@@ -104,14 +141,24 @@ class ReadModelDetailsToolTest {
                 throw new AssertionError("no client probe expected for " + node);
             }, TestClientSelection.of(DEV1::equals), node -> Duration.ZERO,
             Terminology.DEFAULT, false, InterfaceCoverage.load(new StringReader(LIST)));
+        // no owner: the management check (feature 026) contacts nothing
+        InventoryCache cache = new InventoryCache(Clock.systemUTC(),
+            node -> Duration.ofMinutes(10));
         client = McpTestClient.start(List.of(new ReadModelDetailsTool(new ModelDetailService(
-            new TargetResolver(List.of(DEV1)), gate, node -> port))), new SecretScrubber());
+            new TargetResolver(List.of(DEV1)), gate, node -> port, node -> {
+                throw new AssertionError("no diagram list expected for " + node);
+            }, cache, node -> Optional.empty(), new ManagementService(
+                new FakeVersionDetection(versions), cache, gate, node -> Duration.ofSeconds(2),
+                Clock.systemUTC())))), new SecretScrubber());
         client.initialize();
     }
 
     @AfterEach
     void tearDown() {
         client.close();
+        if (managed != null) {
+            managed.close();
+        }
     }
 
     // --- announcement -------------------------------------------------------------------------
@@ -248,7 +295,13 @@ class ReadModelDetailsToolTest {
                   "value": "jdbc:postgresql://db.example.test/demo"},
                  {"name": "query", "type": "String", "value": "%s", "truncated": true},
                  {"name": "Password", "type": "Password", "masked": true}],
-               "maskedCount": 1},
+               "maskedCount": 1,
+               "management": {"status": "unknown", "complete": false,
+                 "systemDiagramsChecked": 0, "systemDiagramsNotRead": 0, "warnings": [],
+                 "reason": {"code": "NOT_CONFIGURED",
+                   "message": "dev/node1 has no inventory.owner, so the system diagrams that may manage the module cannot be checked",
+                   "nextStep": "set inventory.owner for dev/node1 or in defaults"},
+                 "truncated": false}},
              "warnings": []}""".formatted("SELECT id" + ItemBounds.TRUNCATION_MARKER)));
         assertThat(port.moduleCalls).containsExactly(DIAGRAM + "/100");
     }
@@ -275,6 +328,8 @@ class ReadModelDetailsToolTest {
                {"name": "Module", "type": "String", "value": "Demo-HTTP-Out-A"}]},
              {"name": "ProxyCredentials", "type": "Map", "masked": true}]"""));
         assertThat(content.path("module").path("maskedCount").asInt()).isEqualTo(2);
+        assertThat(content.path("module").has("management"))
+            .as("a system diagram element is not a managed module (V-8)").isFalse();
     }
 
     @Test
@@ -289,6 +344,85 @@ class ReadModelDetailsToolTest {
 
         assertThat(error.path("code").asString()).isEqualTo("NOT_FOUND");
         assertThat(error.path("node").asString()).isEqualTo("dev/node1");
+    }
+
+    // --- management (feature 026, T016) -------------------------------------------------------
+
+    @Test
+    void v7TheManagedModuleCarriesTheSectionOfGetInventoryItemNextToItsProperties() {
+        startManaged();
+        JsonNode item = managed.client().callTool("get_inventory_item", Map.of("target",
+            "dev/node1", "kind", "MODULE", "name", "Demo-HTTP-Out-A"));
+        assertMatchesOutputSchema("get_inventory_item", item);
+        JsonNode expected = item.path("structuredContent").path("results").get(0).path("item")
+            .path("management");
+
+        JsonNode module = callManaged("TW-Out", "301").path("module");
+
+        assertThat(expected.path("status").asString()).isEqualTo("managed");
+        assertThat(module.path("management")).isEqualTo(expected);
+        assertThat(module.path("management").path("elements").get(0).path("element").asString())
+            .isEqualTo("Central-Backend");
+        assertThat(module.path("properties")).isEqualTo(json("""
+            [{"name": "InputConnector", "type": "Boolean", "value": "false"},
+             {"name": "OutputConnector", "type": "Boolean", "value": "true"},
+             {"name": "IsActive", "type": "Boolean", "value": "true"},
+             {"name": "ServerName", "type": "String", "value": "http://localhost:8000/dummy"},
+             {"name": "Login", "type": "String", "value": ""},
+             {"name": "Password", "type": "Password", "masked": true}]"""));
+        assertThat(module.path("maskedCount").asInt()).isEqualTo(1);
+    }
+
+    @Test
+    void aNotManagedModuleMatchesTheManagementSchema() {
+        startManaged();
+        stubUnlinkedModule();
+
+        JsonNode management = callManaged("TW-Out", "302").path("module").path("management");
+
+        assertThat(management.path("status").asString()).isEqualTo("not_managed");
+        assertThat(management.path("complete").asBoolean()).isTrue();
+        assertThat(management.has("elements")).isFalse();
+        assertThat(management.has("reason")).isFalse();
+    }
+
+    @Test
+    void anUnknownModuleWithFirstNotReadMatchesTheManagementSchema() {
+        startManaged();
+        stubUnlinkedModule();
+        server.stubFor(get(urlPathEqualTo("/ibis/rest/model/nodeByModel/SD-HTTP/202"))
+            .willReturn(aResponse().withStatus(500)));
+
+        JsonNode management = callManaged("TW-Out", "302").path("module").path("management");
+
+        assertThat(management.path("status").asString()).isEqualTo("unknown");
+        assertThat(management.path("complete").asBoolean(true)).isFalse();
+        assertThat(management.path("firstNotRead").path("nodeId").asString()).isEqualTo("202");
+        assertThat(management.has("reason")).isTrue();
+        assertThat(management.has("elements")).isFalse();
+    }
+
+    @Test
+    void v8TheRecordedSystemDiagramElementHasNoSection() {
+        startManaged();
+
+        JsonNode module = callManaged("SD-HTTP", "201").path("module");
+
+        assertThat(module.path("type").asString()).isEqualTo("sdExtSystem");
+        assertThat(module.has("management")).isFalse();
+    }
+
+    @Test
+    void theManagementDefinitionsAreTheSameAsGetInventoryItems() {
+        JsonNode own = JSON.readTree(SchemaResources.forClasspath()
+            .load("schemas/read_model_details.output.json")).path("$defs");
+        JsonNode inventory = JSON.readTree(SchemaResources.forClasspath()
+            .load("schemas/get_inventory_item.output.json")).path("$defs");
+
+        for (String definition : List.of("Management", "Reason", "DiagramRef", "Property")) {
+            assertThat(own.path(definition)).as(definition)
+                .isEqualTo(inventory.path(definition));
+        }
     }
 
     // --- libraries (AS3, L-21) ----------------------------------------------------------------
@@ -332,6 +466,36 @@ class ReadModelDetailsToolTest {
         assertThat(response.path("isError").asBoolean()).as(response.toString()).isFalse();
         assertMatchesOutputSchema("read_model_details", response);
         return response.path("structuredContent");
+    }
+
+    /** {@code module} on the {@link ManagementFixture} server; validated as {@link #call}. */
+    private JsonNode callManaged(String diagram, String moduleId) {
+        JsonNode response = managed.client().callTool("read_model_details", Map.of("target",
+            "dev/node1", "action", "module", "diagram", diagram, "moduleId", moduleId));
+        assertMatchesOutputSchema("read_model_details", response);
+        return response.path("structuredContent");
+    }
+
+    /** {@code TW-Out} node 302: {@code Demo-HTTP-Out-D}, which no system diagram element links. */
+    private static void stubUnlinkedModule() {
+        server.stubFor(get(urlPathEqualTo("/ibis/rest/model/nodeByModel/TW-Out/302"))
+            .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/xml")
+                .withBody(RestFixtures.text("admin-model-node-by-model-managed-module.xml")
+                    .replace("Demo-HTTP-Out-A", "Demo-HTTP-Out-D")
+                    .replace("id=\"301\"", "id=\"302\""))));
+    }
+
+    /** {@link #managed}: {@link ManagementFixture#start} on its fake server. */
+    private void startManaged() {
+        server.resetAll();
+        ManagementFixture.stub(server);
+        try {
+            FakeStartCli.install(cliHome);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        managed = ManagementFixture.start(server, cliHome, new SecretScrubber(),
+            "read-model-details-test-pw");
     }
 
     private static ModuleDetail module(String diagram, String moduleId) {

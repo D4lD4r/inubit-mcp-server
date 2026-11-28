@@ -34,6 +34,10 @@ import org.junit.jupiter.api.Test;
  * T066 (US4): {@code operate_server} and {@code manage_tags} are the thirty-first and thirty-second
  * tools, quoted as announced, with their actions, fields, errors and state per version as the
  * production matrix declares it; docs/setup.md names their write settings and {@code CLIENT}.
+ * Feature 026 (T021, FR-012): {@code get_inventory_item} is quoted with its new description, and
+ * docs/tools.md describes the {@code management} section of a module and the
+ * {@code managedModules} of a system diagram field by field, with the capability
+ * {@code module_management} and its state per version as the production matrix declares it.
  */
 class DevelopmentToolsReferenceTest {
 
@@ -205,6 +209,40 @@ class DevelopmentToolsReferenceTest {
             assertThat(section).contains("- INUBIT " + line + ": "
                 + (verified ? "supported" : "not yet verified"));
         }
+    }
+
+    @Test
+    void theManagementSectionAndManagedModulesAreQuotedAndDescribed() throws IOException {
+        String reference = folded(TOOLS);
+
+        assertThat(reference).contains(
+            "[acme] " + Terminology.DEFAULT.render(GetInventoryItemTool.DESCRIPTION),
+            "[acme] " + Terminology.DEFAULT.render(ReadModelDetailsTool.DESCRIPTION),
+            "| the management check of `get_inventory_item` and `read_model_details`"
+                + " (`management`, `managedModules`; feature 026) | `module_management` |",
+            "`checking module management`");
+        String item = section(reference, "## `get_inventory_item`");
+        assertThat(item).contains("| `management` |", "| `managedModules` |",
+            "### Module management (feature 026)");
+        // every field of the management section (contracts/management-section.md §1)
+        assertThat(item).contains("`status`", "`managed`", "`not_managed`", "`unknown`",
+            "`complete`", "`owner`", "`collectedAt`", "`systemDiagramsChecked`",
+            "`systemDiagramsNotRead`", "`firstNotRead`", "`elements`", "`systemDiagram`",
+            "`element`", "`connectorType`", "`settings`", "`differing`", "`central`", "`module`",
+            "`comparisonUnavailable`", "`warnings`", "`reason`", "`truncated`");
+        // every field of managedModules (§2)
+        assertThat(item).contains("`nodeId`", "`linked`", "`found`", "`error`",
+            "`moduleListUnavailable`", "`unavailable`", "`sdExtSystem`");
+        // the warnings, the budget, the cache, the module list and the audit
+        assertThat(item).contains("`managed more than once`",
+            "`cannot be attributed to a single module`", "`type does not match`",
+            "`incomplete: further management cannot be ruled out`", "`4 × timeout`",
+            "`management:<owner>`", "**never starts the StartCLI module export**",
+            "The management check is **not audited**");
+        assertVersionStates(item, Capability.MODULE_MANAGEMENT);
+        // read_model_details points to the same section
+        assertThat(section(reference, "## `read_model_details`")).contains("`management`",
+            "[the management section](#module-management-feature-026)");
     }
 
     @Test

@@ -128,7 +128,8 @@ class InventoryOwnerTest {
         return new InventoryService(gateways, targets, new FanOut(), ResultLimiter.withDefaults(),
             cache, owners::get, node -> Duration.ofSeconds(5), node -> Duration.ofSeconds(120),
             node -> Duration.ofSeconds(30), Duration.ofSeconds(4), ResultJson::size, CUSTOM,
-            gate, SecretTiming.NONE, partners);
+            gate, SecretTiming.NONE, partners, new ManagementService(gateways, cache, gate,
+                node -> Duration.ofSeconds(5), clock));
     }
 
     private static void assertNotConfigured(NodeResult<?> result) {

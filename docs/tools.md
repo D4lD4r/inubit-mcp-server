@@ -198,6 +198,7 @@ a call, and refuses or warns. How a node's version is configured, detected and p
 | `list_inventory` `DIAGRAM` | `inventory` | read | REST | supported | runs with a warning | refused | refused (not yet verified) |
 | `list_inventory` `MODULE`, `get_inventory_item` (diagram details via REST; the module list and every version history via StartCLI) | `inventory` | read | REST + StartCLI | supported | the REST part runs with a warning; the StartCLI part also needs the client check | refused | refused (not yet verified) |
 | `find_partners`, the partner usage of `get_inventory_item` (feature 018) | `partner_management` | read | REST | 8.1: supported; 9.0: **runs with a warning** (not verified on 9.0) | runs with a warning | refused | refused (not yet verified) |
+| the management check of `get_inventory_item` and `read_model_details` (`management`, `managedModules`; feature 026) | `module_management` | read | REST | 8.1: supported; 9.0: refused (not yet verified); a refusal makes the section `unknown`, the tool still answers, see [Module management](#module-management-feature-026) | refused (no warning run) | refused | refused (not yet verified) |
 | `export_artifacts`, `export_archives` | `workspace_export` | read on INUBIT | StartCLI | supported | runs with a warning if the client check passes (refused on 9.1 with an 8.1 client) | refused | refused (not yet verified) |
 | `check_artifacts` | – (its optional module lookup: `inventory` over StartCLI) | read | none, optional module lookup | runs | runs; the module lookup as `inventory` | runs; the module lookup is skipped | runs; the module lookup is skipped (`MODULE_UNVERIFIED`) |
 | `read_queue_entry` | `queue_entry_read` | read (unsupported vendor interface) | REST lookup + helper on the INUBIT client | supported (8.1 and 9.0) | refused (no warning run) | refused | refused (not yet verified) |
@@ -222,7 +223,7 @@ warning texts name the capability in words: `monitoring`, `process diagnosis`, `
 log`, `downloading the web service log`, `reading server settings`, `reading users`, `reading
 model details`, `reading the cluster's node list`, `reading module input/output logging`,
 `reading node configuration values`, `changing temporary log levels`, `operating the server`,
-`managing tags`. The node tools of feature
+`managing tags`, `checking module management`. The node tools of feature
 024 are "not yet verified" on a line until a recorded, neutralized answer of that line is under
 contract test; until then that line is refused like any other (`… is not yet verified for INUBIT
 9.0; nothing was sent`). Before feature 012, `find_processes` and `query_logs` shared the
@@ -233,7 +234,9 @@ warning; every other capability is refused, on 7.4 as "not yet verified" (see
 [INUBIT 6.1](#inubit-61-feature-012) and [INUBIT 7.4](#inubit-74-feature-025)).
 
 INUBIT 9.0 (feature 017) has the capabilities of 8.1, with the same result shapes and without
-the "not verified" warning — except `partner_management` (feature 018): the Partner Management
+the "not verified" warning — except `server_operation` (feature 022) and `module_management`
+(feature 026), which 9.0 refuses as "not yet verified" until a 9.0 recording exists, and
+`partner_management` (feature 018): the Partner Management
 export has been checked on INUBIT 8.1 only, so on 9.0 `find_partners` and the partner usage of
 `get_inventory_item` run with the warning `INUBIT 9.0.3 on qa/node1 is not verified for partner
 management; results may be incomplete`, and `list_nodes` shows a 9.0 node as
@@ -1307,7 +1310,10 @@ user is reported in that user's `unavailable` instead, as described above:
 > StartCLI, `libraryType` `driver` or `plugin`, or both without it (one StartCLI run per type,
 > drivers first), paged with `offset` and `limit` (at most 100); `nextOffset` gives the next page.
 > Until a listed library is recorded, each line of the answer is read as one file name and
-> `rowFormatVerified` is false. Reads only; changes nothing on INUBIT.
+> `rowFormatVerified` is false. Reads only; changes nothing on INUBIT. A connector module's
+> connection settings can be managed centrally by a system diagram; the module result's
+> `management` says whether, by which element and with which settings — read it before trusting
+> the module's own connection properties.
 
 Feature 022 ([its delta](../specs/022-full-interface-coverage/contracts/mcp-tools-delta.md),
 research D-21). Reads ONE module of a diagram, or the uploaded libraries of ONE node. Nothing is
@@ -1388,6 +1394,7 @@ The actions and where their facts come from:
 | `action` | the action that was read |
 | `source` | the channel the result came from (FR-009): `REST` for `module`, `CLI` for `libraries` |
 | `module` | `module`: the module as described above; a property has `name`, `type` and `value` (with `truncated` (`true`) when the value was cut), or `name`, `type` and `masked` (`true`), or, for a `Map` or `List` property, `name`, `type` and `entries`: its entries in INUBIT's order in the same forms, each masked on its own and counted in `maskedCount` (a container whose name or type is secret is masked as a whole; an empty container has the value `""`). A system diagram element (`sdExtSystem`) shows this way the connection settings it manages centrally (`ResourceSettings`) and the modules it manages (`ResourcesLinked`) |
+| `module.management` | `module` (feature 026), except for a module whose `type` starts with `sd`: whether a system diagram of the node's `inventory.owner` manages the module's connection settings, by which element, with which settings and what differs from the module's own properties; the same section as in `get_inventory_item`, see [the management section](#module-management-feature-026). An `unknown` section (no owner, the version refused, a diagram of another owner, the check's budget of `4 × timeout` reached) does not fail the call |
 | `page` | `libraries`: a [Page](#common-shapes-page-and-toolerror) whose `items` are the library files of the page, `total` all of them, `nextOffset` only when there is a next page |
 | `rowFormatVerified` | `libraries`: `false` while each line of the StartCLI answer is read as one file name (L-21) |
 | `warnings` | the version and client warnings of the version check (texts in [the warnings table](#inubit-versions-and-capabilities-feature-009)) |
@@ -2770,7 +2777,10 @@ chars as JSON (if needed, listed workflow names are dropped first; `workflowCoun
 
 > [acme] Show details of one diagram or module: version history (version, check-in user and time,
 > comment, tags), active flag, modules used (diagrams), last change. Call it with the id of one
-> group to compare its nodes.
+> group to compare its nodes. A connector module's connection settings can be managed centrally
+> by a system diagram; the module result's `management` says whether, by which element and with
+> which settings — read it before trusting the module's own connection properties. The detail of
+> a system diagram lists in `managedModules` the modules its external systems manage.
 
 Shows the details of one diagram or module per server, in the same structure on every server so
 that a group target compares them field by field.
@@ -2794,6 +2804,8 @@ string[], "error"?: ToolError } ] }`; `warnings` as for `list_inventory`.
 | `connector` | — | `input`, `output`, `scheduled` |
 | `unavailable` | parts that could not be obtained, e.g. `{ "part": "versions", "reason": "CLI_UNAVAILABLE: …", likelyCause, nextStep }` | same; also without a using workflow: `NOT_FOUND` "not used by any technical workflow" if `usageComplete`, otherwise the reason the usage index is incomplete (INUBIT exports module history only with the group of a workflow that uses it) |
 | `partnerUsage` | only for a **technical workflow** (feature 018): its use of the INUBIT Partner Management, see below; absent for every other diagram type | — |
+| `managedModules` | only for a **system diagram** with at least one external system (`sdExtSystem`) element (feature 026): the modules its external systems manage, see [Module management](#module-management-feature-026) | — |
+| `management` | — | whether a system diagram manages the module's connection settings (feature 026), see [Module management](#module-management-feature-026); on every found module, not on a `NOT_FOUND` item |
 | `truncated` | true if texts, the oldest versions or list entries were cut to keep the result bounded | |
 
 - **Not found**: `error.code = NOT_FOUND` and an `item` with `node`, `kind`, `name`, `owner`
@@ -2839,8 +2851,8 @@ string[], "error"?: ToolError } ] }`; `warnings` as for `list_inventory`.
   |---|---|
   | `list_inventory` `DIAGRAM` | 2 t |
   | `list_inventory` `MODULE` | export + `cliExportTimeout` (usage index) + 3 t |
-  | `get_inventory_item` `DIAGRAM` | export + 5 t, plus 3 t + `cliExportTimeout` for the partner usage (feature 018) |
-  | `get_inventory_item` `MODULE` | 2 × export + `cliExportTimeout` (usage index) + 4 t |
+  | `get_inventory_item` `DIAGRAM` | export + 5 t, plus 3 t + `cliExportTimeout` for the partner usage (feature 018), plus 4 t for the management check (feature 026) |
+  | `get_inventory_item` `MODULE` | 2 × export + `cliExportTimeout` (usage index) + 4 t, plus 4 t for the management check (feature 026) |
 
   While a node's credentials are not read yet, each deadline is longer by the read bound plus
   1 s: 61 s for the credential store, 11 s for AWS Parameter Store (features 010, 011).
@@ -2848,7 +2860,9 @@ string[], "error"?: ToolError } ] }`; `warnings` as for `list_inventory`.
   `partnerUsage.unavailable`, to 500); if the detail exceeds the server's share of
   `resultLimits.maxChars`, the list of `workflows` is cut to a quarter of it first
   (`workflowCount` stays) and the `variables` and `systemDiagrams` of `partnerUsage` to an eighth
-  of it each, then the oldest versions are dropped (`truncated: true`).
+  of it each, `management` and `managedModules` to a quarter of it (see
+  [Module management](#module-management-feature-026)), then the oldest versions are dropped
+  (`truncated: true`).
 
 **Example prompts** (quickstart V8):
 
@@ -2862,6 +2876,165 @@ string[], "error"?: ToolError } ] }`; `warnings` as for `list_inventory`.
   kind: "DIAGRAM", name: "Workflow-0001")`: `partnerUsage` with its partner variables and the
   communication clouds that reference it; the partners themselves with
   `find_partners(target: "dev", workflow: "Workflow-0001")`.
+
+### Module management (feature 026)
+
+An external system element (`sdExtSystem`) of a system diagram can manage the connection
+settings of connector modules centrally: its `ResourceSettings` are the settings, its
+`ResourcesLinked` the modules they apply to. A managed module's own connection properties are
+then not the ones it runs with. Two results show this
+([contract](../specs/026-system-diagram-managed-modules/contracts/management-section.md)):
+
+- `management` on a module: `get_inventory_item` `results[].item.management` for every found
+  module (not on a `NOT_FOUND` item, not on a server `error`), and `read_model_details`
+  `module.management` for `action: module`, except for a module whose `type` starts with `sd`
+  (a system diagram element itself). Both tools write the same section.
+- `managedModules` on a system diagram: `get_inventory_item` `results[].item.managedModules`
+  for `kind: DIAGRAM` when the diagram's type is `systemdiagram` and it has at least one
+  `sdExtSystem` element; a system diagram without one (e.g. only communication clouds) has no
+  `managedModules`.
+
+**Versions.** The capability `module_management` (`checking module management` in messages) is
+declared per version:
+
+- INUBIT 8.1: supported, by owner decision on the recorded 8.1 contracts of the two endpoints
+  the check reads and a live read of `sdExtSystem` details on an 8.1.17 node.
+- INUBIT 9.0: not yet verified, until a 9.0 recording of an `sdExtSystem` module detail exists.
+- INUBIT 6.1, 7.4 (not yet verified), any other line (9.1, `V9_X`) and an unknown version:
+  refused (no warning run).
+
+A refusal does not fail the tool: `management` is `unknown` with the reason
+`UNSUPPORTED_VERSION`, `managedModules` carries it in `unavailable`, and the rest of the result
+stays. `list_nodes` and `--check-config` show the capability per node.
+
+**How the check reads.** Per server and owner (`inventory.owner`) the server builds a
+**management index**: the owner's system diagrams from the inventory diagram list
+(`GET /model/models`, type `systemdiagram`), per system diagram its element list
+(`GET /model/modelByName/{name}`) and per `sdExtSystem` element its module detail
+(`GET /model/nodeByModel/{model}/{node}`, the read of [`read_model_details`](#read_model_details),
+with its masking), at most 4 reads at a time. A failed read is noted and the rest is still read.
+
+- **Cache**: the index is cached in the inventory cache under `management:<owner>` for
+  `inventory.cacheTtl`; an index with an unread item is served to the waiting calls and not
+  cached. `refresh: true` of `get_inventory_item` reads it again; `read_model_details` always
+  uses the cache.
+- **Budget**: a call waits for the index at most `4 × timeout` (the node's REST timeout); the
+  comparison read below counts against the same budget. A longer read gives `unknown` with
+  `TIMEOUT` ("The system diagrams of dev/node1 were not read within …; the read goes on and fills
+  the cache", next step "Retry in a moment"); a call after the read has finished is served from
+  the cache.
+- **Matching**: an element manages a module when one of its `ResourcesLinked` names equals the
+  module name (exact, case-sensitive). If the owner has several modules of that name, the link
+  goes to the one whose plugin type equals the element's `ResourceType` (ignoring case);
+  otherwise every module of that name is linked, with a warning. A link is never dropped.
+- **The owner's module list**: the check **never starts the StartCLI module export**.
+  `get_inventory_item` `MODULE` uses the list its own lookup has loaded; `read_model_details`
+  and `managedModules` use only an already cached list (a `get_inventory_item` or
+  `list_inventory` call with `kind: MODULE` loads it). Without one, a shared name is not
+  resolved (warning `module list not loaded; …`) and `managedModules` has no `found` marks.
+- **Comparison**: only for a `managed` module, its own properties are compared with the
+  central settings: in `read_model_details` the properties just read, in `get_inventory_item`
+  the properties read through the first technical workflow that uses the module (one
+  `modelByName` and one `nodeByModel`, not cached). Only top-level settings that are shown on
+  both sides (not masked, not cut by the size limit, no `${secret:` placeholder) are compared,
+  as strings. A module used by no technical workflow, or a failed read, gives
+  `comparisonUnavailable`; status and elements stay.
+- **`read_model_details` and the owner**: without `inventory.owner` the section is `unknown`
+  with `NOT_CONFIGURED`; a `diagram` outside the owner's diagram list gives `unknown` with
+  `NOT_FOUND` ("… does not belong to the configured owner …"). The module itself is read and
+  returned as before in both cases.
+- **Secrets**: the settings are the masked properties of the module detail (masked per entry,
+  a secret-named container as a whole, a credential inside a value replaced). The management
+  check is **not audited** (it shows names and masked settings only); one DEBUG log line per
+  index load gives server, owner, counts and duration, no values.
+
+**`management`** (on a module):
+
+```json
+"management": {
+  "status": "managed", "complete": true, "owner": "OWNERS",
+  "collectedAt": "2026-11-28T08:00:00Z", "systemDiagramsChecked": 3, "systemDiagramsNotRead": 0,
+  "elements": [
+    {"systemDiagram": {"name": "SD-HTTP", "diagramGroup": "GRP-CONNECT"},
+     "element": "Central-Backend", "connectorType": "HTTP Connector",
+     "settings": [
+       {"name": "ServerName", "type": "String", "value": "https://central.example.test"},
+       {"name": "Password", "type": "Password", "masked": true}],
+     "differing": [
+       {"name": "ServerName", "central": "https://central.example.test",
+        "module": "http://localhost:8000/dummy"}]}],
+  "warnings": [], "truncated": false
+}
+```
+
+| Field | Presence | Meaning |
+|---|---|---|
+| `status` | always | `managed` (at least one element manages the module), `not_managed` (no element does, and every system diagram was read) or `unknown` (the check could not decide) |
+| `complete` | always | every system diagram of the owner and each of its elements was read; `not_managed` only with `true` |
+| `owner` | unless `NOT_CONFIGURED` | the owner whose system diagrams were checked |
+| `collectedAt` | when an index was had | when the cached index was collected (ISO-8601) |
+| `systemDiagramsChecked` | always | system diagrams read completely |
+| `systemDiagramsNotRead` | always | 0 when `complete` |
+| `firstNotRead` | when an index was had and it is not complete | the first unread item: `{kind: diagramList \| systemDiagram \| element, name?, systemDiagram?, nodeId?, code, message}` (`systemDiagram` and `nodeId` for `element` only) |
+| `elements` | `managed` only (1–10) | the managing elements |
+| `elements[].systemDiagram` | always | `{name, diagramGroup}` of the managing system diagram |
+| `elements[].element` | always | the external system element's name |
+| `elements[].connectorType` | when the element has a `ResourceType` | the element's `ResourceType` |
+| `elements[].settings` | always (may be `[]`) | the central settings (`ResourceSettings`) in the property forms of [`read_model_details`](#read_model_details): `{name, type, value, truncated?}`, `{name, type, masked: true}` or `{name, type, entries}` |
+| `elements[].differing` | when non-empty | the settings whose central value differs from the module's own property: `name`, `central` (the central value) and `module` (the module's value) |
+| `elements[].comparisonUnavailable` | when the module's own properties could not be read | `{code, message, nextStep}` |
+| `warnings` | always (may be `[]`) | `managed more than once` (several elements link the module), `cannot be attributed to a single module` (a shared name, see Matching), `type does not match` (the module's plugin type differs from the element's `ResourceType`), `module list not loaded; names are not checked for duplicates (a get_inventory_item or list_inventory call with kind: MODULE loads it)`, `incomplete: further management cannot be ruled out` (`managed` while not `complete`), and the version warnings, if any |
+| `reason` | `unknown` only | `{code, message, nextStep}`: `NOT_CONFIGURED`, `UNSUPPORTED_VERSION`, `TIMEOUT`, `NOT_FOUND` (`read_model_details`: the diagram does not belong to the owner), or the code and message of `firstNotRead` when the index is incomplete and no element links the module |
+| `truncated` | always | `elements`, a list inside them or a text was cut |
+
+**`managedModules`** (on a system diagram):
+
+```json
+"managedModules": {
+  "elements": [
+    {"element": "Central-Backend", "nodeId": "201", "connectorType": "HTTP Connector",
+     "settings": [
+       {"name": "ServerName", "type": "String", "value": "https://central.example.test"}],
+     "linked": [{"name": "Demo-HTTP-Out-A", "found": true},
+                {"name": "Demo-HTTP-Out-B", "found": false}]},
+    {"element": "Second-Backend", "nodeId": "202",
+     "error": {"code": "UNEXPECTED_RESPONSE", "message": "…", "nextStep":
+       "check the system diagram with get_inventory_item, then retry with refresh: true"}}],
+  "collectedAt": "2026-11-28T08:00:00Z", "warnings": [], "truncated": false
+}
+```
+
+| Field | Presence | Meaning |
+|---|---|---|
+| `collectedAt` | when an index was had (also with a failed diagram list) | when the cached index was collected |
+| `elements` | always (at most 50; `[]` with `unavailable`) | one per `sdExtSystem` element, in INUBIT's order |
+| `elements[].element`, `elements[].nodeId` | always | the element's name and node id |
+| `elements[].connectorType` | when readable and the element has a `ResourceType` | the element's `ResourceType` |
+| `elements[].settings` | when readable (may be `[]`) | the central settings, as in `management` |
+| `elements[].linked` | when readable (may be `[]`) | the managed module names (`ResourcesLinked`), at most 100 per element, in INUBIT's order |
+| `elements[].linked[].found` | unless `moduleListUnavailable` | whether the owner has a module of that name |
+| `elements[].error` | when the element's detail could not be read | `{code, message, nextStep}`; then no `connectorType`, `settings` or `linked` |
+| `moduleListUnavailable` | when no cached module list exists (and not `unavailable`) | `{code, message, nextStep}`: the linked names are shown without `found` |
+| `unavailable` | when there is no usable index for this diagram | `{code, message, nextStep}`: the version refusal, `TIMEOUT` (the read goes on and fills the cache), the failed diagram list, the diagram's own unread element list, or `NOT_FOUND` when the diagram is missing from a cached index ("call again with refresh: true") |
+| `warnings` | always (may be `[]`) | the version warnings, if any |
+| `truncated` | always | an element list, a list inside or a text was cut |
+
+**Bounds**: `management` lists at most 10 elements, `managedModules` at most 50 elements with at
+most 100 linked names each; setting values are cut at 4,000 chars as in `read_model_details`. In
+`get_inventory_item` the names are also cut to 200 chars, the warnings to 2,000 and the values in
+`differing` to 4,000, and each of the two has at most a quarter of the detail's share of
+`resultLimits.maxChars`: the settings of the last elements are cut first, then their differing
+settings or linked names, then the last elements are dropped (the first one always stays). Every
+cut sets `truncated`.
+
+**Example prompts**:
+
+- "Is the connection of Demo-HTTP-Out-A on dev managed centrally?" →
+  `get_inventory_item(target: "dev", kind: "MODULE", name: "Demo-HTTP-Out-A")`: `management`
+  with the managing element of SD-HTTP, its settings and what differs from the module.
+- "Which modules does the system diagram SD-HTTP manage?" → `get_inventory_item(target: "dev",
+  kind: "DIAGRAM", name: "SD-HTTP")`: `managedModules` with each external system and its linked
+  modules.
 
 ## `find_partners`
 

@@ -1,5 +1,6 @@
 package de.dadecker.inubit.mcp.mcp.tools;
 
+import de.dadecker.inubit.mcp.application.ManagedModuleDetail;
 import de.dadecker.inubit.mcp.application.ModelDetailService;
 import de.dadecker.inubit.mcp.application.ModelDetailService.Libraries;
 import de.dadecker.inubit.mcp.application.ModelDetailService.Read;
@@ -9,6 +10,7 @@ import de.dadecker.inubit.mcp.domain.model.ModuleDetail;
 import de.dadecker.inubit.mcp.domain.model.ModuleDetail.Connection;
 import de.dadecker.inubit.mcp.domain.model.NodeId;
 import de.dadecker.inubit.mcp.domain.model.Page;
+import de.dadecker.inubit.mcp.domain.model.management.ManagementSection;
 import de.dadecker.inubit.mcp.mcp.ToolHandler;
 import de.dadecker.inubit.mcp.mcp.ToolHints;
 import java.util.List;
@@ -44,7 +46,10 @@ public final class ReadModelDetailsTool implements ToolHandler {
         + " `driver` or `plugin`, or both without it (one StartCLI run per type, drivers first),"
         + " paged with `offset` and `limit` (at most 100); `nextOffset` gives the next page. Until"
         + " a listed library is recorded, each line of the answer is read as one file name and"
-        + " `rowFormatVerified` is false. Reads only; changes nothing on INUBIT.";
+        + " `rowFormatVerified` is false. Reads only; changes nothing on INUBIT. A connector"
+        + " module's connection settings can be managed centrally by a system diagram; the module"
+        + " result's `management` says whether, by which element and with which settings — read"
+        + " it before trusting the module's own connection properties.";
 
     private final ModelDetailService details;
 
@@ -96,7 +101,7 @@ public final class ReadModelDetailsTool implements ToolHandler {
         Optional<Page<LibraryEntry>> page, Optional<Boolean> rowFormatVerified,
         List<String> warnings) {
 
-        static Result module(Read<ModuleDetail> read) {
+        static Result module(Read<ManagedModuleDetail> read) {
             return new Result(read.node(), "module", read.source(),
                 Optional.of(Module.of(read.value())), Optional.empty(), Optional.empty(),
                 read.warnings());
@@ -109,15 +114,20 @@ public final class ReadModelDetailsTool implements ToolHandler {
         }
     }
 
-    /** The module as data-model.md "ModuleDetail" shows it. */
+    /**
+     * The module as data-model.md "ModuleDetail" shows it, with its {@code management} section
+     * (feature 026, contracts/management-section.md §1); none for a type starting with {@code sd}.
+     */
     record Module(String diagram, String moduleId, String name, String type,
         Optional<String> parentId, List<Connection> connections, List<Property> properties,
-        int maskedCount) {
+        int maskedCount, Optional<ManagementSection> management) {
 
-        static Module of(ModuleDetail detail) {
+        static Module of(ManagedModuleDetail managed) {
+            ModuleDetail detail = managed.module();
             return new Module(detail.diagram(), detail.moduleId(), detail.name(), detail.type(),
                 detail.parentId(), detail.connections(),
-                detail.properties().stream().map(Property::of).toList(), detail.maskedCount());
+                detail.properties().stream().map(Property::of).toList(), detail.maskedCount(),
+                managed.management());
         }
     }
 

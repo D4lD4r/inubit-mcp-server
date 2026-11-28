@@ -37,6 +37,8 @@ import de.dadecker.inubit.mcp.application.ArchiveExportService;
 import de.dadecker.inubit.mcp.application.ArchiveFolderWriter;
 import de.dadecker.inubit.mcp.application.DiagnosisService;
 import de.dadecker.inubit.mcp.application.FanOut;
+import de.dadecker.inubit.mcp.application.InventoryCache;
+import de.dadecker.inubit.mcp.application.ManagementService;
 import de.dadecker.inubit.mcp.application.ModelDetailService;
 import de.dadecker.inubit.mcp.application.NodeVersions;
 import de.dadecker.inubit.mcp.application.ResultLimiter;
@@ -76,6 +78,7 @@ import de.dadecker.inubit.mcp.infra.SecretScrubber;
 import de.dadecker.inubit.mcp.mcp.McpTestClient;
 import de.dadecker.inubit.mcp.mcp.tools.ExportArchivesTool;
 import de.dadecker.inubit.mcp.mcp.tools.FindProcessesTool;
+import de.dadecker.inubit.mcp.mcp.tools.ManagementFixture;
 import de.dadecker.inubit.mcp.mcp.tools.ReadModelDetailsTool;
 import de.dadecker.inubit.mcp.testing.FakeStartCli;
 import de.dadecker.inubit.mcp.testing.FakeVersionDetection;
@@ -105,7 +108,9 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import java.util.zip.Deflater;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -150,6 +155,16 @@ import tools.jackson.databind.JsonNode;
  * {@link V81ProcessQueryAdapter}: the node's password planted in the {@code userDefined<i>}
  * fields of a {@code queueLog} row is masked in the shown column, and a failed read whose answer
  * repeats the row carries it in no error or log line either.
+ *
+ * <p>Feature 026 T017 (SC-003, quickstart V-18, research D-9) adds {@code read_model_details} on
+ * the production adapters against the {@link ManagementFixture} server: the managed module
+ * ({@code TW-Out} node 301, {@code synthetic-secret-3918}) with its management section, and the
+ * {@code sdExtSystem} elements {@code Central-Backend} (node 201, {@code -3916}),
+ * {@code Second-Backend} (node 202, {@code -3917}) and the element of
+ * {@code admin-model-node-by-model-sd-ext-system.xml} served as node 202 ({@code -3911} …
+ * {@code -3914}), read on their own and as elements of the section. Neither these secrets nor
+ * the node's password appear in a result, in an error or its excerpt when an answer echoes them,
+ * or in a captured log line.
  */
 @Timeout(60)
 class ModelDetailsSecretLeakTest {
@@ -174,8 +189,13 @@ class ModelDetailsSecretLeakTest {
     private static final String LIST_SECRET = "synthetic-secret-4303";
     /** A clear-text module secret inside the owner export archive (T044). */
     private static final String ARCHIVE_SECRET = "synthetic-secret-4401";
-    private static final List<String> SECRETS = List.of(PASSWORD, TYPE_SECRET, NAME_SECRET,
-        URL_SECRET, CLI_SECRET, LIST_SECRET, ARCHIVE_SECRET);
+    /** The secrets planted in the management fixtures (T017). */
+    private static final List<String> MANAGEMENT_SECRETS = List.of("synthetic-secret-3911",
+        "synthetic-secret-3912", "synthetic-secret-3913", "synthetic-secret-3914",
+        "synthetic-secret-3916", "synthetic-secret-3917", "synthetic-secret-3918");
+    private static final List<String> SECRETS = Stream.concat(Stream.of(PASSWORD, TYPE_SECRET,
+        NAME_SECRET, URL_SECRET, CLI_SECRET, LIST_SECRET, ARCHIVE_SECRET),
+        MANAGEMENT_SECRETS.stream()).toList();
 
     private static final String RECORDED_URL =
         "jdbc:postgresql://inubit-db-01.example.test:5432/demodb";
@@ -183,6 +203,29 @@ class ModelDetailsSecretLeakTest {
     private static final String PLANTED_MODULE = RestFixtures.text("admin-model-node-by-model.xml")
         .replace(RECORDED_URL, RECORDED_URL + "?user=demo_reader&amp;password=" + URL_SECRET
             + "&amp;ssl=true");
+
+    private static final String NODE_BY_MODEL = "/ibis/rest/model/nodeByModel/";
+    /** The managed module of the management fixtures (T017). */
+    private static final String MANAGED_MODULE = "TW-Out/301";
+    /** The element of PR #113 with four planted secrets, served as node 202 of SD-HTTP (T017). */
+    private static final String SD_EXT_SYSTEM =
+        RestFixtures.text("admin-model-node-by-model-sd-ext-system.xml")
+            .replace("id=\"49\"", "id=\"202\"");
+    /**
+     * Each read of the management fixtures with the body served for it, the system diagram
+     * elements first (T017).
+     */
+    private static final List<Map.Entry<String, String>> MANAGEMENT_READS = List.of(
+        Map.entry("SD-HTTP/201",
+            RestFixtures.text("admin-model-node-by-model-central-backend.xml")),
+        Map.entry("SD-HTTP/202",
+            RestFixtures.text("admin-model-node-by-model-sd-ext-system-2.xml")),
+        Map.entry("SD-HTTP/202", SD_EXT_SYSTEM),
+        Map.entry(MANAGED_MODULE,
+            RestFixtures.text("admin-model-node-by-model-managed-module.xml")));
+    /** Raw prefix of an error body that becomes the excerpt (ModuleDetailXmlParser). */
+    private static final int EXCERPT_WINDOW = 4096;
+    private static final Pattern HTML_TAG = Pattern.compile("<[^>]*>");
 
     /** The US3 rows of interface-coverage.tsv and the export rows, reachable on 8.1. */
     private static final String COVERAGE = """
@@ -254,8 +297,15 @@ class ModelDetailsSecretLeakTest {
                 throw new AssertionError("no client probe expected for " + node);
             }, TestClientSelection.of(DEV1::equals), node -> Duration.ZERO,
             Terminology.DEFAULT, false, InterfaceCoverage.load(new StringReader(COVERAGE)));
+        // no owner: the management check (feature 026) contacts nothing
+        InventoryCache cache = new InventoryCache(Clock.systemUTC(),
+            node -> Duration.ofMinutes(10));
         client = McpTestClient.start(List.of(new ReadModelDetailsTool(new ModelDetailService(
-            new TargetResolver(List.of(DEV1)), gate, node -> adapter()))), scrubber);
+            new TargetResolver(List.of(DEV1)), gate, node -> adapter(), node -> {
+                throw new AssertionError("no diagram list expected for " + node);
+            }, cache, node -> Optional.empty(), new ManagementService(
+                new FakeVersionDetection(versions), cache, gate, node -> Duration.ofSeconds(2),
+                Clock.systemUTC())))), scrubber);
         client.initialize();
     }
 
@@ -543,6 +593,90 @@ class ModelDetailsSecretLeakTest {
         assertNoSecret(results, List.of());
     }
 
+    /**
+     * T017: the managed module with its management section and each {@code sdExtSystem} element
+     * on its own, first on the T002 answers, then (on a fresh cache) with the PR #113 element as
+     * node 202, which also manages {@code Demo-HTTP-Out-A}: every secret is masked and none
+     * reaches a result or a log line.
+     */
+    @Test
+    void theManagementFixturesShowNoSecretInResultsOrLogs() {
+        assertThat(MANAGEMENT_READS.stream().map(Map.Entry::getValue)
+            .collect(Collectors.joining("\n"))).contains(MANAGEMENT_SECRETS);
+        ManagementFixture.stub(wireMock);
+        List<JsonNode> results = new ArrayList<>();
+        try (ManagementFixture.Tools tools = managed()) {
+            for (String node : List.of(MANAGED_MODULE, "SD-HTTP/201", "SD-HTTP/202")) {
+                results.add(module(tools, node));
+            }
+        }
+        JsonNode first = results.get(0).path("structuredContent").path("module");
+        assertThat(property(first, "Password").path("masked").asBoolean()).isTrue();
+        assertThat(first.path("management").path("status").asString()).isEqualTo("managed");
+        assertThat(first.path("management").path("elements").get(0).path("settings"))
+            .anySatisfy(setting -> assertThat(setting.path("masked").asBoolean()).isTrue());
+
+        stubNode("SD-HTTP/202", xml(SD_EXT_SYSTEM));
+        try (ManagementFixture.Tools tools = managed()) {
+            for (String node : List.of(MANAGED_MODULE, "SD-HTTP/202")) {
+                results.add(module(tools, node));
+            }
+        }
+        JsonNode elements = management(results.get(3)).path("elements");
+        assertThat(elements).as("Central-Backend and the PR #113 element").hasSize(2);
+        assertThat(elements.get(1).path("settings")).anySatisfy(setting ->
+            assertThat(setting.path("masked").asBoolean()).isTrue());
+
+        assertThat(results).allSatisfy(result ->
+            assertThat(result.path("isError").asBoolean()).as(result.toString()).isFalse());
+        assertThat(logText()).as("the index load was logged").contains("Management index of");
+        assertNoSecret(results, List.of());
+    }
+
+    /**
+     * T017: each read of {@link #MANAGEMENT_READS} answered by the {@link #echoes} of its body.
+     * The read on its own fails, and the managed module's section names a failed element as its
+     * first unread item (an incomplete index is not cached, so each call reads it again);
+     * neither the results nor the adapter's error with its masked excerpt nor a log line carries
+     * a secret.
+     */
+    @Test
+    void errorAnswersOfTheManagementFixturesShowNoSecret() {
+        ManagementFixture.stub(wireMock);
+        List<JsonNode> results = new ArrayList<>();
+        List<String> errors = new ArrayList<>();
+        try (ManagementFixture.Tools tools = managed()) {
+            for (Map.Entry<String, String> read : MANAGEMENT_READS) {
+                String node = read.getKey();
+                for (ResponseDefinitionBuilder answer : echoes(read.getValue())) {
+                    stubNode(node, answer);
+                    JsonNode result = module(tools, node);
+                    assertThat(result.path("isError").asBoolean()).as(result.toString()).isTrue();
+                    results.add(result);
+                    if (!node.equals(MANAGED_MODULE)) {
+                        JsonNode managed = module(tools, MANAGED_MODULE);
+                        assertThat(managed.path("isError").asBoolean()).as(managed.toString())
+                            .isFalse();
+                        assertThat(management(managed).path("complete").asBoolean(true))
+                            .isFalse();
+                        assertThat(management(managed).path("firstNotRead").path("nodeId")
+                            .asString()).isEqualTo(node.substring("SD-HTTP/".length()));
+                        results.add(managed);
+                    }
+                    String[] parts = node.split("/");
+                    ToolError error = errorOf(() ->
+                        tools.gateways().modelDetails(DEV1).module(parts[0], parts[1]));
+                    assertThat(error.excerpt()).as("excerpt of " + node).hasValueSatisfying(
+                        excerpt -> assertThat(excerpt).contains(SecretScrubber.MASK));
+                    errors.add(reported(error) + "\n" + error.excerpt().orElse(""));
+                }
+                stubNode(node, xml(read.getValue()));
+            }
+        }
+
+        assertNoSecret(results, errors);
+    }
+
     // --- support -------------------------------------------------------------------------------
 
     /**
@@ -650,6 +784,76 @@ class ModelDetailsSecretLeakTest {
             }
         }
         return bytes.toByteArray();
+    }
+
+    /**
+     * {@code read_model_details} and {@code get_inventory_item} of {@link ManagementFixture} on the
+     * node's password and the global scrubber (T017).
+     */
+    private ManagementFixture.Tools managed() {
+        return ManagementFixture.start(wireMock, cliHome, scrubber, PASSWORD);
+    }
+
+    /** {@code read_model_details} of the module {@code diagramAndId} (T017). */
+    private static JsonNode module(ManagementFixture.Tools tools, String diagramAndId) {
+        String[] parts = diagramAndId.split("/");
+        return tools.client().callTool("read_model_details", Map.of("target", DEV1.value(),
+            "action", "module", "diagram", parts[0], "moduleId", parts[1]));
+    }
+
+    private static JsonNode management(JsonNode result) {
+        return result.path("structuredContent").path("module").path("management");
+    }
+
+    private static void stubNode(String diagramAndId, ResponseDefinitionBuilder answer) {
+        wireMock.stubFor(get(urlPathEqualTo(NODE_BY_MODEL + diagramAndId)).willReturn(answer));
+    }
+
+    private static ResponseDefinitionBuilder xml(String body) {
+        return aResponse().withStatus(200).withHeader("Content-Type", "application/xml")
+            .withBody(body);
+    }
+
+    /**
+     * The error answers echoing {@code body} (T017): a {@code 500} as HTML with the node's
+     * password and the whole body, and for each planted secret a {@code 500} as XML with the
+     * password and the secret's own {@code Property} element, and an unreadable {@code 200} of
+     * the same cut right after the secret. Each echoed secret ends inside the raw excerpt window
+     * and inside what ToolError keeps of the excerpt as the parser builds it for the content type
+     * (tags removed only for HTML), so only masking keeps it out; a fixture that grows past that
+     * fails here instead of passing because the secret is cut off.
+     */
+    private static List<ResponseDefinitionBuilder> echoes(String body) {
+        String html = PASSWORD + " " + body;
+        assertInsideTheExcerpt(html, true);
+        List<ResponseDefinitionBuilder> answers = new ArrayList<>(List.of(aResponse()
+            .withStatus(500).withHeader("Content-Type", "text/html").withBody(html)));
+        for (String secret : MANAGEMENT_SECRETS.stream().filter(body::contains).toList()) {
+            int end = body.indexOf(secret) + secret.length();
+            String piece = PASSWORD + " " + body.substring(body.lastIndexOf("<ns2:Property", end),
+                body.indexOf("</ns2:Property>", end) + "</ns2:Property>".length());
+            String cut = piece.substring(0, piece.indexOf(secret) + secret.length());
+            assertInsideTheExcerpt(piece, false);
+            assertInsideTheExcerpt(cut, false);
+            answers.add(aResponse().withStatus(500).withHeader("Content-Type", "application/xml")
+                .withBody(piece));
+            answers.add(xml(cut));
+        }
+        return answers;
+    }
+
+    /** Each secret of {@code body}, the password and at least one more, ends inside the excerpt. */
+    private static void assertInsideTheExcerpt(String body, boolean html) {
+        String text = (html ? HTML_TAG.matcher(body).replaceAll(" ") : body)
+            .replaceAll("\\s+", " ").strip();
+        List<String> echoed = SECRETS.stream().filter(body::contains).toList();
+        assertThat(echoed).as("echoed secrets").contains(PASSWORD).hasSizeGreaterThan(1);
+        for (String secret : echoed) {
+            assertThat(body.indexOf(secret) + secret.length()).as("raw end of " + secret)
+                .isLessThanOrEqualTo(EXCERPT_WINDOW);
+            assertThat(text.indexOf(secret) + secret.length()).as("text end of " + secret)
+                .isLessThanOrEqualTo(ToolError.MAX_EXCERPT_LENGTH);
+        }
     }
 
     private JsonNode call(Map<String, Object> arguments) {
