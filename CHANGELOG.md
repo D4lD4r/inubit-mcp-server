@@ -31,7 +31,33 @@ reconstructed from the 6.1 vendor documentation; the 7.4 fixtures are reconstruc
 checked against the real help output of a 7.4 client. Every other tool keeps refusing 7.4 and 6.1
 nodes.
 
+Feature 026: modules managed by a system diagram. An external system element of a system diagram
+can manage the connection settings of connector modules centrally; a module result now says
+whether, by which element and with which settings, so an agent no longer trusts a module's own
+connection properties that INUBIT does not use. **Supported on INUBIT 8.1**; on 9.0 the check is
+"not yet verified" and reports `unknown` until a 9.0 recording exists.
+
 ### Added
+
+- Module management (feature 026): every found module of `get_inventory_item` and the module of
+  `read_model_details` (`action: module`, not a system diagram element) carry a `management`
+  section: `status` `managed`, `not_managed` or `unknown`, whether every system diagram of the
+  owner was read (`complete`, `firstNotRead`), the managing elements with their system diagram,
+  connector type, masked central settings and the settings that differ from the module's own
+  properties, warnings for shared names, a type mismatch or an incomplete index, and the
+  `reason` of an `unknown`. Example: `Demo-HTTP-Out-A`, managed by the element
+  `Central-Backend` of `SD-HTTP`, whose `ServerName` `https://central.example.test` differs from
+  the module's own. The detail of a system diagram lists in `managedModules` each external
+  system with its settings and the modules it links, marked `found` against a cached module
+  list. The check reads the owner's system diagrams over REST (`modelByName`, `nodeByModel`),
+  caches the index per server and owner for `inventory.cacheTtl`, waits at most `4 × timeout`
+  (a longer read goes on and fills the cache) and never starts the StartCLI module export. It
+  is not audited.
+- The capability `module_management` (`checking module management`; supported on INUBIT 8.1,
+  not yet verified on 9.0, refused on every other version) in `list_nodes` and
+  `--check-config`. A refusal makes the section `unknown`; the tools still answer.
+- The descriptions of `get_inventory_item` and `read_model_details` point to `management` and
+  `managedModules`.
 
 - `operate_server` (feature 022) changes the operating state of ONE node with one `action`:
   `setMaintenance` (`maintenance on|off`, with `on` optionally `-eq` as `executeQueued`),
@@ -125,6 +151,9 @@ nodes.
   "4. Credentials: sources"; README no longer says 6.1 nodes are not served on Windows; README and
   setup say `record_knowledge` is offered in a 6.1/7.4-only profile unless
   `knowledge.recording: false`; the 025 data model lists the recorder kind `export-backslash`.
+- Feature 026: `docs/tools.md` section "Module management" with the `management` and
+  `managedModules` fields, the rows in the `get_inventory_item` and `read_model_details` tables
+  and `module_management` in the capability table; `docs/setup.md` the `--check-config` output.
 
 ### Fixed
 

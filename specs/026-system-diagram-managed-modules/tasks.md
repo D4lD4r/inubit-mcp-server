@@ -234,7 +234,7 @@ FR-013…FR-017).
   and `mcp/tools/ReadModelDetailsTool.java` descriptions gain the sentences of
   contracts/management-section.md §3. Tests first: the pinned descriptions in
   `GetInventoryItemToolTest` and `ReadModelDetailsToolTest`
-- [ ] T021 [US4] `docs/tools.md`: rendered descriptions, the `management` and `managedModules` field
+- [X] T021 [US4] `docs/tools.md`: rendered descriptions, the `management` and `managedModules` field
   tables, `module_management` in the capability table (8.1 supported, 9.0 not yet verified); `CHANGELOG.md`
   "Unreleased / Added"; `DevelopmentToolsReferenceTest` expectations for both sections. Tests first in
   `mcp/tools/DevelopmentToolsReferenceTest.java`

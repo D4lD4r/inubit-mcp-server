@@ -20,3 +20,7 @@
 - T018: `ManagementBounds.cutTexts(SystemDiagramManagement)` also cuts `nodeId` (dead work).
 - T019: `get_inventory_item.output.json:777` – description of `managedModules.truncated` narrower than the code; align with `$defs.Management.truncated`.
 - T019: `GetInventoryItemToolTest.java:445-490` – add schema cases for a gate `unavailable`, `truncated: true`, warnings, and negative cases (`found` with `moduleListUnavailable`, missing `collectedAt`).
+- T021: `CHANGELOG.md:61` – blank line splits the Unreleased "Added" list.
+- T021: `docs/tools.md:236` – the 9.0 paragraph omits the "not yet verified on 9.0" exceptions (`server_operation`, `module_management`).
+- T021: `docs/tools.md` managedModules JSON example – order keys as `ResultJson` writes them (optional).
+- T021 (pre-existing, out of scope for 026): `docs/tools.md:2848-2853` – every base deadline of the inventory deadline table is one `t` short and leaves out the client probe.
