@@ -7,6 +7,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-11-28
+
 Feature 022, fourth increment (user story 4): the first change tools of the feature.
 `operate_server` switches maintenance mode, readiness, trace or trace level of one node, triggers
 its midnight task or deletes its processes in state ERROR. It is **supported on INUBIT 8.1**,
@@ -182,6 +184,14 @@ connection properties that INUBIT does not use. **Supported on INUBIT 8.1**; on 
 - IMC-20: the `--check-config` local probe of a 7.4 entry (FR-013) runs on the Windows CI job
   too; the launch of the recorder case `v74_login_failed` is pinned; the 6.1 client comparison in
   `list_nodes` is tested on a 6.1 pin.
+
+### Dependencies
+
+- MCP Java SDK 2.2.0 (Dependabot #106), with `jspecify` 1.0.0 as a new dependency of it. The SDK
+  declares `reactor-core` 3.9.0-RC1; `pom.xml` pins the final `reactor-core` 3.9.0 instead, so no
+  release candidate is bundled.
+- AWS SDK 2.59.5 (Dependabot #107).
+- `THIRD-PARTY-NOTICES.md` lists the new versions and `jspecify`.
 
 ## [0.10.2] - 2026-11-16
 
@@ -1574,7 +1584,8 @@ First public release.
 - Version-specific REST and StartCLI adapters; an offline test suite with recorded fixtures.
 - Migration guide for configuration files of the earlier `stages`/`servers` format.
 
-[Unreleased]: https://github.com/D4lD4r/inubit-mcp-server/compare/v0.10.2...HEAD
+[Unreleased]: https://github.com/D4lD4r/inubit-mcp-server/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/D4lD4r/inubit-mcp-server/compare/v0.10.2...v0.11.0
 [0.10.2]: https://github.com/D4lD4r/inubit-mcp-server/compare/v0.10.1...v0.10.2
 [0.10.1]: https://github.com/D4lD4r/inubit-mcp-server/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/D4lD4r/inubit-mcp-server/compare/v0.9.1...v0.10.0
