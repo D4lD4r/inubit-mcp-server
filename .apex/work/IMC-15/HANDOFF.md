@@ -1,28 +1,23 @@
-# Handoff — IMC-15 · Specifying → Spec review (I12) · 2026-11-30 · run specify-3
+# Handoff — IMC-15 · Spec review → Planning (I14) · 2026-11-30 · run spec-review-3
 
 ## Status
-The spec rework after review round 2 is done and pushed to the spec PR
-https://github.com/D4lD4r/inubit-mcp-server/pull/120 (branch `027-windows-ci-git-starts`). The
-card goes to `Spec review` (I12) for round 3, the last round of the review gate.
+Spec review round 3 (last round): **APPROVED** (3 minor, no blocker or major). Review file
+`specs/027-windows-ci-git-starts/reviews/spec-r3.md`. The spec PR
+https://github.com/D4lD4r/inubit-mcp-server/pull/120 gets merged, the card goes to `Planning`
+(I14) and the plan run is handed over.
 
 ## Done since last handoff
-- Resolved the major finding of `reviews/spec-r2.md`: FR-004, FR-003 and Story 2 scenario 2 now
-  say that a per-test copy of a template repository prepared by real `git` commands counts as a
-  real git repository; FR-003 lists "real git as today / real git on a template copy / stand-in".
-- Resolved the three minor findings: FR-003 and Story 2 scenario 4 (`Wiring` classes keep only the
-  `Wiring` git starts; their own test-side setup falls under FR-001); FR-006, Story 4 and the Git
-  start count entity (per-JVM template git starts on a line of their own; every test JVM of the
-  unit, serial unit and integration run writes counts); Story 4 scenario 3 (comparison recorded in
-  `specs/027-windows-ci-git-starts/validation.md`).
-- Recorded the four answers as Clarifications session "spec review round 2" in `spec.md` and in
-  the Notes of `checklists/requirements.md`.
+- Ran the independent spec reviewer (`d4ld4r-speckit-duo:spec-reviewer`, ROUND=3, paths only) on
+  `spec.md` at `daffa2ee`. All 4 findings of `reviews/spec-r2.md` confirmed resolved.
+- Intent check: no change of business requirements beyond IMC-15, no architecture change
+  (production code and JAR excluded, FR-008), so no Question card.
 
 ## Next step
-Spec review run (account APEX Verifier), round 3 → `specs/027-windows-ci-git-starts/reviews/spec-r3.md`.
+Plan run (account APEX Executor): `plan.md` with `/speckit-plan`, `tasks.md` with `/speckit-tasks`,
+mandate cut as Draft Outcome Mandates, then I15 and plan review.
 
 ## Open questions
-- None for a human. All findings were spec wording within the Intent (no business rule, priority,
-  scope or architecture change), so no Question card.
+- None for a human.
 
 ## Decisions received
 - None in this run.
@@ -31,13 +26,17 @@ Spec review run (account APEX Verifier), round 3 → `specs/027-windows-ci-git-s
 - None.
 
 ## Assumptions, risks, gotchas
-- Round 3 is the last round (P2-14 review gate): CHANGES_REQUESTED there → Question card, card
-  flagged, nothing approved.
-- From earlier handoffs, still valid: Linux limit 10:50 min; measured runs = PR run and first main
-  run after merge; test helpers that run `git` via `ProcessBuilder` directly: GitCliTest,
-  TwoProfilesTest, the SecretLeak tests, IdentifierScanner; test class count 41 (Intent) vs 43
-  git-referring sources, the plan pins the list.
-- Jira: use the site hostname `danieldecker.atlassian.net` as cloudId. IMC-15 transitions:
-  I12 = "I12 Spec drafted" (id 201), I13 = id 211, I14 = id 221.
+- Minor findings of round 3 for the plan to take into account (logged, not blocking):
+  1. Story 1 scenario 1 / SC-001 to SC-003: which PR run counts when a PR gets several pushes;
+     read as the last PR run before the merge plus the first `main` run after it.
+  2. FR-006 / Story 4 scenario 1: whether classes with 0 git starts get a line; the plan should
+     include them (count 0), so the before/after comparison in `validation.md` keeps them.
+  3. FR-009: per-JVM templates should live below `target/`, so a killed JVM (Windows hang as on
+     `6f46ea68`) leaves nothing outside the build directory.
+- From earlier handoffs, still valid: Linux limit 10:50 min; test helpers that run `git` via
+  `ProcessBuilder` directly: GitCliTest, TwoProfilesTest, the SecretLeak tests, IdentifierScanner;
+  test class count 41 (Intent) vs 43 git-referring sources, the plan pins the list.
+- Jira: use the site hostname `danieldecker.atlassian.net` as cloudId. IMC-15 transitions from
+  `Spec review`: I13 = id 211, I14 = id 221.
 - Unrelated local edits in `.claude/skills/speckit-git-*/SKILL.md` on the main checkout are not
   part of this branch and stay uncommitted. This run worked in a scratch worktree.
