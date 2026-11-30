@@ -39,6 +39,23 @@ only."
   (`-DforkCount=3`), Linux keeps the default; only the order and distribution of the classes over
   them may change. The gain has to come from fewer git starts.
 
+### Session 2026-11-30 (spec review round 2, `reviews/spec-r2.md`)
+
+- Q: Does a per-test copy of a template repository count as real git for FR-004? → A: Yes. A
+  per-test copy of a template repository that real `git` commands prepared (FR-001) is a real git
+  repository; test classes that assert on git history may use it. FR-003 lists it as "real git on a
+  template copy".
+- Q: What stays unchanged in a test class that gets git through production `Wiring`? → A: Only the
+  git starts of that `Wiring` (FR-008). Repository setup that the class does with its own test-side
+  `git` calls (e.g. the `git -C workspace` helper of `TwoProfilesTest`) falls under FR-001 like any
+  other test code. This refines the round-1 answer above.
+- Q: To which class are the git starts of preparing a per-JVM template counted, and which test runs
+  write counts? → A: They are reported on a line of their own per template, not attributed to a
+  class. Every test JVM of all three test runs (unit run, serial unit run, integration run) writes
+  its counts.
+- Q: Where is the before/after comparison of git starts recorded? → A: In
+  `specs/027-windows-ci-git-starts/validation.md`, as in earlier features.
+
 ## Background
 
 The CI pipeline has two jobs: `build` on Linux and `windows` on Windows. Since PR #103 the Windows
@@ -109,12 +126,14 @@ check that every test that asserts on repository history still runs against a re
    number of skipped tests is not higher.
 2. **Given** a test class with any assertion about the content of the git history (commits,
    messages, tags, file states in a commit, restore from history) or about the git adapter itself,
-   **When** it runs, **Then** it runs against a real git repository created by real `git` commands.
+   **When** it runs, **Then** it runs against a real git repository: one created by real `git`
+   commands, or a per-test copy of a template repository that real `git` commands prepared (FR-001).
 3. **Given** a test class without such an assertion that gets its version history from a test
    harness, **When** it runs, **Then** it may use the version history stand-in instead of a real
    repository; the plan states for each such class whether it does.
-4. **Given** a test class that gets git through production `Wiring`, **When** it runs, **Then** it
-   uses real git as today (FR-008).
+4. **Given** a test class that gets git through production `Wiring`, **When** it runs, **Then** the
+   git starts of that `Wiring` stay as today (FR-008); repository setup done by the class's own test
+   code falls under FR-001.
 
 ---
 
@@ -149,13 +168,14 @@ counts.
 
 1. **Given** a test run, **When** it ends, **Then** the number of git processes started through
    launchers created in test code is written per test class to `target/git-starts/`, on Linux as
-   well as on Windows, and the report states that git starts through production `Wiring` are not
-   counted.
-2. **Given** a CI run, **When** the unit tests have ended, **Then** the per-class counts appear in
-   the CI log of the Linux and of the Windows job.
+   well as on Windows, git starts that prepare a per-JVM template are written on a line of their own
+   per template, and the report states that git starts through production `Wiring` are not counted.
+2. **Given** a CI run, **When** the tests have ended, **Then** the counts of every test JVM of the
+   three test runs (unit run, serial unit run, integration run) appear in the CI log of the Linux and
+   of the Windows job.
 3. **Given** the counter is added and measured on the unchanged tests first, before any test class
    is converted, **When** the before and after counts are compared for the same test classes,
-   **Then** the comparison is recorded in the feature's validation evidence.
+   **Then** the comparison is recorded in `specs/027-windows-ci-git-starts/validation.md`.
 
 ### Edge Cases
 
@@ -193,11 +213,14 @@ counts.
 - **FR-003**: A test class that is not covered by FR-004 and gets its version history from a test
   harness (`ExportHarness` and the import and deploy harnesses built on it) MAY use the version
   history stand-in instead of real git. A test class that gets git through production `Wiring`
-  keeps real git unchanged (FR-008). The plan lists for each test class that starts git whether it
-  keeps real git, uses a template copy (FR-001) or uses the stand-in.
+  keeps the git starts of that `Wiring` unchanged (FR-008); the repository setup done by its own
+  test code falls under FR-001 like any other test class. The plan lists for each test class that
+  starts git whether it keeps real git as today, uses real git on a template copy (FR-001), or uses
+  the stand-in.
 - **FR-004**: A test class with any assertion about the git history or the git adapter (see Story
-  2, scenario 2) MUST keep running against real git repositories and real `git` commands. FR-004
-  takes precedence over FR-003.
+  2, scenario 2) MUST keep running against real git repositories and real `git` commands. A
+  per-test copy of a template repository that real `git` commands prepared (FR-001) counts as a
+  real git repository. FR-004 takes precedence over FR-003.
 - **FR-005**: The number of tests run in each of the three test runs MUST stay the same on each
   platform, and the number of skipped tests MUST NOT rise, against the baseline as defined in
   SC-004; no test may be removed, disabled, merged into another or moved to the live-only groups to
@@ -206,9 +229,12 @@ counts.
   recorded.
 - **FR-006**: Test code MUST count the git processes started through process launchers created in
   test code (the harnesses and the test helpers that run `git` themselves) and, at the end of each
-  test JVM, write one line per test class (class name, count) to a file under `target/git-starts/`.
-  The report states that git starts of `GitCli` instances built by production `Wiring` are not
-  counted. The CI jobs on Linux and Windows print these counts in their log (Story 4).
+  test JVM of all three test runs (unit run, serial unit run, integration run), write one line per
+  test class (class name, count) to a file under `target/git-starts/`. Git starts that prepare a
+  per-JVM template (FR-001, FR-009) are written on a line of their own per template, not attributed
+  to a test class. The report states that git starts of `GitCli` instances built by production
+  `Wiring` are not counted. The CI jobs on Linux and Windows print these counts in their log
+  (Story 4).
 - **FR-007**: The number of test JVMs per platform MUST stay as today (Windows three, via
   `-DforkCount=3`; Linux the default). Only the order and distribution of test classes over them MAY
   change (for example so that the longest class does not run last), as long as FR-002 and FR-005
@@ -230,7 +256,7 @@ counts.
 - **Version history stand-in**: a test double for the version history that keeps what tests ask it
   to record and returns it, without starting processes.
 - **Git start count**: the number of git processes started through launchers created in test code,
-  per test class and per test JVM (FR-006).
+  per test class (or per per-JVM template) and per test JVM (FR-006).
 
 ## Success Criteria *(mandatory)*
 

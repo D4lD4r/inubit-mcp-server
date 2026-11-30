@@ -44,3 +44,9 @@
   spec's Clarifications section and in FR-003/FR-004 (real git vs stand-in, FR-004 first), FR-006
   (what the git start counter counts and where) and FR-007 (test JVM count stays). All eight minor
   findings are addressed as well. These are spec choices within the Intent; none needed a Question.
+- Round 2 rework (2026-11-30, `reviews/spec-r2.md`): the major finding is settled in FR-003,
+  FR-004 and Story 2 scenario 2 (a per-test copy of a template prepared by real `git` counts as a
+  real git repository). The three minor findings are addressed in FR-003 and Story 2 scenario 4
+  (`Wiring` classes: only the `Wiring` git starts stay unchanged), FR-006 and Story 4 (per-JVM
+  template line, all three test runs write counts) and Story 4 scenario 3 (`validation.md`). Spec
+  wording within the Intent; none needed a Question.
