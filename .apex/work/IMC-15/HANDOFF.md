@@ -1,48 +1,51 @@
-# Handoff — IMC-15 · Specifying → Spec review (I12) · 2026-11-30 · run spec-1
+# Handoff — IMC-15 · Spec review → Specifying (I13) · 2026-11-30 · run spec-review-1
 
 ## Status
-The spec for IMC-15 (Windows CI: fewer git process starts in the test harness) is written as
-feature 027 on branch `027-windows-ci-git-starts`: `specs/027-windows-ci-git-starts/spec.md`
-plus its quality checklist. Spec PR https://github.com/D4lD4r/inubit-mcp-server/pull/120 is open.
-No open clarification, so the card goes to `Spec review` (I12). The independent review agent
-takes the spec review gate (round 1 → `specs/027-windows-ci-git-starts/reviews/spec-r1.md`).
+The independent spec review, round 1, of feature 027 (`specs/027-windows-ci-git-starts/spec.md`
+at `5b54ff95`) returned **CHANGES_REQUESTED**: 3 major, 8 minor, no blocker. Review file:
+`specs/027-windows-ci-git-starts/reviews/spec-r1.md`. The card goes back to `Specifying` (I13);
+the spec run resolves the blocker and major findings. Spec PR
+https://github.com/D4lD4r/inubit-mcp-server/pull/120 stays open, not merged.
 
 ## Done since last handoff
-- I6: IMC-15 Intent ready → Specifying, run started by Daniel through owner action IMC-26;
-  assignee APEX Executor (read back), accountable Product Engineer Daniel Decker (comment 10077).
-- Baseline read from GitHub CI on main: run 46195849831 (`b4585783`) Windows Maven 20:12 min,
-  Linux 9:51 min; run 46241532539 (`6f46ea68`) Linux 9:28 min. Test counts: Linux 11719 / 18 / 4
-  (skipped 61), Windows 11881 / 18 / 4 (skipped 157). Slowest Windows classes:
-  RepositoryImportTest 401 s, ImportServiceTest 141 s, ImportServiceVersionTest 132 s,
-  WindowsProcessTreeTest 129 s, RepositoryImportFailureTest 126 s.
-- Spec written with /speckit-specify: 4 user stories, FR-001 – FR-009, SC-001 – SC-005, no
-  clarification markers; checklist all pass.
+- Spec review round 1 by `d4ld4r-speckit-duo:spec-reviewer`, started by the review run
+  (account APEX Verifier), given paths only.
+- Review file committed and pushed on branch `027-windows-ci-git-starts`.
+- I13: IMC-15 Spec review → Specifying, comment with verdict, round, review file and majors.
 
 ## Next step
-Spec review (review agent, independent): approve → I14 (merge PR #120, plan run); blocker or
-major → I13 back to Specifying, findings in `reviews/spec-r<n>.md`.
+Specify run (rework, APEX Executor): resolve the three major findings in spec-r1.md, ideally the
+minor ones as well, commit, push to PR #120, take I12 again. Then spec review round 2
+(`reviews/spec-r2.md`).
+
+Major findings to resolve:
+1. FR-003 vs Story 2 scenario 3 / FR-004 / FR-008: MUST vs "may" for the stand-in, overlap of
+   "subject is not the version history" with "assertions concern the git history", and tests that
+   get GitCli through production `Wiring` cannot use a stand-in without production changes.
+2. FR-006 / Story 4: what the git-start counter counts (harness-created launchers only, or every
+   git process) and where the count appears.
+3. FR-007 / Assumptions: whether the number of Windows test JVMs (`-DforkCount=3`) may change.
 
 ## Open questions
-- None. No Question card was raised.
+- None for a human. The three majors are spec choices within the Intent; the spec run decides
+  them, or raises a Question card if one turns out to be a scope decision only a human can make.
 
 ## Decisions received
-- None in this run. The Intent's success criteria (marked "proposal" in the card) are taken as
-  approved with I2; the spec records this as an assumption.
+- None in this run.
 
 ## Tried and discarded
 - None.
 
 ## Assumptions, risks, gotchas
-- Defaults set by the spec, for the reviewer to check: Linux limit 10:50 min (slower baseline
-  plus 10 % noise); measured runs are the PR run and the first main run after the merge; build and
-  CI test configuration may change, production code may not (FR-008).
-- The Windows run of `6f46ea68` (job 141279209347) never finished its build step; the job ended
-  after 47 min and its log is gone (BlobNotFound). Out of scope for 027; a separate finding if it
-  recurs.
-- Test class count: 41 in the Intent; a source search finds 43 test sources referring to git
-  (harnesses and helpers included). The plan pins the exact list.
-- Jira: `getAccessibleAtlassianResources` is not permitted for the executor (403); use the site
-  hostname `danieldecker.atlassian.net` as cloudId. `editJiraIssue` needs
-  `{"assignee": {"accountId": …}}`; a bare accountId string is ignored.
+- The review found no change of business requirements beyond the Intent and no architecture
+  change (FR-008 keeps production code out of scope), so no Question card was raised.
+- The Intent text was handed to the reviewer as a scratch file that was written after the
+  reviewer started; the reviewer checked against the Intent quote in the spec's Input line, which
+  matches the IMC-15 description.
+- From the previous handoff, still valid: Linux limit 10:50 min default; measured runs = PR run
+  and first main run after merge; the Windows run of `6f46ea68` never finished its build step
+  (47 min, log gone), out of scope; test class count 41 (Intent) vs 43 git-referring test sources,
+  the plan pins the list.
+- Jira: use the site hostname `danieldecker.atlassian.net` as cloudId.
 - Unrelated local edits in `.claude/skills/speckit-git-*/SKILL.md` on the main checkout are not
   part of this branch and stay uncommitted.
