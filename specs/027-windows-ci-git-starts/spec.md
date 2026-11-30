@@ -20,6 +20,25 @@ where git itself is not under test. Success criteria: Windows Maven run at most 
 class above 3 min on Windows; Linux job not slower; same number of tests. Risk class: low, test code
 only."
 
+## Clarifications
+
+### Session 2026-11-30 (spec review round 1, `reviews/spec-r1.md`)
+
+- Q: Which tests must use real git and which may use the version history stand-in (FR-003 vs
+  FR-004)? → A: A test class whose assertions concern the git history or the git adapter keeps real
+  git; FR-004 takes precedence. Other test classes that get their version history from a test
+  harness (`ExportHarness` and the import and deploy harnesses built on it) may use the stand-in.
+  Test classes that get git through production `Wiring` keep it unchanged (FR-008). The plan
+  decides per class and lists the decision (SC-005).
+- Q: What does the git start counter count, and where does the count appear? → A: The git
+  processes started through process launchers created in test code (the harnesses and the test
+  helpers that run `git` themselves). Git starts of `GitCli` instances built by production `Wiring`
+  are not counted, and the report says so. The count is written per test class to a file under
+  `target/git-starts/` and printed in the CI log of both jobs.
+- Q: May the number of Windows test JVMs change? → A: No. Windows keeps three test JVMs
+  (`-DforkCount=3`), Linux keeps the default; only the order and distribution of the classes over
+  them may change. The gain has to come from fewer git starts.
+
 ## Background
 
 The CI pipeline has two jobs: `build` on Linux and `windows` on Windows. Since PR #103 the Windows
@@ -36,7 +55,7 @@ Baseline measured on `main` before this feature (CI run of `b4585783`, 2026-11-2
 | Measure | Linux job | Windows job |
 |---|---|---|
 | Maven run (`Total time`) | 9:51 min and 9:28 min | 20:12 min |
-| Tests run (parallel unit run / serial unit run / integration run) | 11719 / 18 / 4 | 11881 / 18 / 4 |
+| Tests run (unit run / serial unit run / integration run) | 11719 / 18 / 4 | 11881 / 18 / 4 |
 | Tests skipped (unit run) | 61 | 157 |
 | Slowest test classes | – | `RepositoryImportTest` 401 s, `ImportServiceTest` 141 s, `ImportServiceVersionTest` 132 s, `WindowsProcessTreeTest` 129 s, `RepositoryImportFailureTest` 126 s, `ImportRecoveryTest` 122 s, `RepositoryChangeSetTest` 118 s, `ImportTagTest` 105 s |
 
@@ -86,13 +105,16 @@ check that every test that asserts on repository history still runs against a re
 **Acceptance Scenarios**:
 
 1. **Given** the feature is complete, **When** the CI pipeline runs, **Then** each of the three test
-   runs reports the same number of tests run as the baseline on each platform, and the number of
-   skipped tests is not higher.
-2. **Given** a test whose assertion is about the content of the git history (commits, messages,
-   tags, file states in a commit, restore from history) or about the git adapter itself, **When** it
-   runs, **Then** it runs against a real git repository created by real `git` commands.
-3. **Given** a test where the version history is only a collaborator and not under test, **When** it
-   runs, **Then** it may use a stand-in for the version history instead of a real repository.
+   runs reports the same number of tests run as the baseline on each platform (SC-004), and the
+   number of skipped tests is not higher.
+2. **Given** a test class with any assertion about the content of the git history (commits,
+   messages, tags, file states in a commit, restore from history) or about the git adapter itself,
+   **When** it runs, **Then** it runs against a real git repository created by real `git` commands.
+3. **Given** a test class without such an assertion that gets its version history from a test
+   harness, **When** it runs, **Then** it may use the version history stand-in instead of a real
+   repository; the plan states for each such class whether it does.
+4. **Given** a test class that gets git through production `Wiring`, **When** it runs, **Then** it
+   uses real git as today (FR-008).
 
 ---
 
@@ -125,10 +147,15 @@ counts.
 
 **Acceptance Scenarios**:
 
-1. **Given** a test run, **When** it ends, **Then** the number of git processes started by the test
-   harness is available per test class, on Linux as well as on Windows.
-2. **Given** the counts before and after the feature, **When** they are compared for the same test
-   classes, **Then** the comparison is recorded in the feature's validation evidence.
+1. **Given** a test run, **When** it ends, **Then** the number of git processes started through
+   launchers created in test code is written per test class to `target/git-starts/`, on Linux as
+   well as on Windows, and the report states that git starts through production `Wiring` are not
+   counted.
+2. **Given** a CI run, **When** the unit tests have ended, **Then** the per-class counts appear in
+   the CI log of the Linux and of the Windows job.
+3. **Given** the counter is added and measured on the unchanged tests first, before any test class
+   is converted, **When** the before and after counts are compared for the same test classes,
+   **Then** the comparison is recorded in the feature's validation evidence.
 
 ### Edge Cases
 
@@ -144,9 +171,15 @@ counts.
 - The template is prepared with the same git identity, line-ending and configuration settings the
   per-test setup uses today, so tests that check commit authors or file contents see the same
   values.
-- The serial test group (performance and timing tests run in their own single JVM) keeps its
-  timing assertions meaningful; a timing test must not get faster only because it no longer measures
-  the step it is about.
+- The serial test group (performance and timing tests run in their own single JVM): a test whose
+  measured step includes git operations keeps using real git for that step, and its time threshold
+  stays unchanged.
+- A measured CI run (SC-001 to SC-003) hangs or is cancelled, like the Windows run of `6f46ea68`:
+  it is re-run once, and the hang is recorded as a separate finding on IMC-15. A run that finishes
+  and misses a target counts as a miss; the targets are not raised.
+- The pull request run meets the targets but the first `main` run after the merge misses one: the
+  feature has not met its success criteria; the miss is reported on IMC-15 with the run link as a
+  follow-up, not fixed by changing the targets.
 
 ## Requirements *(mandatory)*
 
@@ -157,23 +190,36 @@ counts.
   test its own independent copy of it.
 - **FR-002**: Each test MUST still get a repository that no other test can see or change, also when
   test JVMs and test classes run in parallel.
-- **FR-003**: Tests whose subject is not the version history MUST NOT start git processes for it;
-  they use a stand-in for the version history that records what was asked of it.
-- **FR-004**: Tests whose assertions concern the git history or the git adapter (see Story 2,
-  scenario 2) MUST keep running against real git repositories and real `git` commands.
+- **FR-003**: A test class that is not covered by FR-004 and gets its version history from a test
+  harness (`ExportHarness` and the import and deploy harnesses built on it) MAY use the version
+  history stand-in instead of real git. A test class that gets git through production `Wiring`
+  keeps real git unchanged (FR-008). The plan lists for each test class that starts git whether it
+  keeps real git, uses a template copy (FR-001) or uses the stand-in.
+- **FR-004**: A test class with any assertion about the git history or the git adapter (see Story
+  2, scenario 2) MUST keep running against real git repositories and real `git` commands. FR-004
+  takes precedence over FR-003.
 - **FR-005**: The number of tests run in each of the three test runs MUST stay the same on each
-  platform, and the number of skipped tests MUST NOT rise; no test may be removed, disabled, merged
-  into another or moved to the live-only groups to meet the time targets.
-- **FR-006**: The test harness MUST count the git processes it starts and make the count per test
-  class available at the end of a test run (Story 4).
-- **FR-007**: The order and distribution of test classes over the parallel test JVMs MAY change
-  (for example so that the longest class does not run last), as long as FR-002 and FR-005 hold.
+  platform, and the number of skipped tests MUST NOT rise, against the baseline as defined in
+  SC-004; no test may be removed, disabled, merged into another or moved to the live-only groups to
+  meet the time targets. No assertion is removed or weakened and no time threshold is raised,
+  except where the stand-in replaces git under FR-003 and the assertion moves to what the stand-in
+  recorded.
+- **FR-006**: Test code MUST count the git processes started through process launchers created in
+  test code (the harnesses and the test helpers that run `git` themselves) and, at the end of each
+  test JVM, write one line per test class (class name, count) to a file under `target/git-starts/`.
+  The report states that git starts of `GitCli` instances built by production `Wiring` are not
+  counted. The CI jobs on Linux and Windows print these counts in their log (Story 4).
+- **FR-007**: The number of test JVMs per platform MUST stay as today (Windows three, via
+  `-DforkCount=3`; Linux the default). Only the order and distribution of test classes over them MAY
+  change (for example so that the longest class does not run last), as long as FR-002 and FR-005
+  hold.
 - **FR-008**: Production code and the shipped JAR MUST NOT change. Changes are limited to test
   sources, test resources and the test-run configuration of the build and CI. If a target can only
   be reached with a production change, the work stops at that point and a Question is raised.
-- **FR-009**: Temporary repositories, templates and copies MUST live below the test's temporary
-  directories and be removed with them; nothing is written to the developer's home directory
-  (feature 023 stays satisfied).
+- **FR-009**: Per-test repositories and copies, and per-class templates, MUST live below a
+  JUnit-managed temporary directory (per test or per class) and be removed with it; per-JVM
+  templates MUST live below `java.io.tmpdir` or `target/` and be removed when the JVM ends at the
+  latest. Nothing is written to the developer's home directory (feature 023 stays satisfied).
 
 ### Key Entities
 
@@ -183,8 +229,8 @@ counts.
   test needs another state) that the test may change freely.
 - **Version history stand-in**: a test double for the version history that keeps what tests ask it
   to record and returns it, without starting processes.
-- **Git start count**: the number of git processes started by the test harness, per test class and
-  per run.
+- **Git start count**: the number of git processes started through launchers created in test code,
+  per test class and per test JVM (FR-006).
 
 ## Success Criteria *(mandatory)*
 
@@ -200,8 +246,9 @@ counts.
   4, Windows 11881 / 18 / 4), with no more skipped tests (Linux 61, Windows 157), unless tests added
   on `main` in the meantime change the baseline, in which case the baseline is re-read from the
   `main` commit the branch is based on.
-- **SC-005**: Every test that asserted on git history before the feature still runs against a real
-  repository afterwards (checked in the review against the list of such tests).
+- **SC-005**: The plan lists, from the base commit of the branch, every test class that asserts on
+  git history or on the git adapter, and states for each that it still uses real git afterwards
+  (FR-004); the implementation review checks that list.
 
 ## Out of Scope
 
@@ -225,7 +272,7 @@ counts.
   baseline runs differ by 23 s); it is not a budget for slower tests.
 - Times are read from the Maven `Total time` of the CI build step and from the per-class
   `Time elapsed` lines of the test runner, on GitHub-hosted `windows-latest` and `ubuntu-latest`
-  runners with the current three test JVMs on Windows.
+  runners with the current three test JVMs on Windows, which stay as they are (FR-007).
 - The number of test classes that start git (41 in the Intent; a source search on `main` at
   `6f46ea68` finds 43 test sources that refer to git, harnesses and helpers included) is
   approximate; the plan establishes the exact list.

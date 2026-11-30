@@ -40,3 +40,7 @@
 - No clarification markers: the Intent's success criteria are taken as approved with the Intent
   (Assumptions). The only defaults set by the spec are the 10 % noise allowance on the Linux job and
   the choice of measured runs (pull request run plus first `main` run after the merge).
+- Round 1 rework (2026-11-30, `reviews/spec-r1.md`): the three major findings are settled in the
+  spec's Clarifications section and in FR-003/FR-004 (real git vs stand-in, FR-004 first), FR-006
+  (what the git start counter counts and where) and FR-007 (test JVM count stays). All eight minor
+  findings are addressed as well. These are spec choices within the Intent; none needed a Question.
