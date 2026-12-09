@@ -1,8 +1,8 @@
-# Research: Windows CI with fewer git process starts in the test harness
+# Research: Windows CI with fewer git process starts in the test harness and the git adapter
 
-**Feature**: 027 · **Spec**: [spec.md](spec.md) (approved in spec review round 3, merged as
-`c365613e`) · **Intent**: IMC-15 · **Base commit of the inventory**: `c365613e` (test sources
-unchanged since `6f46ea68`)
+**Feature**: 027 · **Spec**: [spec.md](spec.md) (amendment for option B approved in spec review
+round 2, `reviews/spec-r2.md`, merged as `0172ccce`) · **Intent**: IMC-15 · **Base commit of the
+plan**: `b6ab8c6b` (`main`; test sources of the inventory unchanged since `6f46ea68`)
 
 Decisions are numbered D-1 … D-n and referenced from [plan.md](plan.md) and `tasks.md`.
 
@@ -142,9 +142,10 @@ Decisions are numbered D-1 … D-n and referenced from [plan.md](plan.md) and `t
 
 ## D-8 Where the git starts come from (measured 2026-11-30) — feasibility finding
 
-**Status: blocks the plan.** The measurement shows that the approved spec (FR-004, FR-008) does
-not leave enough git starts to remove for the Intent's targets (SC-001, SC-002). Raised as a
-Question on IMC-15 (P2-23 I8); the plan is not completed until it is answered.
+**Status: resolved.** The measurement showed that the first spec (FR-004, FR-008 without a
+production change) did not leave enough git starts to remove for the Intent's targets (SC-001,
+SC-002). Question IMC-31 was answered with option B; the spec was amended (FR-008, FR-010 –
+FR-013, Story 5) and approved. D-10 – D-13 design option B.
 
 ### Method
 
@@ -216,8 +217,7 @@ ordering the forks (D-7) can bring each class under 3 min but not the total unde
 | B | Production `GitCli`: `show` with one git start instead of three, and `lastServerState` with one instead of two (or a read cache per commit id inside `GitCli`) | ~40–55 % + templates ≈ 50–60 % | Lifts FR-008 for the git adapter; widens the Intent (production change, also faster imports for Windows users of the server); risk class to be re-assessed |
 | C | Keep the spec: templates, stand-in, split and order | ~15–17 % | Success criteria SC-001/SC-002 re-shaped (e.g. Windows ≤ 18 min) |
 
-The plan continues once the Question is answered (option A or B: the spec goes back to Specify for
-the amendment; option C: the success criteria go back to Shaping, P2-23 I8).
+Answered 2026-12-09 (IMC-31): option B; A and C rejected (spec Clarifications).
 
 ## D-9 Class inventory (base `c365613e`)
 
@@ -231,3 +231,108 @@ through production `Wiring` (`ExportArtifactsToolTest` in one test, `WindowsRead
 drive `ImportService` without such assertions could use a stand-in only if it models
 `lastServerState`, `localChanges` and `show` (the change set is computed from them). The per-class
 decision table goes into `plan.md` once D-8 is decided.
+
+## D-10 `GitCli.show` in one git start: `cat-file --batch`
+
+- **Decision**: `show(commit, path)` starts one `git cat-file --batch` and writes two lines to its
+  standard input, then closes it: `<commit>^{commit}` and `<commit>:<path>` (UTF-8). The answer per
+  line is either a header `<id> <type> <size>` followed by exactly `<size>` bytes and a line feed,
+  or `<object> missing` / `<object> ambiguous`. Mapping, each to today's result (FR-010):
+  - line 1 `missing` or `ambiguous` (unknown commit, removed commit, ambiguous abbreviation) →
+    `IllegalArgumentException("The commit is not in the workspace history")`, as today's failing
+    `cat-file -e`;
+  - line 2 `missing` or `ambiguous` (path not in the commit), or a type other than `blob` (path is
+    a directory) → `Optional.empty()`, as today's tolerated `cat-file -t`;
+  - line 2 `blob` → the `<size>` content bytes, as today's `cat-file blob`.
+  - The start exits non-zero before line 1 is answered (no repository, broken repository) →
+    `IllegalArgumentException` as above (today's first start tolerates failure); after line 1 was
+    answered as a commit → `ToolErrorException` as `unusable("git cat-file failed …")` with git's
+    stderr as excerpt, as today's failing `cat-file blob`; fewer content bytes than the header
+    announced → the same `ToolErrorException`.
+  - A path that contains a line feed or carriage return cannot be written as one batch line; such a
+    path keeps today's three starts, so its answer stays the same.
+  The fixed `-c` options, environment, empty hooks directory, timeout and stopping of a process
+  that runs too long come from the unchanged `execute` path; only standard input is written
+  before it is closed (FR-010). `checkCommit` and `checkPath` run first and unchanged, so their
+  `IllegalArgumentException` messages stay identical.
+- **Rationale**: `show` is 61 % of the starts of `RepositoryImportTest` (D-8); three starts become
+  one. `cat-file --batch` exists in every git version the server supports (≥ 2.32), so the minimum
+  git version does not change (Principle V). Checked locally (git 2.56.1): a known commit, a file
+  with a space in a sub-directory, a directory (type `tree`), a missing path, an unknown commit and
+  a non-ASCII file name addressed by an abbreviated commit id all answer as listed. The Windows
+  behaviour (UTF-8 paths on standard input, CRLF never written because only `\n` is sent) is proven
+  by the characterization and start-count tests running in the Windows CI job (FR-013).
+- **Alternatives considered**: `cat-file --batch-command` (git 2.36, raises the minimum version);
+  `git show <commit>:<path>` (one start, but a directory prints a tree listing and a missing path or
+  commit is known only from git's error text); keeping `-e` and combining `-t` with `blob` (two
+  starts instead of one).
+
+## D-11 `lastServerState` and `localChanges` in one git start
+
+- **Decision**: Both reads drop the separate `hasCommits()` start (`rev-parse --verify -q HEAD`)
+  and run their `log` with `--ignore-missing` before the pathspec, with `HEAD` named explicitly:
+  `git log --ignore-missing <format> HEAD -- <pathspec>`. In a repository without any commit
+  (unborn `HEAD`) git ignores the missing `HEAD`, prints nothing and exits 0, so the read returns
+  the empty result as today. Only if this `log` start exits non-zero does the read run today's
+  `rev-parse --verify -q HEAD` (tolerating failure): empty → empty result, as today, where a failing
+  `rev-parse` (no repository, broken `HEAD`) also meant "no commits"; otherwise the `log` failure
+  is thrown exactly as today's `run("log", …)` throws it (same message, excerpt and error code). A
+  timeout of the `log` start is thrown at once, as today.
+- **Rationale**: about 27 % of the starts in the slowest classes are `rev-parse` + `log` of these
+  two reads (D-8); on a repository with commits, two starts become one, in every other case the
+  result and the number of starts stay as today. The fallback keeps the one behaviour
+  `--ignore-missing` alone would change (a directory that is no repository answers "empty" today).
+  Checked locally (git 2.56.1): `log --ignore-missing HEAD -- x` in a fresh `git init` exits 0 with
+  no output. That `--ignore-missing` behaves the same in git 2.32 (the supported minimum) is checked
+  against the git 2.32 documentation in the task that changes the reads, and proven on the CI
+  runners' git by the characterization tests (FR-013).
+- **Alternatives considered**: reusing the answer of an earlier `rev-parse`/`log` until the next
+  write (not allowed: FR-011, the history can change outside the server); parsing git's error text
+  of a failing `log` on an unborn `HEAD` (depends on git's wording and language).
+
+## D-12 No reuse store in `GitCli` (FR-011, FR-012)
+
+- **Decision**: `GitCli` keeps no answers between calls. FR-011 allows reusing only the content of
+  a path in a commit, and only after the same call confirmed that the commit still exists — which
+  is itself a git start. D-10 already answers `show` with exactly one start, so a reuse store
+  would save no git start, only transferred bytes. FR-012 is therefore met trivially: nothing is
+  kept, in memory or on disk; there is nothing to bound and nothing shared between threads beyond
+  today's state. For the record (spec review r2 minor 3): production `Wiring` creates three
+  `GitCli` instances per profile (`Wiring.java` lines 599, 727, 737); with a reuse limit of 0 bytes
+  the total kept is 0.
+- **Rationale**: spec review r2 minor 2 — keep a reuse store only if the measurement shows a gain
+  beyond combining the starts of `show`; by construction there is none in git starts. Less state in
+  a production adapter on the path of every import, export and restore lowers the risk (risk class
+  medium).
+- **Alternatives considered**: a bounded per-instance map keyed by full commit id and path,
+  confirmed per call (same number of starts as D-10, plus memory and thread-safety obligations);
+  keying by abbreviated id (spec review r2 minor 1: would need the abbreviation resolved first — the
+  batch line `<commit>^{commit}` resolves it in the same start anyway).
+
+## D-13 Expected effect, re-measurement and order of the work
+
+- **Decision**: Estimate from the D-8 counts (15 slowest classes, 23578 starts): D-10 removes two
+  of three `cat-file` starts per `show` (12987 `cat-file` starts → ~8660 fewer, ~37 %); D-11
+  removes the `rev-parse` of up to ~3460 `log` reads (~14 %); template copies remove ~2050 seed
+  starts (~9 %); together ~60 %. In `RepositoryImportTest` (7635 starts): ~3120 + ~1000 + ~560 ≈
+  61 %. The order of the work keeps the baseline honest (spec review r2 minor 4, Story 4
+  scenario 3): (1) the counter lands on unchanged tests and unchanged `GitCli` and is measured in CI
+  and locally ("before" in `validation.md`); (2) the `GitCli` change and the template conversion
+  follow, independently of each other; (3) the CI runs of the finished branch are measured
+  ("after"), the fork order is decided (D-7), and SC-001 – SC-006 are read. A missed target after
+  (3) is raised as a Question (FR-008, spec Assumptions); the next lever inside the spec would be
+  the stand-in (D-14).
+- **Rationale**: the measured counts, not the estimate, decide (spec Background); measuring
+  before any conversion is the only way to attribute the gain.
+
+## D-14 No version history stand-in in this plan (FR-003)
+
+- **Decision**: No test class switches to a stand-in; `InMemoryVersionHistory` (draft data model)
+  is not built. Every class keeps real git, as today or on a template copy.
+- **Rationale**: FR-003 is a MAY. With option B the stand-in's share is ~7 % (D-8) and it would
+  have to model `lastServerState`, `localChanges` and `show` faithfully (D-9) — a second
+  implementation of the history semantics that tests would then trust. Not building it keeps
+  FR-004 trivially true for all classes and the plan smaller. If the "after" measurement misses a
+  target, the stand-in is the first lever named in the Question (D-13).
+- **Alternatives considered**: the stand-in for `ImportConfirmationTest` and
+  `ImportServiceVersionTest` as in the draft (~7 %, more test code to review than it saves).

@@ -1,7 +1,8 @@
-# Data Model: Windows CI with fewer git process starts in the test harness
+# Data Model: Windows CI with fewer git process starts in the test harness and the git adapter
 
-All types live in test code (`src/test/java`, package `de.dadecker.inubit.mcp.testsupport`
-unless stated otherwise); nothing here reaches production code or the JAR (FR-008).
+All types below live in test code (`src/test/java`, package `de.dadecker.inubit.mcp.testsupport`
+unless stated otherwise), except the reads of the git adapter: the only production change is the
+inside of `GitCli` (FR-008, FR-010), with no new production type and no change to its interface.
 
 ## Template repository (`GitTemplates`, research D-5)
 
@@ -21,20 +22,21 @@ The per-test copy of a template, or a fresh repository where a test needs anothe
 repository, no initial commit, broken or locked repository — spec edge case). Lives below the
 test's `@TempDir` and is removed with it (FR-009).
 
-## Version history stand-in (`InMemoryVersionHistory`, research D-9)
+## Read of the git adapter (`GitCli`, production, research D-10 – D-12)
 
-A `VersionHistoryPort` for test classes listed with "stand-in" in the plan (FR-003). Starts no
-process.
+| Read | Git starts today | After | How | Kept between calls |
+|---|---|---|---|---|
+| `show(commit, path)` | 3 (`cat-file -e`, `-t`, `blob`) | 1 | `cat-file --batch`, lines `<commit>^{commit}` and `<commit>:<path>` (D-10); a path with a line feed or carriage return keeps 3 | nothing |
+| `lastServerState(group, path)` | 2 (`rev-parse --verify -q HEAD`, `log`) | 1; 2 only when `log` fails | `log --ignore-missing … HEAD -- <path>`, fallback `rev-parse` on a non-zero exit (D-11) | nothing |
+| `localChanges(group, subtree)` | 2 | 1; 2 only when `log` fails | as `lastServerState` (D-11) | nothing |
+| `status()`, `changedPaths(…)` | 1 | 1 | unchanged | nothing |
+| writes `init`, `commitAll`, `restore` | – | unchanged | not changed (FR-010) | – |
 
-| Kept | Returned by |
-|---|---|
-| Recorded entries: message, trailers, changed paths, a generated id | `commitAll` returns the entry; tests read `entries()` |
-| Snapshot of the workspace files at the last entry | `status` (diff of the files against the snapshot), `restore` (writes the snapshot back) |
-| Calls in order | `calls()` for assertions that moved from git to the stand-in (FR-005) |
-
-Methods a class on the stand-in does not use throw `UnsupportedOperationException` naming the
-method, so a class that starts to depend on real history semantics fails loudly instead of
-passing against a weaker double.
+Results and failures per read are those of today for every repository state (FR-010):
+unknown, removed or ambiguous commit → `IllegalArgumentException` with today's message; path
+missing or a directory → empty; git failing → `ToolErrorException` with today's error code, likely
+cause and next step. No reuse store (D-12): FR-011's only reusable answer would still need one git
+start per call to confirm the commit, which D-10 already is.
 
 ## Git start count (`GitStarts`, research D-1, D-2)
 
@@ -51,5 +53,6 @@ Written once per test JVM to `target/git-starts/<run>-<pid>.txt` (format in rese
 ## Class decision (plan, SC-005)
 
 Per test class that starts git: `real git` (as today), `template copy` (real git on a copy,
-FR-001), `stand-in` (FR-003) or `Wiring` (production starts unchanged, FR-008); plus FR-004
-(asserts on git history or the adapter: yes/no) and the mandate that converts it.
+FR-001) or `Wiring` (git through production `Wiring`, no test-side change to its `GitCli`); no
+class uses a stand-in (research D-14). Plus FR-004 (asserts on git history or the adapter: yes/no)
+and the mandate that changes it.

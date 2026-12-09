@@ -34,8 +34,8 @@ mvn -B -ntp clean verify 2>&1 | grep -E 'Tests run: [0-9]+, Failures' | tail -3
 Compare the three summary lines (unit run, serial run, integration run) per platform with the
 baseline of spec SC-004 (Linux 11719 / 18 / 4, skipped 61; Windows 11881 / 18 / 4, skipped 157),
 re-read from the base commit if `main` added tests. Then check the class decision table of
-[plan.md](plan.md): every class marked "FR-004: yes" uses `real git` or `template copy`, never the
-stand-in (`grep -l InMemoryVersionHistory` over those classes finds none).
+[plan.md](plan.md): every class keeps `real git` or uses a `template copy`; no stand-in exists
+(research D-14), so `grep -rl InMemoryVersionHistory src/test` finds nothing.
 
 ```bash
 mvn -B -ntp test -Dtest=GitTemplatesTest
@@ -43,6 +43,22 @@ mvn -B -ntp test -Dtest=GitTemplatesTest
 
 Expected: green; it proves a template copy equals a fresh preparation and that copies are
 independent (research D-6).
+
+## 2b. The git adapter: same answers, fewer starts (Story 5, SC-006, FR-010 – FR-013)
+
+```bash
+mvn -B -ntp test -Dtest='GitCliTest,GitCliStartsTest'
+```
+
+Expected: green on Linux and in the `windows` CI job. `GitCliStartsTest` asserts the git starts per
+call of `show` (1, was 3), `lastServerState` and `localChanges` (1 on a repository with commits,
+was 2); the characterization cases of Story 5 scenario 1 (repository without any commit, file
+present, file missing, directory, unknown commit, commit removed after an earlier read,
+abbreviated and full ids, history with and without server-state trailers, paths with spaces and
+non-ASCII characters) pass before and after the change. The before and after counts per read are
+in `validation.md`. The callers' tests (`ChangeSetBuilder`, `ConflictDetector`, `RepositoryStep`
+and the import, export and restore tests) pass without a change to their assertions (Story 5
+scenario 4).
 
 ## 3. Windows and Linux time (Story 1, Story 3, SC-001 – SC-003)
 
