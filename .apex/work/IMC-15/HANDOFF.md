@@ -33,6 +33,8 @@ mandate-ready checklist (P2-15). Approved → I7, the mandates become `Mandate r
 ## Open questions
 - None. No decision in this run needed a human.
 - Owner action IMC-39 (start this plan run) is Done.
+- The plan review run could not be started by this run (session start refused); owner action
+  IMC-46 (blocks IMC-15, assigned to Daniel, due 2026-12-09) holds the prompt.
 
 ## Decisions received
 - Earlier runs (see spec Clarifications): option B, risk class medium, `GitCli` inside only, writes
