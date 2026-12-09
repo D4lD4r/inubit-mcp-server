@@ -1,43 +1,45 @@
-# Handoff — IMC-34 · Spec review → Specifying (I13) · 2026-12-09 · run spec-review-1
+# Handoff — IMC-34 · Specifying → Spec review (I12) · 2026-12-09 · run specify-2
 
 ## Status
-Spec review round 1 of 3: CHANGES_REQUESTED (1 major, 9 minor). Review file
-`specs/028-import-protocol-missing/reviews/spec-r1.md` (commit 6d51c65f) on branch
+Spec revised for spec review round 1 (major finding resolved, minor findings folded in) on branch
 `028-import-protocol-missing` (worktree `/Users/dadecker/Development/Privat/inubit-mcp-server-028`).
-Card moved back to `Specifying` (I13) with the verifier account. Spec PR #125 stays open, not merged.
-The next specify run could not be started from this run (start_session refused in a run started by
-another session): start owner action IMC-38 blocks IMC-34.
+Spec PR #125 updated, not merged. Card moved to `Spec review` (I12) with the executor account.
+Next: spec review round 2.
 
 ## Done since last handoff
-- Independent reviewer `d4ld4r-speckit-duo:spec-reviewer` run with FEATURE_DIR and ROUND=1, paths only.
-- Review saved, committed and pushed; I13 taken and read back (status Specifying); comment with
-  verdict, round, review file and findings.
-- Owner action IMC-38 "Start specify run for IMC-34" created (Daniel, due 2026-12-09), linked
-  "blocks IMC-34", read back; comment "Handover: run start not possible" on IMC-34.
+- Attended specify run, started by hand by Daniel from owner action IMC-38.
+- Major finding of `specs/028-import-protocol-missing/reviews/spec-r1.md` (scope of shared code
+  paths) decided by Daniel in session: `set_active` and `restore_backup` (both backup kinds) are in
+  scope. Recorded as Decision comment on IMC-34 and in spec Clarifications.
+- Spec: Context bullet on the shared paths; User Story 5 (activation and restore); FR-003..FR-005
+  now cover every call through the `import_artifacts` import path; FR-007 covers
+  `restore_backup` of a deployment backup; FR-011, FR-012, SC-001, SC-003 extended.
+- Minor findings folded in: protocol-check coverage in Assumptions; FR-006 warnings on every
+  `deploy_release` result plus audit record and backup manifest; FR-009 file name per import call
+  (`cli-output-<auditId>-<step>.txt`) and stderr as a labeled section; "truncated" defined as the
+  CLI runner's existing output limit; `docs/tools.md` in FR-011; #108 as Non-Goal; intended
+  difference of failure codes between `import_artifacts` and `deploy_release` stated.
 
 ## Next step
-Specify run (account APEX Executor), started by hand from IMC-38, on branch
-`028-import-protocol-missing`: resolve the major finding of spec-r1.md, then I12 and spec review
-round 2.
+Spec review run (account APEX Verifier), round 2: `d4ld4r-speckit-duo:spec-reviewer` with
+FEATURE_DIR `specs/028-import-protocol-missing`, ROUND=2; save as `reviews/spec-r2.md`.
 
 ## Open questions
-- Major finding = scope decision for a human: are `set_active` and `restore_backup` (import and
-  deployment backups) in scope? They share `ImportService.send()` / `NodeDeployer.reimport()` with
-  the two tools in the spec. In scope → extend FR-003/FR-005/FR-007/FR-011/FR-012 plus acceptance
-  scenarios; out of scope → Non-Goals plus an FR that they keep `IMPORT_FAILED` on a missing
-  protocol. The specify run asks Daniel in session (attended) or raises a Question card.
+- None on the spec.
 
 ## Decisions received
-- From the specify run (in session, Daniel): `deploy_release` in scope; 8.1.16 protocol parsing is a
-  non-goal. No new decisions in this run.
+- Round 1 specify run (in session, Daniel): `deploy_release` in scope; 8.1.16 protocol parsing is a
+  non-goal.
+- This run (in session, Daniel): `set_active` and `restore_backup` (import and deployment backups)
+  in scope; alternatives were Non-Goal with forked logic, `set_active` only, Question card.
 
 ## Tried and discarded
-- Handover by start_session: refused (automated turn, no user words in this session).
+- None.
 
 ## Assumptions, risks, gotchas
-- Not escalated as "spec changes business requirements beyond the Intent": the spec does not change
-  them, it is silent on shared code paths; the gap is a major finding for the next round (I13).
-- Owner actions IMC-35 (round 1 start, done by hand) and IMC-38 both read "Start specify run for
-  IMC-34" and both block IMC-34; IMC-35 is still Open — OA2 (to Done) is Daniel's move for both.
+- Minor-finding choices made by the agent without asking (technical detail, P2-04): stderr kept in
+  the raw-output file; `deploy_release` audit record and manifest carry the warnings.
+- Owner actions IMC-35 and IMC-38 ("Start specify run for IMC-34") still block IMC-34; OA2 (to
+  Done) is Daniel's move for both.
 - Repo is public: no customer or artifact names in spec, reviews or fixtures.
 - Jira: cloudId `danieldecker.atlassian.net`.

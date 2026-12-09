@@ -7,9 +7,10 @@
 **Status**: Draft
 
 **Input**: APEX Intent IMC-34 (Jira): "import_artifacts reports success (with a warning) when
-StartCLI prints no import protocol but the import landed", plus two decisions Daniel (Product
-Lead) made in the specify run on 2026-12-09, recorded as comments on IMC-34: `deploy_release` is in
-scope; parsing the StartCLI 8.1.16 protocol format is a non-goal.
+StartCLI prints no import protocol but the import landed", plus three decisions Daniel (Product
+Lead) made in the specify runs on 2026-12-09, recorded as comments on IMC-34: `deploy_release` is in
+scope; parsing the StartCLI 8.1.16 protocol format is a non-goal; `set_active` and `restore_backup`
+(both backup kinds), which share the changed import paths, are in scope.
 
 ## Context
 
@@ -41,12 +42,18 @@ trust and invites a second import.
   there throws, so the remaining re-imports of that rollback are not sent and the rollback is
   reported as `ROLLBACK_FAILED`. The `import_artifacts` rollback already ignores a failed re-import
   and decides by re-export.
+- Both paths are shared with other write tools. `set_active` and `restore_backup` of an import
+  backup send through the same import path as `import_artifacts` (`ImportService`), so a missing
+  protocol makes them fail with `IMPORT_FAILED` the same way. `restore_backup` of a deployment
+  backup re-imports through the same call as the `deploy_release` rollback (`NodeDeployer`), so a
+  missing protocol stops it after the first re-import and reports the restore as incomplete.
 - The raw StartCLI output of the import is not kept, so the 8.1.16 output format is unknown.
   Recorded fixtures exist only for StartCLI 8.1 protocol output (`fixtures/v8_1/cli/import_*`).
 - The tag command (`CliTagRunner`, `tag_artifacts`) parses no import protocol and is not affected.
   The repository import (feature 008) has no protocol and is not affected.
 
-Related: GitHub issue #108 (a similar false failure, at the verify step).
+Related: GitHub issue #108 (a false `VERIFY_MISMATCH` caused by how the verify comparison treats
+INUBIT's rewrites). It is not fixed here; see Non-Goals.
 
 ## Clarifications
 
@@ -60,6 +67,11 @@ Related: GitHub issue #108 (a similar false failure, at the verify step).
   now. This feature only keeps the scrubbed raw output for diagnosis; parsing follows in a later
   Intent once a real output is recorded as a fixture. (Decided by Daniel in session; recorded on
   IMC-34.)
+- Q (spec review round 1): `set_active` and `restore_backup` share `ImportService`'s import path
+  and `NodeDeployer`'s re-import with the two tools above. Are they in scope? → A: Yes, both
+  `set_active` and `restore_backup` (import and deployment backups) get the same behaviour: a
+  missing protocol is judged by the verify re-export and reported with a warning. (Decided by
+  Daniel in session; recorded on IMC-34.)
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -125,6 +137,11 @@ warning naming the step.
    sent artifacts as today; a protocol that does not name exactly the sent artifacts still fails
    the step with `IMPORT_FAILED` at step `protocol`.
 
+The same situation (no readable protocol, re-export differs) ends as `IMPORT_FAILED` at step
+`import` in User Story 1 and as `VERIFY_MISMATCH` at step `verify` here. The difference is
+intended: each tool keeps the failure its existing timeout or verify path already reports. The
+plan must not harmonise the two.
+
 ---
 
 ### User Story 3 - A rollback is not cut short by a missing protocol (Priority: P2)
@@ -160,21 +177,55 @@ the 8.1.16 format) can read what StartCLI printed, without secrets and in bounde
 **Why this priority**: the 8.1.16 output format is unknown; without the raw output it cannot be
 recorded as a fixture or parsed later.
 
-**Independent Test**: a fake run whose stdout contains a registered secret and more than the size
+**Independent Test**: a fake run whose output contains a registered secret and more than the size
 limit; the report file holds the scrubbed, cut output with an explicit marker, and the tool result
 contains only the file path, not the output itself.
 
 **Acceptance Scenarios**:
 
-1. **Given** an import, deploy step or rollback re-import that prints no readable protocol, **Then**
-   its raw StartCLI stdout is written to a report file in the workspace reports folder, and the
-   warning, failure or rollback report names that file.
-2. **Given** stdout that contains a registered secret, **Then** the file contains the secret only
+1. **Given** an import, activation, restore, deploy step, or rollback or restore re-import that
+   prints no readable protocol, **Then** its raw StartCLI output (stdout and stderr, labeled) is
+   written to a report file in the workspace reports folder, and the warning, failure, rollback
+   or restore report names that file.
+2. **Given** output that contains a registered secret, **Then** the file contains the secret only
    in scrubbed form.
-3. **Given** stdout longer than the size limit, **Then** the file holds the first part up to the
+3. **Given** output longer than the size limit, **Then** the file holds the first part up to the
    limit followed by an explicit truncation marker that gives the original size.
 4. **Given** any of these cases, **Then** the tool result and the log contain the file path, not
    the raw output.
+
+---
+
+### User Story 5 - Activation and restore are judged the same way (Priority: P2)
+
+An operator activates a workflow with `set_active`, or restores a backup with `restore_backup`,
+through a StartCLI client that prints no readable protocol. INUBIT applies the import. The tool
+judges it by its re-export, as `import_artifacts` and `deploy_release` do after this feature.
+
+**Why this priority**: both tools send through the paths this feature changes (decision
+2026-12-09, spec review round 1). Leaving them out would keep the same false failure in two write
+tools and force the plan to fork shared logic.
+
+**Independent Test**: one fake run per tool with exit code 0, no NOK message and no protocol
+table: `set_active` and `restore_backup` of an import backup with an equal re-export report success
+with the warning; `restore_backup` of a deployment backup with two re-imports sends both and
+reports the restore as executed.
+
+**Acceptance Scenarios**:
+
+1. **Given** a confirmed `set_active` call, **When** StartCLI prints no readable protocol and the
+   re-export equals the sent artifacts, **Then** the result is the normal success result plus the
+   warning of User Story 1; when the re-export differs or fails, the result is `IMPORT_FAILED` at
+   step `import` and the rollback runs, as in User Story 1.
+2. **Given** a confirmed `restore_backup` call for an import backup, **When** StartCLI prints no
+   readable protocol and the re-export equals the backup, **Then** the result is the normal
+   success result plus the warning of User Story 1; when it differs or fails, the result is
+   `IMPORT_FAILED` at step `import` and the rollback runs, as in User Story 1.
+3. **Given** a confirmed `restore_backup` call for a deployment backup, **When** a re-import ends
+   with exit code 0, no NOK message and no readable protocol, **Then** the restore sends its
+   remaining re-imports; the restore is executed when the re-export shows every artifact back in
+   its backup state, and incomplete otherwise, as today. The restore report names each re-import
+   without protocol and its raw-output file.
 
 ---
 
@@ -182,16 +233,23 @@ contains only the file path, not the output itself.
 
 - **Exit code ≠ 0, a NOK message or truncated output**: unchanged. This is a failed import
   (`IMPORT_FAILED`), not a missing protocol; no extra verify runs in `import_artifacts`, and
-  `deploy_release` fails the step as today.
+  `deploy_release` fails the step as today. "Truncated" means output cut by the CLI runner's
+  existing output limit; this feature does not change that limit, and it is independent of the
+  64 KiB limit of the raw-output file (FR-009).
 - **Timeout**: unchanged. `import_artifacts` keeps its timeout handling (verify, then success with
   the existing timeout warning or `IMPORT_FAILED`); `deploy_release` keeps failing the step.
 - **Readable protocol that does not match the sent artifacts**: unchanged; a readable protocol is
   still checked and its mismatch still fails.
 - **Missing protocol in several `deploy_release` steps**: one warning per affected step; one
-  report file per affected step.
+  report file per affected step. Rollback re-imports of the same call get files of their own
+  (FR-009 naming).
+- **A later `deploy_release` step fails** (NOK, timeout, readable protocol that does not match)
+  after an earlier step had no protocol: the failure carries the warnings of the earlier steps
+  (FR-006).
 - **Repository import** (feature 008): unchanged; it has no protocol.
-- **`import_artifacts` rollback re-import without protocol**: already ignored and decided by
-  re-export; the only change is that its raw output is kept as in User Story 4.
+- **Rollback re-import without protocol in `import_artifacts`, `set_active` or `restore_backup`
+  of an import backup**: already ignored and decided by re-export; the only change is that its
+  raw output is kept as in User Story 4.
 - **Empty stdout**: treated as no readable protocol; the report file states that the output was
   empty.
 - **Writing the report file fails**: the import result does not change because of it; the warning
@@ -211,63 +269,73 @@ contains only the file path, not the output itself.
 - **FR-002**: A missing protocol MUST reach the caller as its own outcome, distinct from
   `IMPORT_FAILED` and from a timeout, carrying the reason the parser gave and the reference to the
   kept raw output (FR-009).
-- **FR-003**: `import_artifacts` MUST run its verify re-export after a missing protocol, as it does
-  after a timeout.
-- **FR-004**: When the re-export of FR-003 equals the sent artifacts, `import_artifacts` MUST
-  return success with a warning that names the missing protocol, states that the import was
-  verified by re-export, and names the raw-output file. The audit record MUST record success and
-  carry the warning.
-- **FR-005**: When the re-export of FR-003 differs or fails, `import_artifacts` MUST return
-  `IMPORT_FAILED` at step `import` whose message says that StartCLI printed no readable protocol
-  and why the verification failed; a difference MUST be written to a verify report that the
-  result names. The rollback MUST run as for any failed import.
+- **FR-003**: Every call that sends through the import path of `import_artifacts`
+  (`import_artifacts`, `set_active`, `restore_backup` of an import backup) MUST run its verify
+  re-export after a missing protocol, as it does after a timeout.
+- **FR-004**: When the re-export of FR-003 equals the sent artifacts, the tool MUST return success
+  with a warning that names the missing protocol, states that the import was verified by
+  re-export, and names the raw-output file. The audit record MUST record success and carry the
+  warning.
+- **FR-005**: When the re-export of FR-003 differs or fails, the tool MUST return `IMPORT_FAILED`
+  at step `import` whose message says that StartCLI printed no readable protocol and why the
+  verification failed; a difference MUST be written to a verify report that the result names. The
+  rollback MUST run as for any failed import.
 - **FR-006**: `deploy_release` MUST, for an import step with a missing protocol, skip that step's
   protocol check, continue with the remaining steps, and decide by its existing verify re-export.
-  Success MUST carry one warning per affected step (step, missing protocol, verified by re-export,
-  raw-output file); a difference MUST stay the existing `VERIFY_MISMATCH` failure with its report
-  and rollback, with the same warnings added.
-- **FR-007**: A `deploy_release` rollback re-import with a missing protocol MUST NOT stop the
-  rollback: the remaining re-imports MUST be sent, and the rollback state MUST follow the existing
-  re-export comparison. The rollback report MUST name each re-import without protocol and its
-  raw-output file.
-- **FR-008**: A readable protocol MUST be checked as today in both tools; failed imports, timeouts,
-  truncated output, the confirmation flow, the preview, the version check and the rollback rules
-  MUST behave as before.
-- **FR-009**: For every import call with a missing protocol (import, deploy step, rollback
-  re-import), the server MUST write the raw StartCLI stdout to a report file in the workspace
-  reports folder (`.reports/`), scrubbed of registered secrets and cut to at most 64 KiB with an
-  explicit marker giving the original size. The tool result and the log MUST name the file and
-  MUST NOT contain the raw output.
+  Every `deploy_release` result, success or any failure, MUST carry one warning per earlier step
+  with a missing protocol (step, missing protocol, verified by re-export or not verified because
+  the deployment stopped, raw-output file); a differing re-export MUST stay the existing
+  `VERIFY_MISMATCH` failure with its report and rollback. The audit record and the backup
+  manifest of the deployment MUST carry the same warnings.
+- **FR-007**: A re-import through `deploy_release`'s re-import call with a missing protocol (the
+  `deploy_release` rollback and `restore_backup` of a deployment backup) MUST NOT stop the
+  rollback or restore: the remaining re-imports MUST be sent, and the rollback or restore state
+  MUST follow the existing re-export comparison. The rollback or restore report MUST name each
+  re-import without protocol and its raw-output file.
+- **FR-008**: A readable protocol MUST be checked as today in every tool; failed imports,
+  timeouts, truncated output, the confirmation flow, the preview, the version check and the
+  rollback rules MUST behave as before.
+- **FR-009**: For every import call with a missing protocol (import, activation, restore, deploy
+  step, rollback or restore re-import), the server MUST write the raw StartCLI output to a report
+  file in the workspace reports folder (`.reports/`): stdout and stderr in two labeled sections,
+  scrubbed of registered secrets and cut to at most 64 KiB in total with an explicit marker giving
+  the original size. The file name MUST contain the audit id and the import call within the tool
+  call (e.g. `cli-output-<auditId>-<step>.txt`), so that every import call of one tool call gets
+  its own file. The tool result and the log MUST name the file and MUST NOT contain the raw output.
 - **FR-010**: If the report file of FR-009 cannot be written, the import result MUST NOT change
   because of it; the warning, failure or rollback report MUST say that the raw output could not be
   kept, and a log line MUST record the reason.
-- **FR-011**: The tool descriptions of `import_artifacts` and `deploy_release` MUST state that an
-  import without a readable StartCLI protocol is judged by the verify re-export and reported with
-  a warning.
+- **FR-011**: The tool descriptions of `import_artifacts`, `deploy_release`, `set_active` and
+  `restore_backup`, and `docs/tools.md`, MUST state that an import without a readable StartCLI
+  protocol is judged by the verify re-export and reported with a warning.
 - **FR-012**: Tests MUST cover, with fixtures of exit code 0 and no protocol table, no `Total`
   line, and a `Total` mismatch: success with warning on an equal re-export, failure plus rollback
-  on a differing or failed re-export (both tools), the continued `deploy_release` rollback, and
-  the scrubbed, cut raw-output file. These fixtures are constructed for the adapter's handling of
-  unknown output and are marked as such; they make no claim about the 8.1.16 format.
+  on a differing or failed re-export (`import_artifacts`, `set_active`, `restore_backup` of an
+  import backup, `deploy_release`), the continued `deploy_release` rollback, the continued
+  `restore_backup` of a deployment backup, and the scrubbed, cut raw-output file. These fixtures
+  are constructed for the adapter's handling of unknown output and are marked as such; they make
+  no claim about the 8.1.16 format.
 
 ### Key Entities
 
 - **Import outcome**: the result of one import archive call as seen by its caller: protocol read,
   missing protocol (with reason and raw-output reference), or failed import.
-- **Raw-output report**: a file under `.reports/` with the scrubbed, size-limited stdout of one
-  import call that printed no readable protocol; named in the warning, failure or rollback report.
+- **Raw-output report**: a file under `.reports/` with the scrubbed, size-limited stdout and
+  stderr of one import call that printed no readable protocol; named in the warning, failure,
+  rollback or restore report.
 
 ## Success Criteria *(mandatory)*
 
 ### Measurable Outcomes
 
 - **SC-001**: In the reproduced scenario of IMC-34 (exit code 0, no NOK, no protocol, import
-  applied), 100% of `import_artifacts` and `deploy_release` calls report success with a warning
-  instead of a failure; 0 of them trigger a rollback.
+  applied), 100% of `import_artifacts`, `set_active`, `restore_backup` and `deploy_release` calls
+  report success (for a deployment backup: restore executed) with a warning instead of a failure;
+  0 of them trigger a rollback.
 - **SC-002**: When the import did not land as sent, 100% of these calls still fail and roll back;
   no case that fails today on a differing re-export reports success.
-- **SC-003**: A `deploy_release` rollback with a missing protocol in its first re-import sends 100%
-  of its re-imports.
+- **SC-003**: A `deploy_release` rollback or a `restore_backup` of a deployment backup with a
+  missing protocol in its first re-import sends 100% of its re-imports.
 - **SC-004**: For every import without a readable protocol, the operator finds the raw StartCLI
   output in one file named in the result, of at most 64 KiB plus the marker, with 0 registered
   secrets in clear text.
@@ -278,12 +346,19 @@ contains only the file path, not the output itself.
 
 - The verify re-export is a sufficient safety net for judging an import whose protocol is missing;
   INUBIT's own check-in comment is already ignored by the comparison today (as in the user report).
+  The protocol check covers more than the re-export: it also fails on artifacts INUBIT lists but
+  that were not sent, and on rows without an action. Without a protocol the server cannot see
+  either. This is accepted because the archive contains only the sent artifacts and the re-export
+  shows each of them.
 - Exit code 0 without a NOK message means StartCLI did not report a failure; whether the import
   landed is decided by the re-export only.
 - 64 KiB holds the protocol output of a normal import (one line per artifact) and is small enough
   for the reports folder; longer output is cut with a marker.
 - The workspace reports folder is the existing place for files that results name (diff and
-  rollback reports); the raw-output file follows its naming with the audit id.
+  rollback reports); the raw-output file follows its naming with the audit id plus the import
+  call (FR-009).
+- StartCLI may write part of its output to stderr; the 8.1.16 format is unknown, so the
+  raw-output file keeps both streams.
 - No live check against StartCLI 8.1.16 is part of this feature; the format is unknown, and the
   constructed fixtures test only the handling of unreadable output.
 
@@ -294,4 +369,6 @@ contains only the file path, not the output itself.
 - Any change to the preview, the confirmation flow, the rollback rules, or the client/server
   version check.
 - `tag_artifacts` (parses no import protocol) and the repository import (has no protocol).
+- GitHub issue #108 (false `VERIFY_MISMATCH` from INUBIT's rewrites in the verify comparison);
+  this feature relies on the comparison as it is.
 - Deleting artifacts.
