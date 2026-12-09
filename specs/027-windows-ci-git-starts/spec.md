@@ -4,7 +4,8 @@
 
 **Created**: 2026-11-30
 
-**Amended**: 2026-12-09 (Intent re-shaped after Question IMC-31, option B)
+**Amended**: 2026-12-09 (Intent re-shaped after Question IMC-31, option B; revised after spec
+review round 1 of the amendment)
 
 **Status**: Draft
 
@@ -50,10 +51,27 @@ scope widens to the inside of `GitCli`, and the risk class becomes medium.
   shaping move to `reviews/shaping-1/`; the review of this amendment starts at `reviews/spec-r1.md`
   with at most three rounds. Rejected: continuing at round 4.
 
+### Session 2026-12-09 (spec review round 1 of the amendment, `reviews/spec-r1.md`; decisions in session by Daniel)
+
+- Q: May a reused `show` answer be returned after its commit was removed from the workspace (for
+  example `git reset` plus `gc --prune=now`, or the workspace deleted or initialised again), where
+  today the call fails? → A: No. A reused answer is returned only after the same call has
+  confirmed that the commit still exists in the workspace; the content may come from the earlier
+  read (FR-011). FR-010 has no exception. Rejected: returning the earlier answer as an explicit
+  exception to FR-010.
+- Q: May the writes of `GitCli` (`init`, `commitAll`, `restore`) change? → A: No. Writes are not
+  changed; only reads may start fewer git processes (FR-010). Rejected: changed writes under the
+  same rules as reads.
+- Resolved in the spec run without a human decision (findings of the same review): a failure of
+  git itself inside a combined start may name another git subcommand, while the exception type,
+  error code, likely cause and next step stay (FR-010); the tests that fail first are the tests of the
+  number of git starts, the result tests are characterization tests that pass before and after
+  (FR-013).
+
 The sessions of the first shaping below stay as recorded; where an answer there relies on "no
 production change" (FR-008 as it was), FR-008 and FR-010 as amended here apply instead.
 
-### Session 2026-11-30 (spec review round 1, `reviews/spec-r1.md`)
+### Session 2026-11-30 (spec review round 1 of the first shaping, `reviews/shaping-1/spec-r1.md`)
 
 - Q: Which tests must use real git and which may use the version history stand-in (FR-003 vs
   FR-004)? → A: A test class whose assertions concern the git history or the git adapter keeps real
@@ -70,7 +88,7 @@ production change" (FR-008 as it was), FR-008 and FR-010 as amended here apply i
   (`-DforkCount=3`), Linux keeps the default; only the order and distribution of the classes over
   them may change. The gain has to come from fewer git starts.
 
-### Session 2026-11-30 (spec review round 2, `reviews/spec-r2.md`)
+### Session 2026-11-30 (spec review round 2 of the first shaping, `reviews/shaping-1/spec-r2.md`)
 
 - Q: Does a per-test copy of a template repository count as real git for FR-004? → A: Yes. A
   per-test copy of a template repository that real `git` commands prepared (FR-001) is a real git
@@ -117,7 +135,9 @@ read (61 % of the starts in `RepositoryImportTest`), and 56 % of all starts are 
 read whose answer cannot have changed (same object in the same commit; same history query with no
 write in between). Within the first shaping (test code only) about 15–17 % of the starts could go,
 estimated at about 18 min on Windows; option B (IMC-31) removes an estimated 50–60 % together with
-the templates.
+the templates. That estimate counts every exact repeat; FR-011 allows reusing only the content of a
+path in a commit, and every reused `show` still confirms its commit (FR-011), so the share option B
+actually saves is decided by the plan's re-measurement (Story 4, scenario 3), not by this estimate.
 
 The Windows run of `6f46ea68` did not finish (its build step was still running when the job ended
 after 47 min); that run is not used as a baseline and its cause is not part of this feature (see Out
@@ -234,11 +254,11 @@ before and after.
 
 **Acceptance Scenarios**:
 
-1. **Given** any repository state the adapter's tests cover (empty repository, no commit, file
-   present, file missing, path is a directory, commit unknown, abbreviated and full commit ids,
-   history with and without server-state trailers), **When** a read of `GitCli` runs before and
-   after the change, **Then** it returns the same value or fails with the same exception type and
-   message.
+1. **Given** any repository state the adapter's tests cover (repository without any commit, file
+   present, file missing, path is a directory, commit unknown, commit removed from the workspace
+   after an earlier read, abbreviated and full commit ids, history with and without server-state
+   trailers), **When** a read of `GitCli` runs before and after the change, **Then** it returns the
+   same value or fails in the same way (FR-010).
 2. **Given** a read whose number of git starts the change reduces, **When** its test counts the git
    processes one call starts, **Then** the count is lower than before, and the before and after
    counts per read are recorded in `specs/027-windows-ci-git-starts/validation.md`.
@@ -247,8 +267,10 @@ before and after.
    by anyone else (another process, a person running `git` in the workspace), **Then** the read
    reflects that change.
 4. **Given** the same tool calls on the same workspace, **When** they run before and after the
-   change, **Then** the server's tool results and the files it writes are the same, and its audit
-   records are the same apart from timestamps and durations.
+   change, **Then** the server's tool results, the workspace files outside `.git`, and the commit
+   messages and trailers are the same, and its audit records are the same apart from timestamps and
+   durations. This is checked by the existing tests of the callers of `GitCli` (for example
+   `ChangeSetBuilder`, `ConflictDetector`, `RepositoryStep`), which pass unchanged.
 
 ### Edge Cases
 
@@ -273,14 +295,18 @@ before and after.
 - An answer reused from an earlier read: only an answer that cannot have changed may be reused,
   that is the content of a path in a commit named by its full id. A commit given as an abbreviated
   id is resolved again or keyed by its full id, so a later commit that makes the abbreviation
-  ambiguous, or a commit that is not in the history, gives the same result as today.
+  ambiguous, or a commit that is not in the history, gives the same result as today. A commit that
+  was removed from the workspace after an earlier read (reset and pruned, workspace deleted or
+  initialised again) fails as today: the call confirms that the commit exists before it returns a
+  reused answer.
 - A reused answer and memory: file contents of large artifacts may be read many times; whatever is
   kept for reuse stays bounded in memory and ends with the `GitCli` instance (FR-012).
 - One git start instead of several: a combined start must not lose the distinctions the separate
   starts made today (commit unknown → exception; path missing or a directory → empty result), on
   Linux and on Windows, including paths with spaces and non-ASCII characters.
 - A git start that fails or times out inside a combined or reused read: the read fails as the
-  corresponding read fails today (same exception, same timeout, process stopped).
+  corresponding read fails today (same exception type and error code, same timeout, process
+  stopped); the failure message may name the git subcommand of the combined start (FR-010).
 - The pull request run meets the targets but the first `main` run after the merge misses one: the
   feature has not met its success criteria; the miss is reported on IMC-15 with the run link as a
   follow-up, not fixed by changing the targets.
@@ -336,23 +362,29 @@ before and after.
   latest. Nothing is written to the developer's home directory (feature 023 stays satisfied).
 - **FR-010**: `GitCli` MAY start fewer git processes per read: by combining the git starts of one
   read into fewer starts, or by reusing an answer that cannot have changed (FR-011). For every read
-  it MUST return the same value for the same repository state, and fail with the same exception
-  type and message in the same cases, as before the change. The safety settings of each git start
-  (no hooks, configuration and environment as today), its timeout and the stopping of a process
-  that runs too long stay as they are. Writes (`init`, `commitAll`, `restore`) start no more git
-  processes than today.
+  it MUST return the same value for the same repository state, and fail in the same cases with the
+  same exception type, as before the change. An `IllegalArgumentException` keeps its message; a
+  `ToolErrorException` keeps its error code, likely cause and next step, while its message may
+  name a different git subcommand and its excerpt is git's own error output of the start that failed. The
+  safety settings of each git start (no hooks, configuration and environment as today), its timeout
+  and the stopping of a process that runs too long stay as they are. Writes (`init`, `commitAll`,
+  `restore`) are not changed.
 - **FR-011**: A read that depends on the current state of the repository (`HEAD`, history, index or
   working tree) MUST reflect every change made to the repository before the call, by this server or
   by anyone else. Only the content of a path in a commit named by its full id MAY be answered from
-  an earlier read.
-- **FR-012**: Anything `GitCli` keeps to reuse answers MUST stay in memory only, be bounded (the plan
-  states the bound and why it suffices for the largest artifacts in the test fixtures), stay correct
-  when the same instance is called from several threads at once, and end with the `GitCli`
-  instance. Nothing is written to disk outside the repository.
-- **FR-013**: Every read changed under FR-010 MUST first get tests that fail without the change
-  (Principle III): tests of the result in the cases of Story 5, scenario 1, and a test of the
-  number of git starts per call (Story 5, scenario 2). They run against real git in both CI jobs.
-  Existing tests of the git adapter keep all their assertions.
+  an earlier read, and only after the same call has confirmed that the commit still exists in the
+  workspace; the content may come from the earlier read.
+- **FR-012**: Anything `GitCli` keeps to reuse answers MUST stay in memory only, be bounded by a fixed
+  byte limit that is safe for the server's default heap (a content larger than the limit is not
+  kept; the plan states the limit and shows it is large enough for the repeated reads measured in
+  research D-8), and end with the `GitCli` instance. The reuse store never mixes up or corrupts
+  answers when the same instance is called from several threads at once; everything else stays
+  serialized by the workspace lock as today. Nothing kept for reuse is written to disk.
+- **FR-013**: For every read changed under FR-010, a test of the number of git starts per call
+  (Story 5, scenario 2) MUST be written first and observed to fail (Principle III). Tests of the
+  result in the cases of Story 5, scenario 1 MUST be written and pass against the unchanged code
+  before the change (characterization tests), and still pass after it. All of them run against
+  real git in both CI jobs. Existing tests of the git adapter keep all their assertions.
 
 ### Key Entities
 
@@ -393,8 +425,9 @@ before and after.
 ## Out of Scope
 
 - Changes to production code other than the inside of `GitCli` (FR-008), and changes to the
-  interface of `GitCli`, to the safety settings and timeout of its git starts, or to its error
-  behaviour (FR-010).
+  interface of `GitCli`, to its writes (`init`, `commitAll`, `restore`), to the safety settings
+  and timeout of its git starts, or to its error behaviour beyond the message of a failed combined
+  start (FR-010).
 - Changes to the callers of `GitCli` to avoid repeated reads (rejected in the re-shaping on
   2026-12-09).
 - Measuring the speed of imports and exports on Windows installations of the server: they gain from
@@ -428,4 +461,7 @@ before and after.
 - The success criteria SC-001 to SC-005 stay as approved with the first shaping; the re-shaping
   changed the scope and the risk class, not the targets.
 - The estimate of 50–60 % fewer git starts with option B comes from the planning measurement
-  (research D-8); the plan repeats the measurement once the counter exists (Story 4, scenario 3).
+  (research D-8) and counts every exact repeat; FR-011 allows fewer reuses than that (only `show`
+  contents, each after confirming its commit). The plan repeats the measurement once the counter
+  exists (Story 4, scenario 3); that measurement, not the estimate, decides whether the targets are
+  in reach, and a miss is raised as a Question (FR-008).

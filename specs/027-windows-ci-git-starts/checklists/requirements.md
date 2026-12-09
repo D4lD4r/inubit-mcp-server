@@ -2,7 +2,7 @@
 
 **Purpose**: Validate specification completeness and quality before proceeding to planning
 **Created**: 2026-11-30
-**Re-validated**: 2026-12-09 (amendment for IMC-31 option B)
+**Re-validated**: 2026-12-09 (amendment for IMC-31 option B; again after spec review round 1 of the amendment)
 **Feature**: [spec.md](../spec.md)
 
 ## Content Quality
@@ -60,3 +60,13 @@
   not prescribe how starts are combined or which answers are reused beyond the safety rule of
   FR-011. The reviews of the first shaping moved to `reviews/shaping-1/`; the review of this
   amendment starts at `reviews/spec-r1.md`.
+- Spec review round 1 of the amendment (`reviews/spec-r1.md`, 2026-12-09, changes requested, 4
+  major, 6 minor): re-validated after the revision. Two majors needed a human decision and were
+  decided by Daniel in the attended specify run (a reused `show` answer only after confirming its
+  commit, FR-011; writes not changed, FR-010), recorded in the Clarifications and on IMC-15. The
+  other two majors were resolved in the spec's wording (failure of a combined git start, FR-010;
+  test-first rule with characterization tests, FR-013). The six minors were taken into account:
+  FR-012 (byte limit, nothing kept on disk, thread-safety scope), Background and Assumptions (the
+  50–60 % estimate counts more reuse than FR-011 allows; the re-measurement decides), Story 5
+  scenario 4 (what "the same" means and how it is checked) and Story 5 scenario 1 ("empty
+  repository" merged into "repository without any commit"). No clarification marker remains.
