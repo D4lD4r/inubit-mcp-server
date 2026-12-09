@@ -19,12 +19,12 @@ first. Every task ends with a green build. No test contacts INUBIT. All git test
 (Story 4, P3) must land first so that the baseline is measured before anything else changes
 (Story 4 scenario 3, spec review r2 minor 4).
 
-| Mandate | Tasks | Stories | Requires |
-|---|---|---|---|
-| **A** Git start counter and "before" baseline | T001 – T012 | US4 | – |
-| **B** `GitCli`: fewer git starts per read | T013 – T019 | US5 | A |
-| **C** Template repositories through `ImportHarness` | T020 – T025 | US1 (FR-001), US2 | A |
-| **D** Measure, order the forks, validate | T026 – T031 | US1, US2, US3, US4 | B, C |
+| Mandate | Card | Tasks | Stories | Requires |
+|---|---|---|---|---|
+| **A** Git start counter and "before" baseline | IMC-41 | T001 – T012 | US4 | – |
+| **B** `GitCli`: fewer git starts per read | IMC-42 | T013 – T019 | US5 | A (IMC-41) |
+| **C** Template repositories through `ImportHarness` | IMC-43 | T020 – T025 | US1 (FR-001), US2 | A (IMC-41) |
+| **D** Measure, order the forks, validate | IMC-44 | T026 – T031 | US1, US2, US3, US4 | B, C (IMC-42, IMC-43) |
 
 Paths below: `test/` = `src/test/java/de/dadecker/inubit/mcp/`, `main/` =
 `src/main/java/de/dadecker/inubit/mcp/`, `FEATURE/` = `specs/027-windows-ci-git-starts/`.
