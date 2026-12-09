@@ -1,25 +1,52 @@
-# Spec review — 027-windows-ci-git-starts — round 2
+# Spec review: 027-windows-ci-git-starts (amendment for option B), round 2
 
-- Intent: IMC-15 (status Spec review)
-- Spec: `specs/027-windows-ci-git-starts/spec.md` at `cd136383`
-- Reviewer: `d4ld4r-speckit-duo:spec-reviewer`, started by the APEX review run (account APEX Verifier), independent of the spec run, given paths only
-- Date: 2026-11-30
-- Verdict: **CHANGES_REQUESTED** (1 major, 3 minor; no blocker)
+- Intent: IMC-15, re-shaped after Question IMC-31 (option B)
+- Spec: `specs/027-windows-ci-git-starts/spec.md` at `69ed6d83` (branch `027-windows-ci-git-adapter`)
+- Previous round: `specs/027-windows-ci-git-starts/reviews/spec-r1.md`
+- Reviewer: `d4ld4r-speckit-duo:spec-reviewer`, independent of the spec run, given paths only
+- Date: 2026-12-09
+- Verdict: **APPROVED** (no blocker, no major, 4 minor)
 
-## Findings
+```
+SPEC: specs/027-windows-ci-git-starts/spec.md  ROUND: 2
+FINDINGS:
+- [minor] FR-011 / Edge Cases ("An answer reused…") – The FR and the edge case read differently. FR-011 allows reuse only for "a commit named by its full id", which can mean "the caller passed a full id". The edge case says an abbreviated id is "resolved again or keyed by its full id", which means abbreviated ids may be reused after resolution. – Proposed wording for FR-011: "Only the content of a path in a commit MAY be answered from an earlier read, keyed by the commit's full id (an abbreviated id is first resolved in the same call), and only after the same call has confirmed that the commit still exists in the workspace."
+- [minor] FR-011 / FR-012 – Two gaps in reuse. (1) Gain: every reused `show` still needs one git start to confirm its commit. A combined `show` (for example `cat-file --batch`) also needs one start. So reuse may save no starts over combining, yet it brings the bounded store and the thread-safety rule of FR-012. (2) Same value: the spec confirms only the commit. Today `show` returns empty when `cat-file -t` fails, for example when the blob object is missing in a damaged repository. A reused answer would return the old content instead. – Proposed wording, added to FR-011: "The confirmation covers the commit and the object of the path. Reuse is kept only if the plan's measurement shows it saves git starts or time beyond combining the starts of `show`. Otherwise `GitCli` keeps no reuse store, and FR-012 does not apply."
+- [minor] FR-012 – "a fixed byte limit that is safe for the server's default heap" has no measurable criterion. The server sets no `-Xmx` of its own, so the JVM default applies. Production `Wiring` also builds several `GitCli` instances per profile (`Wiring.java` lines 599, 727, 737), and they live as long as the server. A limit per instance therefore multiplies. – Proposed wording: "…bounded by a fixed byte limit per instance; the plan states the limit, the number of instances `Wiring` creates per profile, and the resulting total, and that total stays at most <N> MB." Alternatively state the total as a share of the maximum heap.
+- [minor] Story 4, scenario 3 – The counts are measured "before any test class is converted". The scenario does not say they are measured before `GitCli` changes. If `GitCli` changes first, the "before" numbers in `validation.md` already include part of the gain. The comparison then no longer shows the gain of option B, and the plan's check of whether the targets are in reach (Assumptions) gets weaker. – Proposed wording: "Given the counter is added and measured on the unchanged tests and the unchanged `GitCli` first, before any test class is converted and before `GitCli` is changed, …"
+VERDICT: APPROVED
+```
 
-- [major] FR-003 / FR-004 / Story 2 scenario 2 / SC-005 – The spec doesn't say whether a test class that asserts on git history may run on a per-test file copy of a template repository. FR-003 sorts each class into one of three options: "keeps real git, uses a template copy (FR-001) or uses the stand-in". That reads as if a template copy is something other than real git. Story 2 scenario 2 also demands "a real git repository created by real `git` commands", and a file copy is not made by git commands. Read strictly, FR-004 bans template copies for exactly the classes the Intent is about (`RepositoryImportTest` 401 s and the other import/history classes at the top of the baseline table). The plan would then have to fall back to `git clone`, or to nothing, and the SC-005 review check could not be decided. Proposed wording for FR-004: "...MUST keep running against real git repositories and real `git` commands. A per-test copy of a template repository that real `git` commands prepared (FR-001) counts as a real git repository." Story 2 scenario 2: "...runs against a real git repository: one created by real `git` commands, or a per-test copy of such a template." FR-003 list: "keeps real git as today, uses real git on a template copy (FR-001), or uses the stand-in".
-- [minor] FR-003 ("keeps real git unchanged") vs FR-001 (MUST) – Some `Wiring`-based classes build their workspace with their own test-side `git` calls, e.g. `TwoProfilesTest` (`git -C workspace` helper next to `TestWiring`). "Unchanged" can mean the whole class stays as it is, or only that its production-wired `GitCli` stays. If it means the whole class, FR-001's MUST still applies to that class's setup, so the two requirements conflict. Proposed wording for FR-003: "A test class that gets git through production `Wiring` keeps the git starts of that `Wiring` unchanged (FR-008); the repository setup done by its own test code falls under FR-001 like any other test class."
-- [minor] FR-006 / Story 4 – Two counting rules are open. (a) Per-JVM templates (FR-001, FR-009): which test class gets the git starts of preparing them? Proposed: "git starts that prepare a per-JVM template are reported on their own line (e.g. `<template>`), not attributed to a class". (b) "At the end of each test JVM" doesn't say whether the serial unit run and the integration run are covered, or only the main unit run. State which of the three test runs write counts. Then the CI log check in Story 4 scenario 2 has a definite expected set.
-- [minor] Story 4 scenario 3 – "the feature's validation evidence" has no location. Earlier features use `validation.md` in the feature directory (e.g. `specs/023-test-home-isolation/validation.md`). Proposed: "...is recorded in `specs/027-windows-ci-git-starts/validation.md`", or say that the plan names the file.
+## Status of round-1 findings
 
-## Round 1 findings
+| Round-1 finding | Status |
+|---|---|
+| [major] Reused `show` after the commit was removed | Resolved: FR-011 confirms the commit in the same call; Story 5 sc. 1 and the edge case include this case. |
+| [major] Failure message of a combined start | Resolved: FR-010 states which parts must stay the same (IAE message; error code, likely cause and next step) and which may change (subcommand, excerpt). |
+| [major] FR-013 could not be met (result tests do not fail first) | Resolved: start-count tests are written first and fail first; result tests are characterization tests. |
+| [major] Whether writes may change | Resolved: writes are not changed (FR-010, Out of Scope). |
+| [minor] Bound sized by test fixtures | Partly: the wording was taken over, but "safe" is still not measurable (see the minor above). |
+| [minor] Disk writes of the reuse store | Resolved. |
+| [minor] Thread safety of the whole class | Resolved. |
+| [minor] 50–60 % estimate | Resolved: Background and Assumptions say the plan's re-measurement decides. |
+| [minor] Story 5 sc. 4 "same files" | Resolved. |
+| [minor] "empty repository" vs "no commit" | Resolved (merged into one case). |
 
-All 3 major and 8 minor findings from `reviews/spec-r1.md` are resolved: FR-003 MAY with FR-004 precedence, FR-006 location and scope, FR-007 fork count, FR-005 → SC-004 plus the no-weakening rule, SC-005 owner and time, counter-first order, FR-009 per-JVM templates, serial-group wording, hung or missed-run rules, Background column name.
+Only blocker and major findings send the spec back. The minor findings are logged, and the plan run may take them into account.
 
-## Other checks
+## Reviewer notes
 
-- No `[NEEDS CLARIFICATION]` markers.
-- No conflict with the constitution: test-only scope (FR-008); Principle III protected by FR-004, FR-005 and SC-005.
-- Technology names (`-DforkCount=3`, `target/git-starts/`, `java.io.tmpdir`) come from recorded clarifications of a test-infrastructure feature and are acceptable here.
-- No change of business requirements beyond the Intent and no architecture change, so no Question card.
+- No `[NEEDS CLARIFICATION]` markers remain.
+- Constitution (`.specify/memory/constitution.md`): no conflict. FR-013 now matches Principle III (red before green). Principle V asks for a tested output parser for CLI calls. A batch-style combined start needs one, and FR-013 / SC-006 cover it through tests against real git.
+- Scope, Out of Scope, FR-008 and the Clarifications agree. No contradictions between sections found apart from the abbreviated-id wording above.
+- Production code checked: `src/main/java/de/dadecker/inubit/mcp/adapter/git/GitCli.java`.
+  - `show` runs three starts today (lines 362-372): `cat-file -e` fails into an IAE, and `cat-file -t` tolerates failure and returns empty.
+  - `lastServerState` and `localChanges` each run `hasCommits()` and then `log` (lines 268-354).
+  - Today `execute` closes stdin at once (line 468). A `--batch` start would write to stdin, and FR-010 does not forbid that.
+
+## Intent check (IMC-15)
+
+- **Business requirements:** not changed beyond the re-shaped Intent. SC-001 to SC-005 stay as approved. SC-006 and FR-010 to FR-013 cover the medium risk inside `GitCli`.
+- **System architecture:** not changed. The interface of `GitCli`, its callers and its writes stay as they are, and the reuse store is in memory only.
+- Note from round 1 still open (not a finding against the spec): the IMC-15 card text still says "risk class low, test code only".
+- No Question card needed.
