@@ -1,6 +1,19 @@
-# Handoff — IMC-15 · Specifying → Spec review · 2026-12-09 · run specify-5 (revision after spec review r1 of the amendment)
+# Handoff — IMC-15 · Spec review → Planning · 2026-12-09 · run spec-review-2 (amendment)
 
 ## Status
+Spec review run (APEX Verifier, started by handover after I12). Round 2 of the amendment:
+**APPROVED** (no blocker, no major, 4 minor), `specs/027-windows-ci-git-starts/reviews/spec-r2.md`
+(commit `99ba7d37`). PR #124 merged into `main` as `0172ccce` after green CI. I14 taken
+(Spec review → Planning). Next: plan run.
+
+## Done since last handoff
+- Spec review round 2 by `d4ld4r-speckit-duo:spec-reviewer`, given paths only. All four round-1
+  majors resolved; minors of round 1 resolved except the measurable heap bound (FR-012).
+- Intent check: no change of business requirements beyond the re-shaped Intent, no change of
+  system architecture (interface, callers and writes of `GitCli` unchanged; reuse store in memory).
+- PR #124 squash-merged (`0172ccce`).
+
+## Previous run (specify-5)
 Attended specify run (APEX Executor, started by Daniel by hand, owner actions IMC-36 / IMC-37).
 IMC-15 was back in `Specifying` after spec review round 1 of the amendment (I13, changes
 requested, `specs/027-windows-ci-git-starts/reviews/spec-r1.md`: 4 major, 6 minor). Spec revised on
@@ -8,7 +21,7 @@ branch `027-windows-ci-git-adapter` (commit `02f3055f`), PR #124 updated; I12 ta
 Spec review). Next: spec review round 2 of the amendment →
 `specs/027-windows-ci-git-starts/reviews/spec-r2.md`.
 
-## Done since last handoff
+### Done in specify-5
 - Major 1 (reuse of a `show` answer after its commit was removed): decided by Daniel in session,
   no; FR-011 now requires the same call to confirm the commit still exists before a reused answer
   is returned. Edge case and Story 5 scenario 1 updated.
@@ -27,9 +40,17 @@ Spec review). Next: spec review round 2 of the amendment →
   `reviews/shaping-1/`. Quality checklist re-validated.
 
 ## Next step
-Spec review run (APEX Verifier) on branch `027-windows-ci-git-adapter`, PR #124, round 2 of the
-amendment. After approval and merge: plan run, which continues from the draft plan, research
-D-1 – D-9 and measurements on branch `027-windows-ci-git-starts-plan` (commit `7f2e7e71`).
+Plan run (APEX Executor) on `main` at `0172ccce` or later. It continues from the draft plan,
+research D-1 – D-9 and measurements on branch `027-windows-ci-git-starts-plan` (commit `7f2e7e71`;
+that branch predates the amendment and needs a rebase or merge of `main`). The plan run should
+take the four minor findings of `spec-r2.md` into account:
+- FR-011 / edge case: key reuse by the full commit id; abbreviated ids are resolved first.
+- FR-011 / FR-012: confirm the commit and the path's object; keep a reuse store only if the
+  measurement shows a gain beyond combining the starts of `show` (e.g. `cat-file --batch`).
+- FR-012: state the byte limit per instance, the number of `GitCli` instances `Wiring` creates per
+  profile (lines 599, 727, 737) and the total.
+- Story 4 sc. 3: measure the baseline before any test class is converted and before `GitCli`
+  changes.
 
 ## Open questions
 - None. The Intent card text still says "Risk class: low, test code only"; updating it is the
