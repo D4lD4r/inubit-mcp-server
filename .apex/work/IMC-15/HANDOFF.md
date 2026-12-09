@@ -1,40 +1,54 @@
-# Handoff — IMC-15 · Spec review → Specifying · 2026-12-09 · spec review run, round 1 (amendment for option B)
+# Handoff — IMC-15 · Specifying → Spec review · 2026-12-09 · run specify-5 (revision after spec review r1 of the amendment)
 
 ## Status
-Spec review run (APEX Verifier). Independent reviewer `d4ld4r-speckit-duo:spec-reviewer` (paths
-only) reviewed the amended spec at `56d77e06`, round 1: **CHANGES_REQUESTED** (4 major, 6 minor, no
-blocker). Review file `specs/027-windows-ci-git-starts/reviews/spec-r1.md`. I13 taken
-(Spec review → Specifying); rounds left: 2. PR #124 stays open, not merged.
+Attended specify run (APEX Executor, started by Daniel by hand, owner actions IMC-36 / IMC-37).
+IMC-15 was back in `Specifying` after spec review round 1 of the amendment (I13, changes
+requested, `specs/027-windows-ci-git-starts/reviews/spec-r1.md`: 4 major, 6 minor). Spec revised on
+branch `027-windows-ci-git-adapter` (commit `02f3055f`), PR #124 updated; I12 taken (Specifying →
+Spec review). Next: spec review round 2 of the amendment →
+`specs/027-windows-ci-git-starts/reviews/spec-r2.md`.
 
 ## Done since last handoff
-- Round 1 of the amendment review recorded in `reviews/spec-r1.md` (findings, reviewer notes,
-  Intent check).
-- Intent check: no business requirement beyond the re-shaped Intent, no architecture change; no
-  Question card.
+- Major 1 (reuse of a `show` answer after its commit was removed): decided by Daniel in session,
+  no; FR-011 now requires the same call to confirm the commit still exists before a reused answer
+  is returned. Edge case and Story 5 scenario 1 updated.
+- Major 4 (may writes change): decided by Daniel in session, no; FR-010 says writes are not
+  changed; Out of Scope names them.
+- Major 2 (failure wording of a combined git start): FR-010 keeps exception type, and for
+  `ToolErrorException` error code, likely cause and next step; the message may name another git
+  subcommand; `IllegalArgumentException` messages stay identical.
+- Major 3 (FR-013 test-first): start-count tests written first and seen failing; result tests are
+  characterization tests that pass before and after.
+- Minors: FR-012 (byte limit safe for the default heap, nothing kept on disk, thread-safety limited
+  to the reuse store); estimate in Background and Assumptions (re-measurement decides); Story 5
+  scenario 4 (what "the same" means, checked by caller tests); scenario 1 ("empty repository"
+  merged into "repository without any commit").
+- Clarifications: new session for this round; headings of the first-shaping sessions now point to
+  `reviews/shaping-1/`. Quality checklist re-validated.
 
 ## Next step
-Specify run (APEX Executor) on branch `027-windows-ci-git-adapter`: amend `spec.md` for the four
-major findings of `reviews/spec-r1.md`, take the minor ones where cheap, push, I12. Then spec
-review round 2 → `reviews/spec-r2.md`.
+Spec review run (APEX Verifier) on branch `027-windows-ci-git-adapter`, PR #124, round 2 of the
+amendment. After approval and merge: plan run, which continues from the draft plan, research
+D-1 – D-9 and measurements on branch `027-windows-ci-git-starts-plan` (commit `7f2e7e71`).
 
 ## Open questions
-- Two major findings ask a question the spec must answer (`reviews/spec-r1.md`):
-  1. May a reused `show` answer outlive removal of its commit or of the workspace (today
-     `cat-file -e` catches that on every call)?
-  2. May writes (`init`, `commitAll`, `restore`) change at all, or stay untouched?
-  Both stay inside `GitCli`; if the specify run cannot decide them under the autonomy matrix, it
-  asks Daniel in an attended run or raises a Question card (P2-14 rule 3).
-- The Intent card text still says "Risk class: low, test code only"; updating it is the
-  Product Lead's.
+- None. The Intent card text still says "Risk class: low, test code only"; updating it is the
+  Product Lead's (noted on IMC-15).
+- Owner actions IMC-36 and IMC-37 (start this specify run) are still Open; closing them (OA2) is
+  Daniel's step.
 
 ## Decisions received
-- 2026-12-09, Daniel, in session (recorded on IMC-15 and in the spec's Clarifications):
-  risk class medium; production change limited to the inside of `GitCli` (callers unchanged);
-  review rounds counted afresh, first-shaping reviews in `reviews/shaping-1/`.
+- 2026-12-09, Daniel, in session (recorded on IMC-15 and in the spec's Clarifications): a reused
+  `show` answer only after confirming its commit exists; writes of `GitCli` not changed.
+- 2026-12-09, Daniel, in session (earlier run): risk class medium; production change limited to
+  the inside of `GitCli` (callers unchanged); review rounds counted afresh, first-shaping reviews in
+  `reviews/shaping-1/`.
 
 ## Tried and discarded
 - Options A (test-side read cache) and C (lower targets) of IMC-31, rejected by Daniel.
 - Changing the callers of `GitCli` to avoid repeated reads, rejected in session.
+- Returning a reused `show` answer after its commit was removed (exception to FR-010), rejected.
+- Changing writes under the same rules as reads, rejected.
 
 ## Assumptions, risks, gotchas
 - `GitCli.show` runs `cat-file -e`, `-t` and `blob` (lines 362-372); failure messages name the git
