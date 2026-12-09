@@ -230,7 +230,7 @@ through production `Wiring` (`ExportArtifactsToolTest` in one test, `WindowsRead
 (FR-004); the classes that
 drive `ImportService` without such assertions could use a stand-in only if it models
 `lastServerState`, `localChanges` and `show` (the change set is computed from them). The per-class
-decision table goes into `plan.md` once D-8 is decided.
+decision table is in `plan.md` (inventory re-checked on 2026-12-09 at `73d53eff`: still 51 classes).
 
 ## D-10 `GitCli.show` in one git start: `cat-file --batch`
 
