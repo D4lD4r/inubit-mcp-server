@@ -1,30 +1,31 @@
-# Handoff — IMC-15 · Specifying → Spec review · 2026-12-09 · run specify-4 (amendment for option B)
+# Handoff — IMC-15 · Spec review → Specifying · 2026-12-09 · spec review run, round 1 (amendment for option B)
 
 ## Status
-Attended specify run (APEX Executor, started by Daniel by hand, owner action IMC-36). I6 taken
-(Intent ready → Specifying). Spec 027 amended for option B of Question IMC-31 on branch
-`027-windows-ci-git-adapter`; spec PR opened; I12 taken (Specifying → Spec review). Next: the
-independent spec review of the amendment, round 1 → `specs/027-windows-ci-git-starts/reviews/spec-r1.md`.
+Spec review run (APEX Verifier). Independent reviewer `d4ld4r-speckit-duo:spec-reviewer` (paths
+only) reviewed the amended spec at `56d77e06`, round 1: **CHANGES_REQUESTED** (4 major, 6 minor, no
+blocker). Review file `specs/027-windows-ci-git-starts/reviews/spec-r1.md`. I13 taken
+(Spec review → Specifying); rounds left: 2. PR #124 stays open, not merged.
 
 ## Done since last handoff
-- IMC-31 answered B (production `GitCli` with fewer git starts per read); Daniel moved IMC-15
-  Planning → Shaping (I8, 2026-12-08) and back to Intent ready (I2, 2026-12-08).
-- Spec amended (`specs/027-windows-ci-git-starts/spec.md`): Clarifications session 2026-12-09,
-  background with the D-8 measurement, Story 2 scenario 4 and FR-003 (`Wiring` classes keep the
-  production `GitCli`), new Story 5 (same answers with fewer starts), edge cases for reused and
-  combined reads, FR-008 amended (only the inside of `GitCli` may change), new FR-010 – FR-013,
-  key entity "Read of the git adapter", SC-006, Out of Scope and Assumptions (risk class medium).
-- Reviews of the first shaping moved to `reviews/shaping-1/` (fresh review count, decided by Daniel).
-- Quality checklist re-validated (`checklists/requirements.md`).
+- Round 1 of the amendment review recorded in `reviews/spec-r1.md` (findings, reviewer notes,
+  Intent check).
+- Intent check: no business requirement beyond the re-shaped Intent, no architecture change; no
+  Question card.
 
 ## Next step
-Spec review run (APEX Verifier) on branch `027-windows-ci-git-adapter`, round 1 of the amendment.
-After approval and merge: plan run, which continues from the draft plan, research D-1 – D-9 and
-measurements on branch `027-windows-ci-git-starts-plan` (commit `7f2e7e71`).
+Specify run (APEX Executor) on branch `027-windows-ci-git-adapter`: amend `spec.md` for the four
+major findings of `reviews/spec-r1.md`, take the minor ones where cheap, push, I12. Then spec
+review round 2 → `reviews/spec-r2.md`.
 
 ## Open questions
-- None. The Intent card text still says "Risk class: low, test code only"; updating it is the
-  Product Lead's (noted on IMC-15).
+- Two major findings ask a question the spec must answer (`reviews/spec-r1.md`):
+  1. May a reused `show` answer outlive removal of its commit or of the workspace (today
+     `cat-file -e` catches that on every call)?
+  2. May writes (`init`, `commitAll`, `restore`) change at all, or stay untouched?
+  Both stay inside `GitCli`; if the specify run cannot decide them under the autonomy matrix, it
+  asks Daniel in an attended run or raises a Question card (P2-14 rule 3).
+- The Intent card text still says "Risk class: low, test code only"; updating it is the
+  Product Lead's.
 
 ## Decisions received
 - 2026-12-09, Daniel, in session (recorded on IMC-15 and in the spec's Clarifications):
@@ -36,10 +37,14 @@ measurements on branch `027-windows-ci-git-starts-plan` (commit `7f2e7e71`).
 - Changing the callers of `GitCli` to avoid repeated reads, rejected in session.
 
 ## Assumptions, risks, gotchas
+- `GitCli.show` runs `cat-file -e`, `-t` and `blob` (lines 362-372); failure messages name the git
+  subcommand, exit code and stderr (lines 474-494) — relevant to the FR-010 wording finding.
 - `GitCli.show` accepts abbreviated commit ids (7 – 40 hex); any reuse of answers must key on the
   full id or resolve again (spec edge cases, FR-011).
 - State-dependent reads (`lastServerState`, `localChanges`, `status`, `changedPaths`) must see
   changes made by anyone, also outside the server (FR-011).
+- The branch `027-windows-ci-git-adapter` is checked out in the main checkout; worktrees work on a
+  detached HEAD and push with `git push origin HEAD:027-windows-ci-git-adapter`.
 - `.specify/feature.json` and `.specify/scripts|templates` are gitignored; a fresh worktree needs
   them copied from the main checkout (feature directory `specs/027-windows-ci-git-starts`).
 - Unrelated local changes in `.claude/skills/speckit-git-*` of the main checkout are not part of
