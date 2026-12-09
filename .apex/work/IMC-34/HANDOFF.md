@@ -1,45 +1,48 @@
-# Handoff — IMC-34 · Specifying → Spec review (I12) · 2026-12-09 · run specify-2
+# Handoff — IMC-34 · Spec review → Planning (I14) · 2026-12-09 · run spec-review-2
 
 ## Status
-Spec revised for spec review round 1 (major finding resolved, minor findings folded in) on branch
-`028-import-protocol-missing` (worktree `/Users/dadecker/Development/Privat/inubit-mcp-server-028`).
-Spec PR #125 updated, not merged. Card moved to `Spec review` (I12) with the executor account.
-Next: spec review round 2.
+Spec review round 2 for feature 028 returned APPROVED (no blocker or major, six minor findings
+logged) in `specs/028-import-protocol-missing/reviews/spec-r2.md`. Spec PR #125 merged into
+`main` once CI is green; card moved to `Planning` (I14) with the verifier account.
+Next: plan run.
 
 ## Done since last handoff
-- Attended specify run, started by hand by Daniel from owner action IMC-38.
-- Major finding of `specs/028-import-protocol-missing/reviews/spec-r1.md` (scope of shared code
-  paths) decided by Daniel in session: `set_active` and `restore_backup` (both backup kinds) are in
-  scope. Recorded as Decision comment on IMC-34 and in spec Clarifications.
-- Spec: Context bullet on the shared paths; User Story 5 (activation and restore); FR-003..FR-005
-  now cover every call through the `import_artifacts` import path; FR-007 covers
-  `restore_backup` of a deployment backup; FR-011, FR-012, SC-001, SC-003 extended.
-- Minor findings folded in: protocol-check coverage in Assumptions; FR-006 warnings on every
-  `deploy_release` result plus audit record and backup manifest; FR-009 file name per import call
-  (`cli-output-<auditId>-<step>.txt`) and stderr as a labeled section; "truncated" defined as the
-  CLI runner's existing output limit; `docs/tools.md` in FR-011; #108 as Non-Goal; intended
-  difference of failure codes between `import_artifacts` and `deploy_release` stated.
+- Spec review run (account APEX Verifier), round 2: `d4ld4r-speckit-duo:spec-reviewer` with
+  FEATURE_DIR `specs/028-import-protocol-missing`, ROUND=2, paths only. Verdict APPROVED.
+- All ten round 1 findings resolved per the reviewer. The scope widening (`deploy_release`,
+  `set_active`, `restore_backup`) is a human decision recorded on IMC-34 (Daniel, in session),
+  so no business requirement beyond the Intent is approved by the agent alone (P2-04).
 
 ## Next step
-Spec review run (account APEX Verifier), round 2: `d4ld4r-speckit-duo:spec-reviewer` with
-FEATURE_DIR `specs/028-import-protocol-missing`, ROUND=2; save as `reviews/spec-r2.md`.
+Plan run (account APEX Executor): `plan.md` with /speckit-plan and `tasks.md` with /speckit-tasks
+on a feature branch from `main`, mandates cut as task ranges (Draft), then I15. Fold in the minor
+findings of `reviews/spec-r2.md` where they touch the plan:
+- FR-006 / US2 sc. 3: per-step warning wording on failure paths (re-export equal, differs,
+  failed, not judged).
+- FR-009 / US4 sc. 3: how stdout and stderr share the 64 KiB limit and where the markers go.
+- Rollback re-import in `ImportService.rollbackArtifacts`: which result names its raw-output file.
+- FR-007: whether audit record and restore manifest of a deployment-backup `restore_backup` carry
+  the warnings (Principle VII).
+- FR-012 / Constitution III: constructed fixtures are adapter unit tests, not contract tests.
+- Key Entities "Import outcome": add timeout.
+- Reviewer note: a timed-out import with differing re-export writes no verify report today
+  (ImportService ~1415), so FR-005's verify report is new behaviour for the missing-protocol path.
 
 ## Open questions
-- None on the spec.
+- None on the spec. The minor findings are technical detail for the plan (P2-04); a spec gap found
+  there goes back to Specifying (I17).
 
 ## Decisions received
 - Round 1 specify run (in session, Daniel): `deploy_release` in scope; 8.1.16 protocol parsing is a
   non-goal.
-- This run (in session, Daniel): `set_active` and `restore_backup` (import and deployment backups)
-  in scope; alternatives were Non-Goal with forked logic, `set_active` only, Question card.
+- Round 2 specify run (in session, Daniel): `set_active` and `restore_backup` (import and deployment
+  backups) in scope.
 
 ## Tried and discarded
 - None.
 
 ## Assumptions, risks, gotchas
-- Minor-finding choices made by the agent without asking (technical detail, P2-04): stderr kept in
-  the raw-output file; `deploy_release` audit record and manifest carry the warnings.
 - Owner actions IMC-35 and IMC-38 ("Start specify run for IMC-34") still block IMC-34; OA2 (to
   Done) is Daniel's move for both.
-- Repo is public: no customer or artifact names in spec, reviews or fixtures.
+- Repo is public: no customer or artifact names in spec, reviews, plan or fixtures.
 - Jira: cloudId `danieldecker.atlassian.net`.
