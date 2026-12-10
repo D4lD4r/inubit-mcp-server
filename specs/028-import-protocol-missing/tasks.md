@@ -124,7 +124,7 @@ protocol by the verify re-export (FR-003–FR-005).
 
 **Independent test**: quickstart V-3 … V-6.
 
-- [ ] T010 [US1] Tests first in new `application/ImportProtocolMissingTest.java`, then
+- [X] T010 [US1] Tests first in new `application/ImportProtocolMissingTest.java`, then
   `ImportService.send` (`:1347-1431`, research D-5 steps 1, 2, 4): on `ProtocolMissing` keep the raw
   output as `cli-output-<auditId>-import.txt` with `MissingProtocol.keep` (file and WARN log line,
   contracts §3, §4), skip `protocolMismatch`, run the verify re-export (this replaces the

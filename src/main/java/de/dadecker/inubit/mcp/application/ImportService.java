@@ -1359,6 +1359,8 @@ public final class ImportService {
         List<String> reports = new ArrayList<>();
         WriteOutcome.Failure failure = null;
         boolean timedOut = false;
+        // feature 028 (research D-5): an import without a readable protocol, judged by re-export
+        Optional<MissingProtocol> missing = Optional.empty();
         call.step = "import";
         if (plan.repository().isPresent()) {
             try {
@@ -1376,14 +1378,20 @@ public final class ImportService {
         }
         if (failure == null && plan.archive() != null) {
             try {
-                ImportProtocol protocol = protocolOrFailure(d.imports().apply(node)
-                    .importArchive(plan.archive().zip(), plan.mode(), call.owner,
-                        call.policy.permit()), node);
-                call.step = "protocol";
-                Optional<String> mismatch = protocolMismatch(changes, protocol);
-                if (mismatch.isPresent()) {
-                    failure = new WriteOutcome.Failure(ErrorCode.IMPORT_FAILED, "protocol",
-                        mismatch.get());
+                switch (d.imports().apply(node).importArchive(plan.archive().zip(), plan.mode(),
+                    call.owner, call.policy.permit())) {
+                    case ImportOutcome.Read read -> {
+                        call.step = "protocol";
+                        Optional<String> mismatch = protocolMismatch(changes, read.protocol());
+                        if (mismatch.isPresent()) {
+                            failure = new WriteOutcome.Failure(ErrorCode.IMPORT_FAILED,
+                                "protocol", mismatch.get());
+                        }
+                    }
+                    case ImportOutcome.ProtocolMissing protocolMissing -> missing = Optional.of(
+                        MissingProtocol.keep(d.rawOutput(), "cli-output-" + auditId
+                            + "-import.txt", MissingProtocol.importCall(), node.value(),
+                            protocolMissing));
                 }
             } catch (ToolErrorException e) {
                 timedOut = e.error().code() == ErrorCode.TIMEOUT;
@@ -1419,6 +1427,8 @@ public final class ImportService {
                         warnings.add("StartCLI timed out, but the re-export shows the import;"
                             + " it was verified");
                     }
+                    missing.ifPresent(protocol -> call.protocolWarning(protocol.warning(
+                        MissingProtocol.Judgement.VERIFIED), warnings));
                     return success(call, node, plan, auditId, current, after, warnings);
                 }
                 if (failure == null) {
@@ -2104,11 +2114,12 @@ public final class ImportService {
         }
     }
 
+    /** The final record of the call, with its {@code protocolWarning.<n>} details (D-7). */
     private void appendFinal(Call call, NodeId node, UUID auditId, AuditOutcome outcome,
         String reason) {
         try {
             d.audit().append(call.record(auditId, AuditRecord.Step.EXECUTE, call.inputs(),
-                outcome, Optional.of(reason)));
+                outcome, Optional.of(reason), call.protocolDetails()));
         } catch (RuntimeException e) {
             LOG.error("The final audit record {} on {} could not be written ({})", auditId,
                 node, e.getClass().getSimpleName());
@@ -2376,6 +2387,8 @@ public final class ImportService {
         UUID sent;
         /** The step reached after sending: import, protocol, verify, commit, tag. */
         String step = "import";
+        /** Feature 028 (D-7): the warnings of import calls without a readable protocol. */
+        private final List<String> protocolWarnings = new ArrayList<>();
 
         Call(Operation operation, String node, String reason,
             Optional<String> confirmationCode, Optional<String> mcpClient) {
@@ -2468,11 +2481,32 @@ public final class ImportService {
 
         AuditRecord record(UUID auditId, AuditRecord.Step step, Map<String, String> inputs,
             AuditOutcome outcome, Optional<String> reason) {
+            return record(auditId, step, inputs, outcome, reason, Map.of());
+        }
+
+        AuditRecord record(UUID auditId, AuditRecord.Step step, Map<String, String> inputs,
+            AuditOutcome outcome, Optional<String> reason, Map<String, Object> details) {
             Optional<NodeId> node = node();
             return new AuditRecord(auditId, d.clock().instant(), d.profile(),
                 node.map(NodeId::value).orElse(bounded(this.node)), group(),
                 operation.toolName(), step, inputs, node.map(id -> d.accounts().apply(id)
-                    .user()), outcome, reason.map(Call::bounded), mcpClient);
+                    .user()), outcome, reason.map(Call::bounded), mcpClient, Optional.empty(),
+                details);
+        }
+
+        /** Adds a missing-protocol warning to the result's {@code warnings} and the audit. */
+        void protocolWarning(String warning, List<String> warnings) {
+            warnings.add(warning);
+            protocolWarnings.add(warning);
+        }
+
+        /** {@code protocolWarning.<n>} → warning, bounded like the inputs (D-7). */
+        Map<String, Object> protocolDetails() {
+            Map<String, Object> details = new LinkedHashMap<>();
+            for (int n = 0; n < protocolWarnings.size(); n++) {
+                details.put("protocolWarning." + (n + 1), bounded(protocolWarnings.get(n)));
+            }
+            return details;
         }
 
         void append(UUID auditId, AuditRecord.Step step, AuditOutcome outcome, String reason) {

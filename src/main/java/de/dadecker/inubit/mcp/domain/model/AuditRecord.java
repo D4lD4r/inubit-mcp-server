@@ -27,7 +27,11 @@ import java.util.UUID;
  *                   {@code find_partners}: one record per server); empty for other tools
  * @param details    per-record counts and flags in insertion order (feature 018, research D-8;
  *                   {@code Boolean}, {@code Integer}, {@code Long} or text, no {@code null}
- *                   key or value); empty for other tools, never results
+ *                   key or value); for the import tools ({@code import_artifacts},
+ *                   {@code set_active}, {@code restore_backup}) {@code protocolWarning.<n>}
+ *                   (n = 1, 2, …) → the warning text of an import call that printed no readable
+ *                   StartCLI protocol (feature 028, research D-7); empty for other tools, never
+ *                   results
  */
 public record AuditRecord(
     UUID auditId,
