@@ -1,44 +1,38 @@
-# Handoff — IMC-15 · Planning → Plan review · 2026-12-09 · run plan-1 (option B)
+# Handoff — IMC-15 · Plan review → Planning · 2026-12-10 · plan review round 1 (option B)
 
 ## Status
-Attended plan run (APEX Executor, started by Daniel by hand, owner action IMC-39). Plan and tasks
-for the amended spec (option B) on branch `027-windows-ci-git-starts-plan` (merged `main` at
-`b6ab8c6b` into the old draft branch). Four Outcome Mandate cards in `Draft`, linked to IMC-15
-(Relates) and to each other (Blocks = requires). I15 taken (Planning → Plan review). Next: plan
-review round 1 → `specs/027-windows-ci-git-starts/reviews/plan-r1.md`.
+Plan review run (APEX Verifier, queued by the board sweep, unattended). Round 1 of 3 on branch
+`027-windows-ci-git-starts-plan` at `da6039fc`: **CHANGES_REQUESTED** (no blocker, 2 major,
+9 minor). Review file: `specs/027-windows-ci-git-starts/reviews/plan-r1.md`. I16 taken (Plan review →
+Planning). Mandate cards IMC-41 – IMC-44 stay `Draft` (no M1). Next: plan run resolves the two
+majors, then I15 and plan review round 2 → `reviews/plan-r2.md`.
 
 ## Done in this run
-- `plan.md` rewritten for option B: summary, technical context, constitution check, class decision
-  table (51 classes, 28 with FR-004 "yes", 29 template copies through `ImportHarness`), mandate cut.
-- `research.md`: D-8 marked resolved; new D-10 (`show` in one `cat-file --batch` start), D-11
-  (`lastServerState`/`localChanges` in one `log --ignore-missing … HEAD` start, `rev-parse`
-  fallback only on a non-zero exit), D-12 (no reuse store; FR-012 met by keeping nothing; Wiring
-  creates 3 `GitCli` per profile, lines 599, 727, 737), D-13 (estimate ~60 %, order of the work),
-  D-14 (no stand-in).
-- `data-model.md` (stand-in removed, reads of `GitCli` added), `quickstart.md` (§2b for Story 5).
-- `tasks.md`: T001 – T031 cut into Mandates A – D.
-- Cards: IMC-41 (A, T001 – T012), IMC-42 (B, T013 – T019, requires A), IMC-43 (C, T020 – T025,
-  requires A), IMC-44 (D, T026 – T031, requires B and C). All risk class medium, accountable
-  Daniel.
-- The four minor findings of `reviews/spec-r2.md`: 1 (abbreviated ids) — the batch line
-  `<commit>^{commit}` resolves in the same start, no key needed (D-10, D-12); 2 (reuse store only
-  with a gain) — none, D-12; 3 (FR-012 numbers) — D-12; 4 (baseline before any change) — Mandate A
-  first, D-13, T012.
+- Independent `d4ld4r-speckit-duo:plan-reviewer`, given paths only (FEATURE_DIR, ROUND=1).
+- Mandate-ready checklist (P2-15) checked for IMC-41 – IMC-44 against the cards in Jira.
+- `reviews/plan-r1.md` committed and pushed; I16 with comment on IMC-15.
 
 ## Next step
-Plan review run (APEX Verifier) on branch `027-windows-ci-git-starts-plan`: `plan.md`, `tasks.md`,
-`research.md` D-10 – D-14 and the four mandate cards against the spec at `0172ccce` and the
-mandate-ready checklist (P2-15). Approved → I7, the mandates become `Mandate ready` (M1).
+Plan run (APEX Executor) on `027-windows-ci-git-starts-plan`: resolve the majors of
+`reviews/plan-r1.md`, take the minors where cheap, update the four cards, commit, push, I15.
+1. FR-001: the per-test seed commits of the `Repository*` classes (`history.commitAll` in
+   `@BeforeEach`, 10 classes) — either class-level seed templates in `GitTemplates` (new failing
+   equivalence test and conversion task in Mandate C, class table, IMC-43 touch set) or a recorded
+   reason why they fall outside FR-001, with their starts taken out of the D-13 estimate.
+2. M-1: the cross-Intent requires decided by Daniel on IMC-34 (2026-12-10): IMC-41 requires
+   IMC-45 and IMC-47, IMC-43 requires IMC-41 and IMC-45; into plan.md, tasks.md and the Requires
+   lines of IMC-41 and IMC-43; baseline (A) and T022 (C) taken on `main` after IMC-34's mandates.
+3. Re-pin the cards to the revised plan commit (M-2).
 
 ## Open questions
-- None. No decision in this run needed a human.
-- Owner action IMC-39 (start this plan run) is Done.
-- The plan review run could not be started by this run (session start refused); owner action
-  IMC-46 (blocks IMC-15, assigned to Daniel, due 2026-12-09) holds the prompt.
+- None. No finding needs a human decision.
+- Owner action IMC-46 (start of this run) is Withdrawn; this run was queued by the board sweep.
 
 ## Decisions received
 - Earlier runs (see spec Clarifications): option B, risk class medium, `GitCli` inside only, writes
   unchanged, a reused `show` answer only after confirming its commit.
+- IMC-34 (2026-12-10, in session, Daniel): IMC-34 first; IMC-41 blocked by IMC-45 and IMC-47,
+  IMC-43 by IMC-45; IMC-15 rebases its test changes afterwards.
 
 ## Tried and discarded
 - Reuse store in `GitCli` (D-12): saves no git start once `show` is one start.
@@ -51,7 +45,7 @@ mandate-ready checklist (P2-15). Approved → I7, the mandates become `Mandate r
   path, type `tree` for a directory; `log --ignore-missing HEAD` exits 0 with no output on an
   unborn `HEAD`. Behaviour in git 2.32 is settled by T013 (Mandate B's first task).
 - `ImportHarness` constructor effects beyond the workspace (audit records, launcher call log) are
-  the known unknown of Mandate C (T022).
+  the known unknown of Mandate C (T022); IMC-45 changes the constructor first.
 - The worktree `/Users/dadecker/Development/Privat/inubit-mcp-server-027p` holds the branch;
   `.specify/scripts|templates|feature.json` were copied there from the main checkout (gitignored).
 - Unrelated local changes in `.claude/skills/speckit-git-*` of the main checkout are not part of
