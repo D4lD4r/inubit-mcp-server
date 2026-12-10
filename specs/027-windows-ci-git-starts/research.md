@@ -34,9 +34,13 @@ Decisions are numbered D-1 … D-n and referenced from [plan.md](plan.md) and `t
   `junit.jupiter.extensions.autodetection.enabled=true` in
   `src/test/resources/junit-platform.properties`). In `beforeAll` it registers the class with
   count 0 and makes it the current class; `GitStarts` adds every start to the current class.
-  It stores an `AutoCloseable` in the root `ExtensionContext.Store`; when the engine closes
-  the root context at the end of the JVM's run, that resource writes
-  `target/git-starts/<run>-<pid>.txt`:
+  It stores an `AutoCloseable` in the root `ExtensionContext.Store`; every time the engine
+  closes the root context, that resource rewrites `target/git-starts/<run>-<pid>.txt` whole from
+  the JVM-wide `GitStarts` state (written to a temporary file in the same directory, then moved
+  over the old one), never appending and never resetting the counts. With `-DforkCount=3` and
+  `reuseForks`, surefire streams classes to a fork and runs one launcher execution per class, so
+  the root context closes after every class, not once per JVM; the last close leaves the complete
+  file (plan review r1 minor). The file holds:
   - first line: `# git starts through launchers created in test code; git starts of GitCli
     instances built by production Wiring are not counted (FR-006)`;
   - one line per executed test class, sorted by name: `<fully qualified class> <count>`,
@@ -94,6 +98,13 @@ Decisions are numbered D-1 … D-n and referenced from [plan.md](plan.md) and `t
   JVM's template directory (best effort; FR-009 "when the JVM ends at the latest").
   Preparation is `synchronized` per name; a failed preparation fails the test that asked for it
   and is retried by the next one.
+  **Seeded templates** (FR-001 for class-level seeds, plan review r1 major): a template may be
+  keyed by a harness variant plus a seed name. Its preparation builds the variant's harness by the
+  real export (or from the variant's template), runs the seed callback once (repository files,
+  edits, `exports.history.commitAll` with `Server-State`, all with real git through the counted
+  launcher) and keeps the resulting workspace; a copy does not run the callback again. A seed may
+  change only the workspace and its history; `ImportHarnessTemplateTest` checks copy ≡ real
+  export plus seed (D-6).
 - **Rationale**: FR-001 allows "once per test JVM"; many classes seed the same starting state
   (D-8), so one template per JVM saves more than one per class. Each fork has its own `<pid>`
   directory and each test its own copy, so no test sees or changes another's repository (FR-002,
@@ -136,9 +147,9 @@ Decisions are numbered D-1 … D-n and referenced from [plan.md](plan.md) and `t
   not up front. Forks take the next class when they become free, so starting the longest class
   first is enough; nothing else about the distribution needs to change.
 - **Alternatives considered**: splitting a long class into several classes (changes test
-  structure; only as a last resort if a class stays above 3 min after conversion, without
-  changing the number of tests, FR-005, and named in `validation.md`); a fixed class list per
-  fork (brittle when classes are added).
+  structure; not part of this plan — a class still above 3 min after Mandate D is a miss of SC-002
+  and raised as a Question, T031, plan review r1 minor); a fixed class list per fork (brittle when
+  classes are added).
 
 ## D-8 Where the git starts come from (measured 2026-11-30) — feasibility finding
 
@@ -219,18 +230,20 @@ ordering the forks (D-7) can bring each class under 3 min but not the total unde
 
 Answered 2026-12-09 (IMC-31): option B; A and C rejected (spec Clarifications).
 
-## D-9 Class inventory (base `c365613e`)
+## D-9 Class inventory (base `b6ab8c6b`)
 
-51 non-live test classes start git (inventory by reading the code, 2026-11-30): most through the
+51 non-live test classes start git (inventory by reading the code, 2026-11-30 at `c365613e`;
+re-checked 2026-12-09 at `73d53eff` = the plan's base `b6ab8c6b` plus the plan draft, test sources
+unchanged since `6f46ea68`): most through the
 harnesses (`ExportHarness`, `ImportHarness`, `DeployHarness`); `GitCliTest`, `SecretLeakTest` and
 `ArchiveExportSecretLeakTest` through `GitCli` or `ProcessBuilder` directly;
 `NoCustomerIdentifiersTest` through `IdentifierScanner` on the project checkout; and four with git
 through production `Wiring` (`ExportArtifactsToolTest` in one test, `WindowsReadOnlyToolsTest`,
-`TwoProfilesTest`, `WiringAuditTest`). 29 of them assert on git history or the git adapter
-(FR-004); the classes that
+`TwoProfilesTest`, `WiringAuditTest`). 28 of them assert on git history or the git adapter
+(FR-004, the "yes" rows of the class decision table in `plan.md`); the classes that
 drive `ImportService` without such assertions could use a stand-in only if it models
 `lastServerState`, `localChanges` and `show` (the change set is computed from them). The per-class
-decision table is in `plan.md` (inventory re-checked on 2026-12-09 at `73d53eff`: still 51 classes).
+decision table is in `plan.md`.
 
 ## D-10 `GitCli.show` in one git start: `cat-file --batch`
 
@@ -279,8 +292,13 @@ decision table is in `plan.md` (inventory re-checked on 2026-12-09 at `73d53eff`
   is thrown exactly as today's `run("log", …)` throws it (same message, excerpt and error code). A
   timeout of the `log` start is thrown at once, as today.
 - **Rationale**: about 27 % of the starts in the slowest classes are `rev-parse` + `log` of these
-  two reads (D-8); on a repository with commits, two starts become one, in every other case the
-  result and the number of starts stay as today. The fallback keeps the one behaviour
+  two reads (D-8); on a repository with commits, two starts become one; on an unborn `HEAD` the read
+  stays at one start (today `hasCommits()` returns after one). On a directory that is no
+  repository, or with a broken `HEAD`, the read takes two starts instead of one (`log` fails, then
+  the `rev-parse` fallback) with the same result (plan review r1 minor). That is accepted: the
+  read then returns empty and the workspace has no export yet, a state outside the measured runs;
+  Story 5 scenario 2 concerns the reads whose count the change reduces, and T015 records the
+  1 → 2 as accepted in `validation.md`. The fallback keeps the one behaviour
   `--ignore-missing` alone would change (a directory that is no repository answers "empty" today).
   Checked locally (git 2.56.1): `log --ignore-missing HEAD -- x` in a fresh `git init` exits 0 with
   no output. That `--ignore-missing` behaves the same in git 2.32 (the supported minimum) is checked
@@ -314,7 +332,9 @@ decision table is in `plan.md` (inventory re-checked on 2026-12-09 at `73d53eff`
 - **Decision**: Estimate from the D-8 counts (15 slowest classes, 23578 starts): D-10 removes two
   of three `cat-file` starts per `show` (12987 `cat-file` starts → ~8660 fewer, ~37 %); D-11
   removes the `rev-parse` of up to ~3460 `log` reads (~14 %); template copies remove ~2050 seed
-  starts (~9 %); together ~60 %. In `RepositoryImportTest` (7635 starts): ~3120 + ~1000 + ~560 ≈
+  starts (~9 %: the `ImportHarness` export plus the class-level seed commit of the five
+  `Repository*` classes, plan "Template scope (C)"; `RepositoryChangeSetTest` keeps one
+  `rev-parse` per test); together ~60 %. In `RepositoryImportTest` (7635 starts): ~3120 + ~1000 + ~560 ≈
   61 %. The order of the work keeps the baseline honest (spec review r2 minor 4, Story 4
   scenario 3): (1) the counter lands on unchanged tests and unchanged `GitCli` and is measured in CI
   and locally ("before" in `validation.md`); (2) the `GitCli` change and the template conversion

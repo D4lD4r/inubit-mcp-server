@@ -1,10 +1,12 @@
 # Implementation Plan: Windows CI with fewer git process starts in the test harness and the git adapter
 
-**Branch**: `027-windows-ci-git-starts-plan` | **Date**: 2026-12-09 | **Spec**: [spec.md](spec.md)
+**Branch**: `027-windows-ci-git-starts-plan` | **Date**: 2026-12-09, revised 2026-12-10 after plan review round 1 (`reviews/plan-r1.md`) | **Spec**: [spec.md](spec.md)
 
 **Input**: Feature specification `specs/027-windows-ci-git-starts/spec.md`, amended for option B
 (IMC-31) and approved in spec review round 2 of the amendment (`reviews/spec-r2.md`), merged as
-`0172ccce`; plan based on `main` at `b6ab8c6b`. Intent IMC-15, risk class medium.
+`0172ccce`; plan based on `main` at `b6ab8c6b`. Intent IMC-15, risk class medium. Across Intents:
+implemented after feature 028's mandates IMC-45 and IMC-47 (decision on IMC-34, 2026-12-10; see
+"Implementation order and mandate cut").
 
 ## Summary
 
@@ -22,8 +24,9 @@ D-8). The plan removes about 60 % of the git starts of the slowest classes in fo
    failures, writes unchanged, no reuse store. Start-count tests first (failing), characterization
    tests passing before and after.
 3. **Template repositories** (FR-001, FR-002, FR-009; research D-5, D-6): the common starting
-   state of the harnesses and seeded classes is prepared once per test JVM below
-   `target/git-templates/` and copied per test into the test's `@TempDir`.
+   state of `ImportHarness`, and the class-level seed commit of five `Repository*` classes, is
+   prepared once per test JVM below `target/git-templates/` and copied per test into the test's
+   `@TempDir`.
 4. **Measure and order** (Stories 1 – 3, FR-005, FR-007, SC-001 – SC-005; research D-7, D-13): CI
    runs of the finished branch, fork order only if a class still ends last, `validation.md`
    completed. A missed target is raised as a Question (FR-008), not fixed by changing the targets.
@@ -101,7 +104,8 @@ No `contracts/`: the feature changes no external interface (FR-008, FR-010).
 src/main/java/de/dadecker/inubit/mcp/adapter/git/GitCli.java      # mandate B, inside only
 src/test/java/de/dadecker/inubit/mcp/testsupport/                 # new package (A, C)
 ├── GitStarts.java            # counts, counted launcher (A)
-├── GitStartsExtension.java   # attribution and report (A)
+├── GitStartsExtension.java   # attribution (A)
+├── GitStartsReport.java      # report file, rewritten at every root close (A)
 ├── TestGit.java              # the one helper that runs git from test code (A)
 ├── GitTemplates.java         # per-JVM templates, copy per test (C)
 └── (tests of the above)
@@ -109,7 +113,9 @@ src/test/java/de/dadecker/inubit/mcp/adapter/git/GitCliStartsTest.java   # B: st
 src/test/resources/junit-platform.properties                       # A: extension auto-detection
 src/test/resources/META-INF/services/org.junit.jupiter.api.extension.Extension   # A
 src/test/java/de/dadecker/inubit/mcp/application/ExportHarness.java   # A: counted launcher, git() via TestGit
-src/test/java/de/dadecker/inubit/mcp/application/ImportHarness.java   # C: constructor from template copy
+src/test/java/de/dadecker/inubit/mcp/application/ImportHarness.java   # C: constructor from template copy; seeded form
+src/test/java/de/dadecker/inubit/mcp/application/ImportHarnessTemplateTest.java   # C: template copy ≡ real export
+src/test/java/de/dadecker/inubit/mcp/application/Repository{Import,ImportFailure,Restore,Step,ChangeSet}Test.java   # C: @BeforeEach seed from a seeded template
 src/test/java/…/{GitCliTest,TwoProfilesTest,…SecretLeakTest,IdentifierScanner}.java   # A: git via TestGit
 pom.xml                                                            # A: gitStarts.run per run; D: runOrder if needed
 .github/workflows/ci.yml                                           # A: print git starts in both jobs
@@ -154,12 +160,12 @@ changes the class's git setup (A = counted launcher only).
 | `NoCustomerIdentifiersTest` | IdentifierScanner (`git ls-files` on the project) | no | real git; counted (A) |
 | `NodeDeployerWriteLockTest` | DeployHarness; ImportHarness (1 test) | yes | template copy (C, via `ImportHarness`) for the import test; deploy tests real git |
 | `OwnStaleMarkTest` | DeployHarness; ImportHarness | no | template copy (C, via `ImportHarness`) for the import tests; deploy tests real git |
-| `RepositoryChangeSetTest` | ImportHarness | yes | template copy (C, via `ImportHarness`) |
-| `RepositoryImportFailureTest` | ImportHarness | yes | template copy (C, via `ImportHarness`) |
-| `RepositoryImportTest` | ImportHarness | yes | template copy (C, via `ImportHarness`) |
+| `RepositoryChangeSetTest` | ImportHarness | yes | template copy (C, via `ImportHarness`); class seed from a seeded template, `@BeforeEach` changed (C) |
+| `RepositoryImportFailureTest` | ImportHarness | yes | template copy (C, via `ImportHarness`); class seed from a seeded template, `@BeforeEach` changed (C) |
+| `RepositoryImportTest` | ImportHarness | yes | template copy (C, via `ImportHarness`); class seed from a seeded template, `@BeforeEach` changed (C) |
 | `RepositoryImportTimingTest` (serial) | ImportHarness | no | template copy (C, via `ImportHarness`); the measured step keeps real git, threshold unchanged |
-| `RepositoryRestoreTest` | ImportHarness | yes | template copy (C, via `ImportHarness`) |
-| `RepositoryStepTest` | ImportHarness | no (classification uses `show`) | template copy (C, via `ImportHarness`) |
+| `RepositoryRestoreTest` | ImportHarness | yes | template copy (C, via `ImportHarness`); class seed from a seeded template, `@BeforeEach` changed (C) |
+| `RepositoryStepTest` | ImportHarness | no (classification uses `show`) | template copy (C, via `ImportHarness`); class seed from a seeded template, `@BeforeEach` changed (C) |
 | `RestoreBackupToolTest` | ImportHarness | no | template copy (C, via `ImportHarness`) |
 | `RestoreDeploymentTest` | DeployHarness | no | real git |
 | `RestoreServiceTest` | ImportHarness | yes | template copy (C, via `ImportHarness`) |
@@ -177,10 +183,11 @@ changes the class's git setup (A = counted launcher only).
 | `WriteRaceToolsTest` | DeployHarness; ImportHarness | no | template copy (C, via `ImportHarness`) for the import part; deploy part real git |
 
 51 classes start git; 28 assert on git history or the adapter (FR-004) and all of them keep
-real git, as today or on a template copy that real `git` prepared; 29 get a template copy without a
-change to the class itself, because the common starting state is built in the `ImportHarness`
-constructor (export of the fixture into a new repository: `init`, `status`, `add`, `diff`, `commit`,
-`rev-parse`, `status`). Inventory by reading the code at `73d53eff` (= `b6ab8c6b` plus this plan's
+real git, as today or on a template copy that real `git` prepared; 29 get a template copy: 24
+without a change to the class itself, because the common starting state is built in the
+`ImportHarness` constructor (export of the fixture into a new repository: `init`, `status`, `add`,
+`diff`, `commit`, `rev-parse`, `status`), and five `Repository*` classes whose `@BeforeEach` also
+commits a class-level seed, which change only their `@BeforeEach` ("Template scope (C)"). Inventory by reading the code at `73d53eff` (= `b6ab8c6b` plus this plan's
 draft; test sources unchanged since `6f46ea68`). Classes that build a harness or `Wiring` but start
 no git (for example `ArchiveRoundTripTest`, `DeployServiceTest`, `PackageOnlyTest`,
 `V61RefusalTest`, `V74RefusalTest`) are not listed. No `live`/`live-store` class and no `*IT` class
@@ -193,22 +200,46 @@ StartCLI launcher, prepared on first use in the JVM and holding the workspace ex
 constructor's export leaves it (`grpA`, `module`, the public constructor used with `grp-b.zip` and
 with `ExportHarness.large(…)`). `GitTemplatesTest` proves copy ≡ fresh export per variant (D-6);
 a variant whose copy differs keeps the real export. The "through the launch" variants keep the
-real export (the launch is under test). Classes that seed their own state on top (`commitAll` in
-`@BeforeEach`, for example `RepositoryImportTest`) keep doing so with real git. `ExportHarness`
+real export (the launch is under test). `ExportHarness`
 classes keep real git: their export is part of the act or setup under test, and they are not among
 the slow classes (D-8).
+
+**Class-level seeds (FR-001)**: five classes commit the same seed in every `@BeforeEach` on top of
+`ImportHarness.grpA`: repository files through `repositoryFile` (in `RepositoryChangeSetTest` also two
+module references), then `exports.history.commitAll("export dev/jdoe: repository", Server-State)` —
+`RepositoryImportTest`, `RepositoryImportFailureTest`, `RepositoryRestoreTest`, `RepositoryStepTest`,
+`RepositoryChangeSetTest`. That is the same starting state in every test, so FR-001 applies: they
+get a **seeded template** (research D-5), keyed by the harness variant plus a seed name, prepared
+once per JVM by running the seed callback on a real-export harness and copied per test without
+running it again. Only their `@BeforeEach` changes; what follows the commit (uncommitted edits,
+`FakeServer` set-up, service construction) stays per test, and `RepositoryChangeSetTest` reads the
+seeded commit id with one `rev-parse HEAD`. `ImportHarnessTemplateTest` proves seeded copy ≡ real
+export plus seed (D-6). The other `commitAll` calls in test code are no common starting state:
+`ChangeSetBuilderTest`, `ConflictDetectorTest` and the later commits inside `RepositoryImportTest`
+tests commit a test-specific edit as part of the act; `ImportArtifactsToolTest` (one test method)
+and `RepositoryImportTimingTest` (one test, the measured step keeps real git) build their seed once
+per class already; `GitCliTest` tests `commitAll` itself; `WorkspaceExportTest` only delegates to
+it.
 
 ## Implementation order and mandate cut
 
 | Mandate | Spec slice | Research | Requires | Parallel with |
 |---|---|---|---|---|
-| **A** Git start counter and "before" baseline | Story 4 (sc. 1, 2; sc. 3 "before"), FR-006 | D-1 – D-4, D-13 (1) | – | – |
+| **A** Git start counter and "before" baseline | Story 4 (sc. 1, 2; sc. 3 "before"), FR-006 | D-1 – D-4, D-13 (1) | IMC-45, IMC-47 (feature 028) | – |
 | **B** `GitCli`: fewer git starts per read | Story 5, FR-008, FR-010 – FR-013, SC-006 | D-10 – D-12 | A | C |
-| **C** Template repositories for the common starting state | FR-001, FR-002, FR-009, Story 2 sc. 2 – 4, edge cases on templates | D-5, D-6, D-9 | A | B |
+| **C** Template repositories for the common starting state | FR-001, FR-002, FR-009, Story 2 sc. 2 – 4, edge cases on templates | D-5, D-6, D-9 | A, IMC-45 (feature 028) | B |
 | **D** Measure, order the forks, validate | Stories 1 – 3, Story 4 sc. 3 "after", FR-005, FR-007, SC-001 – SC-005 | D-7, D-13 (3) | B, C | – |
 
-- A lands first so that the baseline is measured before any class is converted and before
-  `GitCli` changes (Story 4 scenario 3, spec review r2 minor 4).
+- **Across Intents** (P2-18; Daniel's decision on IMC-34, 2026-12-10, plan of feature 028 "Across
+  Intents"): IMC-45 changes `ImportHarness.java` (also changed by C) and `ImportSecretLeakTest.java`
+  (A); IMC-47 changes `DeploySecretLeakTest.java` (A). IMC-34 goes first: A starts after IMC-45 and
+  IMC-47 are merged, C after IMC-45 and A. Each 027 mandate branch is cut from that `main` or rebased
+  onto it before its pull request. A's baseline (T012) and C's inventory of the constructor's
+  effects (T022) are therefore taken on `main` after IMC-34's mandates, so "before" and "after"
+  measure the same suite. On the board: IMC-41 is blocked by IMC-45 and IMC-47, IMC-43 by IMC-41
+  and IMC-45.
+- A lands first within this Intent so that the baseline is measured before any class is converted
+  and before `GitCli` changes (Story 4 scenario 3, spec review r2 minor 4).
 - B and C touch disjoint files except the shared hotspot `validation.md`, where each fills only its
   own section that A creates (P2-18). B does not touch the harnesses or `GitCliTest`; C does not
   touch `GitCli` or `GitCliTest`.

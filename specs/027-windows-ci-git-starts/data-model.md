@@ -13,6 +13,9 @@ inside of `GitCli` (FR-008, FR-010), with no new production type and no change t
 | `preparation` | Callback that builds the starting state with real `git` through a counted launcher | Runs once, under a per-name lock; its git starts count on `template:<name>` |
 | state | `absent` → `prepared` (or `failed`, retried on next request) | Never written after `prepared` |
 
+A **seeded template** (plan "Template scope (C)") has the name `<variant>+<seed>`; its preparation
+runs the seed callback once on top of the variant's starting state; copies do not run it again.
+
 Operation `copy(name, target)`: copies the tree into `target` (a per-test `@TempDir`) without file
 attributes; the copy is the **test workspace** and belongs to that test alone (FR-002).
 
@@ -27,8 +30,8 @@ test's `@TempDir` and is removed with it (FR-009).
 | Read | Git starts today | After | How | Kept between calls |
 |---|---|---|---|---|
 | `show(commit, path)` | 3 (`cat-file -e`, `-t`, `blob`) | 1 | `cat-file --batch`, lines `<commit>^{commit}` and `<commit>:<path>` (D-10); a path with a line feed or carriage return keeps 3 | nothing |
-| `lastServerState(group, path)` | 2 (`rev-parse --verify -q HEAD`, `log`) | 1; 2 only when `log` fails | `log --ignore-missing … HEAD -- <path>`, fallback `rev-parse` on a non-zero exit (D-11) | nothing |
-| `localChanges(group, subtree)` | 2 | 1; 2 only when `log` fails | as `lastServerState` (D-11) | nothing |
+| `lastServerState(group, path)` | 2 (`rev-parse --verify -q HEAD`, `log`); 1 on an unborn `HEAD` or no repository | 1; 2 only when `log` fails (no repository, broken `HEAD`) | `log --ignore-missing … HEAD -- <path>`, fallback `rev-parse` on a non-zero exit (D-11) | nothing |
+| `localChanges(group, subtree)` | as `lastServerState` | 1; 2 only when `log` fails | as `lastServerState` (D-11) | nothing |
 | `status()`, `changedPaths(…)` | 1 | 1 | unchanged | nothing |
 | writes `init`, `commitAll`, `restore` | – | unchanged | not changed (FR-010) | – |
 
@@ -48,7 +51,8 @@ start per call to confirm the commit, which D-10 already is.
 | `templates` | Map template name → count |
 | `unattributed` | Starts outside a class context |
 
-Written once per test JVM to `target/git-starts/<run>-<pid>.txt` (format in research D-2).
+Rewritten whole at every close of the JUnit root context in the test JVM (after every class with
+`reuseForks`) to `target/git-starts/<run>-<pid>.txt` (format in research D-2).
 
 ## Class decision (plan, SC-005)
 

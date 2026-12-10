@@ -1,32 +1,38 @@
-# Handoff — IMC-15 · Plan review → Planning · 2026-12-10 · plan review round 1 (option B)
+# Handoff — IMC-15 · Planning → Plan review · 2026-12-10 · plan run after plan review round 1 (option B)
 
 ## Status
-Plan review run (APEX Verifier, queued by the board sweep, unattended). Round 1 of 3 on branch
-`027-windows-ci-git-starts-plan` at `da6039fc`: **CHANGES_REQUESTED** (no blocker, 2 major,
-9 minor). Review file: `specs/027-windows-ci-git-starts/reviews/plan-r1.md`. I16 taken (Plan review →
-Planning). Mandate cards IMC-41 – IMC-44 stay `Draft` (no M1). Next: plan run resolves the two
-majors, then I15 and plan review round 2 → `reviews/plan-r2.md`.
+Plan run (APEX Executor, queued by the plan review run after I16, unattended). Plan, tasks, research
+and data model revised on branch `027-windows-ci-git-starts-plan`; all findings of
+`specs/027-windows-ci-git-starts/reviews/plan-r1.md` resolved (2 major, 9 minor). Mandate cards
+IMC-41 – IMC-44 updated (task ranges, Requires, touch set of IMC-43, pinned to the revised commit),
+still `Draft`. I15 taken (Planning → Plan review). Next: plan review round 2 →
+`reviews/plan-r2.md`.
 
 ## Done in this run
-- Independent `d4ld4r-speckit-duo:plan-reviewer`, given paths only (FEATURE_DIR, ROUND=1).
-- Mandate-ready checklist (P2-15) checked for IMC-41 – IMC-44 against the cards in Jira.
-- `reviews/plan-r1.md` committed and pushed; I16 with comment on IMC-15.
+- Major 1 (FR-001, class seeds): seeded templates in Mandate C. Five classes commit the same seed in
+  every `@BeforeEach` (`RepositoryImportTest`, `RepositoryImportFailureTest`,
+  `RepositoryRestoreTest`, `RepositoryStepTest`, `RepositoryChangeSetTest`); they take it from a
+  template keyed by harness variant plus seed name (research D-5 "Seeded templates", data-model,
+  plan "Template scope (C)" with the reasons why the other `commitAll` uses are no common starting
+  state). New task T024 (conversion); T022 covers the seeded variants in the failing equivalence
+  test; T023 adds the seeded form. Tasks T024 – T031 renumbered to T025 – T032 (C: T020 – T026,
+  D: T027 – T032). D-13 estimate unchanged (it already counted these seeds).
+- Major 2 (M-1, cross-Intent order): plan "Implementation order and mandate cut" and tasks.md name
+  IMC-45 and IMC-47 as Requires of A and IMC-45 of C; A's baseline (T012) and C's inventory (T022)
+  taken on `main` after IMC-34's mandates; 027 branches cut from or rebased onto that `main`.
+- Minors: T015 / D-11 / data-model start counts (unborn `HEAD` 1 → 1, no repository 1 → 2
+  accepted); D-2 / T005 / T006 report rewritten whole at every root close (`reuseForks`); T014
+  timeout and start-failure cases; T004 test first; T010 grep criterion and line numbers; D-7 split
+  removed (miss → Question, T031); D-9 count 28 and base `b6ab8c6b`; T019 / T026 record Windows
+  total time and slowest class early; plan source tree lists `GitStartsReport`,
+  `ImportHarnessTemplateTest` and the five converted classes.
 
 ## Next step
-Plan run (APEX Executor) on `027-windows-ci-git-starts-plan`: resolve the majors of
-`reviews/plan-r1.md`, take the minors where cheap, update the four cards, commit, push, I15.
-1. FR-001: the per-test seed commits of the `Repository*` classes (`history.commitAll` in
-   `@BeforeEach`, 10 classes) — either class-level seed templates in `GitTemplates` (new failing
-   equivalence test and conversion task in Mandate C, class table, IMC-43 touch set) or a recorded
-   reason why they fall outside FR-001, with their starts taken out of the D-13 estimate.
-2. M-1: the cross-Intent requires decided by Daniel on IMC-34 (2026-12-10): IMC-41 requires
-   IMC-45 and IMC-47, IMC-43 requires IMC-41 and IMC-45; into plan.md, tasks.md and the Requires
-   lines of IMC-41 and IMC-43; baseline (A) and T022 (C) taken on `main` after IMC-34's mandates.
-3. Re-pin the cards to the revised plan commit (M-2).
+Plan review run (APEX Verifier), round 2: `d4ld4r-speckit-duo:plan-reviewer` on
+`specs/027-windows-ci-git-starts` with ROUND=2, plus the mandate-ready checklist on IMC-41 – IMC-44.
 
 ## Open questions
-- None. No finding needs a human decision.
-- Owner action IMC-46 (start of this run) is Withdrawn; this run was queued by the board sweep.
+- None. No finding needed a human decision.
 
 ## Decisions received
 - Earlier runs (see spec Clarifications): option B, risk class medium, `GitCli` inside only, writes
@@ -35,10 +41,13 @@ Plan run (APEX Executor) on `027-windows-ci-git-starts-plan`: resolve the majors
   IMC-43 by IMC-45; IMC-15 rebases its test changes afterwards.
 
 ## Tried and discarded
+- Option (b) of the FR-001 finding (record why class seeds fall outside FR-001): they are the same
+  starting state in every test, so FR-001 applies; templating them keeps the D-13 estimate true.
 - Reuse store in `GitCli` (D-12): saves no git start once `show` is one start.
 - Version history stand-in (D-14): ~7 %, a second implementation of the history semantics.
 - `cat-file --batch-command` (git 2.36 > minimum 2.32); `git show <commit>:<path>`.
 - Templates for `ExportHarness` classes and the "through the launch" variants.
+- Splitting a long class (D-7): no task; a class above 3 min is a miss raised as a Question.
 
 ## Assumptions, risks, gotchas
 - Checked locally (git 2.56.1): `cat-file --batch` answers `missing` for an unknown commit or
@@ -46,9 +55,10 @@ Plan run (APEX Executor) on `027-windows-ci-git-starts-plan`: resolve the majors
   unborn `HEAD`. Behaviour in git 2.32 is settled by T013 (Mandate B's first task).
 - `ImportHarness` constructor effects beyond the workspace (audit records, launcher call log) are
   the known unknown of Mandate C (T022); IMC-45 changes the constructor first.
+- Seeds checked by reading the code: `repositoryFile` writes only workspace files and `.meta`
+  records; the seed commit goes through `exports.history`.
 - The worktree `/Users/dadecker/Development/Privat/inubit-mcp-server-027p` holds the branch;
   `.specify/scripts|templates|feature.json` were copied there from the main checkout (gitignored).
 - Unrelated local changes in `.claude/skills/speckit-git-*` of the main checkout are not part of
   this feature.
-- Jira: cloudId `danieldecker.atlassian.net`; link direction for Blocks: `inwardIssue` blocks
-  `outwardIssue`.
+- Jira: cloudId `danieldecker.atlassian.net`.
