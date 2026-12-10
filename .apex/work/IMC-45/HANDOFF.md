@@ -1,7 +1,7 @@
 # Handoff — IMC-45 · Executing · 2026-12-10 · execution run 1
 
 ## Status
-Last approved: T015 (943edeab). Running now: T017 (duo loop, ~20–40 min, targeted tests only).
+T001–T017 approved. Running now: T018 gate — full `mvn -B clean verify` plus Python tests by the orchestrator — expected duration ~17 min (started 12:25); then T018 implementer/reviewer record quickstart evidence.
 Branch `claude/028-imc-45-mandate-a` (worktree `inubit-mcp-server-028a`), from `028-import-protocol-missing-plan` at
 `50edf89c`. Spec `specs/028-import-protocol-missing/spec.md` at main `294e30d7`; plan and tasks at
 `ea47ed43` (tasks.md here). Mandate A = T001–T018 (T016 removed).
@@ -23,6 +23,7 @@ Branch `claude/028-imc-45-mandate-a` (worktree `inubit-mcp-server-028a`), from `
 - T013 approved (round 1, 0 minor)
 - T014 approved (round 1, 2 minor)
 - T015 approved (round 1, 2 minor)
+- T017 approved (round 2, 2 minor)
 
 ## Next step
 Continue the duo loop with the first unchecked task of T002–T018 in tasks.md (`d4ld4r-speckit-duo:implement`).
