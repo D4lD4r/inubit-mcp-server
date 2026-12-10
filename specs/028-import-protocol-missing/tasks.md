@@ -99,7 +99,7 @@ classify an unreadable protocol.
   64 KiB with short stderr (stdout gets the unused share); both above 32 KiB (two markers, ≤ 65 536
   bytes of output); a multi-byte character on the cut; marker gives original and kept size; write
   into a read-only folder returns `Written.NotKept` and does not throw (FR-010).
-- [ ] T008 `application/MissingProtocol.java` per data-model.md `MissingProtocol` (`call` with the
+- [X] T008 `application/MissingProtocol.java` per data-model.md `MissingProtocol` (`call` with the
   `<label>` of deployment re-imports, M3; `reason`; `file`; `Judgement`; `keep`): `keep(...)` writes
   the raw-output file through `RawOutputReport` and logs exactly one WARN line of contracts §4 (the
   normal form, or the FR-010 form when the file is `NotKept`); `warning(Judgement)` renders the texts
