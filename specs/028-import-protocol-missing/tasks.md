@@ -150,7 +150,7 @@ protocol by the verify re-export (FR-003–FR-005).
   asserted), and the private `Rollback` result carries the `MissingProtocol` (data-model.md
   "ImportService"); `failed(...)` adds its warning (contracts §1 rollback row). Rollback state still
   decided by re-export.
-- [ ] T013 [P] [US5] `set_active` and `restore_backup` of an import backup (US5 sc. 1–2): tests in
+- [X] T013 [P] [US5] `set_active` and `restore_backup` of an import backup (US5 sc. 1–2): tests in
   `application/SetActiveTest.java` and `application/RestoreServiceTest.java` for equal, differing and
   failed re-export after `import_no_protocol`; no production change expected (shared `execute` →
   `send`); if one is needed, name it in the task review.

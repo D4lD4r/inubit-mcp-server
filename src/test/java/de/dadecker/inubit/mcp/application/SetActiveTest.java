@@ -2,9 +2,12 @@ package de.dadecker.inubit.mcp.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static org.assertj.core.api.Assertions.entry;
 
 import de.dadecker.inubit.mcp.adapter.archive.v81.ArtifactFixtures;
+import de.dadecker.inubit.mcp.adapter.cli.ScriptedProcessLauncher;
 import de.dadecker.inubit.mcp.domain.model.AuditOutcome;
+import de.dadecker.inubit.mcp.domain.model.AuditRecord;
 import de.dadecker.inubit.mcp.domain.model.Capability;
 import de.dadecker.inubit.mcp.domain.model.ErrorCode;
 import de.dadecker.inubit.mcp.domain.model.ToolError;
@@ -14,6 +17,7 @@ import de.dadecker.inubit.mcp.domain.model.WritePolicy;
 import de.dadecker.inubit.mcp.domain.model.WritePreview;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -30,6 +34,11 @@ import org.junit.jupiter.api.io.TempDir;
  * {@code --importWorkflowActive|Inactive}; it is refused if the workspace file has unimported
  * edits, on a conflict or in edit mode; the result is verified ({@code IsActive}) and committed,
  * and INUBIT's new version is noted.
+ *
+ * <p>Feature 028 T013 (US5 sc. 1, contracts/protocol-missing.md §1-§3, §5): an activation whose
+ * StartCLI output has no readable protocol is judged by the verify re-export of the shared import
+ * path; equal is a success with the "verified" warning, differing or failed is
+ * {@code IMPORT_FAILED} at {@code import} with the "not verified" warning and the rollback.
  */
 @Timeout(120)
 class SetActiveTest {
@@ -345,5 +354,118 @@ class SetActiveTest {
             "xPos=\"520\" yPos=\"130\"", "xPos=\"530\" yPos=\"130\""));
 
         assertThat(outcome.outcome()).isEqualTo(WriteOutcome.Outcome.EXECUTED);
+    }
+
+    // --- feature 028 T013: an activation without a readable StartCLI protocol (US5 sc. 1) ------
+
+    private static final String INACTIVE = "--importWorkflow --importWorkflowInactive"
+        + " --importUser 'jdoe' --returnProtocol";
+    private static final String REASON = "StartCLI printed no import protocol";
+
+    /** The next StartCLI call is the activation the fake server applies, without a protocol. */
+    private static void activatedWithoutProtocol(ImportHarness harness) {
+        harness.cli.expect(Pattern.compile("^import --importFile '[^']+' " + Pattern.quote(ACTIVE)
+            + "$")).then(spec -> harness.inubit.importArchive(ImportHarness.read(
+                ScriptedProcessLauncher.importFile(spec)))).replying("import_no_protocol");
+    }
+
+    /** The raw-output file of the activation (contracts §3); asserts its first line. */
+    private static String rawOutput(ImportHarness harness, WriteOutcome outcome)
+        throws IOException {
+        String file = ".reports/cli-output-" + outcome.auditId() + "-import.txt";
+        assertThat(Files.readString(harness.root.resolve(file))).startsWith(
+            "StartCLI printed no readable import protocol: " + REASON + "\n--- stdout ---\n");
+        return file;
+    }
+
+    private static void audited(ImportHarness harness, AuditOutcome outcome, String warning) {
+        AuditRecord record = harness.audit("set_active").getLast();
+        assertThat(record.outcome()).isEqualTo(outcome);
+        assertThat(record.details()).containsExactly(entry("protocolWarning.1", warning));
+    }
+
+    private static WriteOutcome failedActivation(ImportHarness harness) {
+        WriteOutcome outcome = completed(harness.service().setActive(request("Workflow-0001",
+            true)));
+        harness.cli.verifyComplete();
+        assertThat(outcome.outcome()).isEqualTo(WriteOutcome.Outcome.FAILED);
+        assertThat(outcome.rollback()).contains(WriteOutcome.Rollback.SUCCEEDED);
+        assertThat(harness.inubit.imported).as("the activation and its rollback").hasSize(2);
+        assertThat(element(harness.inubit.workflowXml(), "Workflow-0001"))
+            .contains("<IsActive>false</IsActive>");
+        return outcome;
+    }
+
+    @Test
+    void anActivationWithoutProtocolAndAnEqualReExportIsASuccessWithAWarning()
+        throws IOException {
+        ImportHarness harness = ImportHarness.grpA(temp);
+        harness.exportGroup();
+        activatedWithoutProtocol(harness);
+        harness.exportGroup();
+
+        WriteOutcome outcome = completed(harness.service().setActive(request("Workflow-0001",
+            true)));
+
+        harness.cli.verifyComplete();
+        assertThat(outcome.outcome()).isEqualTo(WriteOutcome.Outcome.EXECUTED);
+        assertThat(outcome.failure()).isEmpty();
+        assertThat(outcome.rollback()).as("no rollback").isEmpty();
+        assertThat(harness.inubit.imported).hasSize(1);
+        assertThat(element(harness.inubit.workflowXml(), "Workflow-0001"))
+            .contains("<IsActive>true</IsActive>");
+        String warning = "StartCLI printed no readable import protocol (" + REASON + "); the"
+            + " import was verified by re-export; raw output in " + rawOutput(harness, outcome);
+        assertThat(outcome.warnings()).contains(warning)
+            .anyMatch(w -> w.contains("new version"));
+        assertThat(outcome.reports()).isEmpty();
+        audited(harness, AuditOutcome.EXECUTED, warning);
+    }
+
+    @Test
+    void anActivationWithoutProtocolAndADifferingReExportFailsAtImport() throws IOException {
+        ImportHarness harness = ImportHarness.grpA(temp);
+        harness.inubit.tamperNextImport = new String[] {"xPos=\"320\"", "xPos=\"555\""};
+        harness.exportGroup();
+        activatedWithoutProtocol(harness);
+        harness.exportGroup().importApplied(INACTIVE).exportGroup();
+
+        WriteOutcome outcome = failedActivation(harness);
+
+        assertThat(outcome.failure()).contains(new WriteOutcome.Failure(ErrorCode.IMPORT_FAILED,
+            "import", "StartCLI printed no readable import protocol (" + REASON + ") and the"
+                + " re-export differs from the sent artifacts; see the verify report"));
+        String report = ".reports/verify-" + outcome.auditId() + ".diff";
+        assertThat(outcome.reports()).containsExactly(report);
+        assertThat(Files.readString(harness.root.resolve(report))).contains("xPos=\"555\"");
+        assertThat(element(harness.inubit.workflowXml(), "Workflow-0001"))
+            .doesNotContain("xPos=\"555\"");
+        String warning = "StartCLI printed no readable import protocol (" + REASON + "); the"
+            + " import was not verified; raw output in " + rawOutput(harness, outcome);
+        assertThat(outcome.warnings()).containsExactly(warning);
+        audited(harness, AuditOutcome.FAILED, warning);
+    }
+
+    @Test
+    void anActivationWithoutProtocolAndAFailedReExportFailsAtImport() throws IOException {
+        ImportHarness harness = ImportHarness.grpA(temp);
+        harness.exportGroup();
+        activatedWithoutProtocol(harness);
+        harness.exportFails().exportGroup().importApplied(INACTIVE).exportGroup();
+
+        WriteOutcome outcome = failedActivation(harness);
+
+        assertThat(outcome.failure()).hasValueSatisfying(failure -> {
+            assertThat(failure.code()).isEqualTo(ErrorCode.IMPORT_FAILED);
+            assertThat(failure.step()).isEqualTo("import");
+            assertThat(failure.message()).startsWith("StartCLI printed no readable import"
+                + " protocol (" + REASON + ") and the re-export failed: ")
+                .contains("Workflow group not found");
+        });
+        assertThat(outcome.reports()).isEmpty();
+        String warning = "StartCLI printed no readable import protocol (" + REASON + "); the"
+            + " import was not verified; raw output in " + rawOutput(harness, outcome);
+        assertThat(outcome.warnings()).containsExactly(warning);
+        audited(harness, AuditOutcome.FAILED, warning);
     }
 }
