@@ -23,6 +23,9 @@ findings of `reviews/plan-r1.md`:
   rollback/restore re-imports; keep T008/T023 in line.
 Fold in minors m1–m11 and card issues c1–c4 where cheap (re-pin IMC-45/IMC-47 to the revised plan
 commit, keep touch sets in line with any re-cut task). Commit, push, I15, then plan review round 2.
+The review run could not start the plan run (session start refused: this run was started by
+another session while Daniel works over Remote Control): owner action IMC-49 "Start plan run for
+IMC-34" blocks IMC-34 and holds the prompt; Daniel starts the run by hand and moves IMC-49 to Done.
 
 ## Open questions
 - None.
