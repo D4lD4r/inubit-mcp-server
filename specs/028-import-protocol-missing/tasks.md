@@ -93,7 +93,7 @@ classify an unreadable protocol.
   and stderr echo the registered password (masked in `RawOutput`), and keep the NOK, timeout and
   truncated tests unchanged; in `adapter/StaleReportingPortsTest.java` a `ProtocolMissing` passes
   through without a stale mark (D-8). Full suite green.
-- [ ] T007 [P] `application/RawOutputReport.java` per data-model.md `RawOutputReport.write`,
+- [X] T007 [P] `application/RawOutputReport.java` per data-model.md `RawOutputReport.write`,
   `RawOutputReport.format` and contracts/protocol-missing.md §3 (research D-4). Tests first in
   `application/RawOutputReportTest.java`: header and section order; `(empty)`; stdout alone above
   64 KiB with short stderr (stdout gets the unused share); both above 32 KiB (two markers, ≤ 65 536
