@@ -136,7 +136,7 @@ protocol by the verify re-export (FR-003–FR-005).
   node, reason and file path, and no log line of any level contains stdout or stderr text. Update the
   Javadoc of `AuditRecord.details` (`domain/model/AuditRecord.java`, "empty for other tools") to name
   the `protocolWarning.<n>` keys (m10). Leak check.
-- [ ] T011 [US1] Tests first, then `ImportService.send` research D-5 steps 3, 5, 6: re-export differs
+- [X] T011 [US1] Tests first, then `ImportService.send` research D-5 steps 3, 5, 6: re-export differs
   → `verify-<auditId>.diff` written and listed, `IMPORT_FAILED` at `import` with the contracts §2
   message, warning with "was not verified", rollback runs; re-export fails → `IMPORT_FAILED` at
   `import` with the §2 message, rollback runs (US1 sc. 3–4, SC-002). The timeout path keeps writing

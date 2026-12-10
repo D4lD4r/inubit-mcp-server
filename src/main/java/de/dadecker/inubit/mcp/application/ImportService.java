@@ -1359,8 +1359,6 @@ public final class ImportService {
         List<String> reports = new ArrayList<>();
         WriteOutcome.Failure failure = null;
         boolean timedOut = false;
-        // feature 028 (research D-5): an import without a readable protocol, judged by re-export
-        Optional<MissingProtocol> missing = Optional.empty();
         call.step = "import";
         if (plan.repository().isPresent()) {
             try {
@@ -1388,8 +1386,8 @@ public final class ImportService {
                                 "protocol", mismatch.get());
                         }
                     }
-                    case ImportOutcome.ProtocolMissing protocolMissing -> missing = Optional.of(
-                        MissingProtocol.keep(d.rawOutput(), "cli-output-" + auditId
+                    case ImportOutcome.ProtocolMissing protocolMissing -> call.missing =
+                        Optional.of(MissingProtocol.keep(d.rawOutput(), "cli-output-" + auditId
                             + "-import.txt", MissingProtocol.importCall(), node.value(),
                             protocolMissing));
                 }
@@ -1414,9 +1412,12 @@ public final class ImportService {
                 .or(() -> after.flatMap(RepositoryStep.Reread::failure));
             if (unreadable.isPresent()) {
                 if (failure == null) {
-                    failure = new WriteOutcome.Failure(ErrorCode.VERIFY_MISMATCH, "verify",
-                        "The re-export of " + scope.describe() + " failed: "
-                            + unreadable.get());
+                    failure = call.missing.isPresent() ? notVerified(call,
+                        MissingProtocol.Judgement.REEXPORT_FAILED, "the re-export failed: "
+                            + unreadable.get(), warnings)
+                        : new WriteOutcome.Failure(ErrorCode.VERIFY_MISMATCH, "verify",
+                            "The re-export of " + scope.describe() + " failed: "
+                                + unreadable.get());
                 }
             } else {
                 List<String> differences = verify(plan, current.files(), call.reason);
@@ -1427,17 +1428,20 @@ public final class ImportService {
                         warnings.add("StartCLI timed out, but the re-export shows the import;"
                             + " it was verified");
                     }
-                    missing.ifPresent(protocol -> call.protocolWarning(protocol.warning(
+                    call.missing.ifPresent(protocol -> call.protocolWarning(protocol.warning(
                         MissingProtocol.Judgement.VERIFIED), warnings));
                     return success(call, node, plan, auditId, current, after, warnings);
                 }
                 if (failure == null) {
                     String report = report("verify-" + auditId + ".diff", differences);
                     reports.add(report);
-                    failure = new WriteOutcome.Failure(ErrorCode.VERIFY_MISMATCH, "verify",
-                        "The re-export differs from the intended state in "
-                            + differences.stream().filter(line -> line.startsWith("=== "))
-                                .count() + " file(s); see " + report);
+                    failure = call.missing.isPresent() ? notVerified(call,
+                        MissingProtocol.Judgement.DIFFERS, "the re-export differs from the sent"
+                            + " artifacts; see the verify report", warnings)
+                        : new WriteOutcome.Failure(ErrorCode.VERIFY_MISMATCH, "verify",
+                            "The re-export differs from the intended state in "
+                                + differences.stream().filter(line -> line.startsWith("=== "))
+                                    .count() + " file(s); see " + report);
                 }
             }
         }
@@ -1447,6 +1451,20 @@ public final class ImportService {
         Rollback rollback = rollback(call, node, plan, auditId, current, after, account);
         return failed(call, node, plan, auditId, failure, rollback, current, after, reports,
             warnings);
+    }
+
+    /**
+     * Research D-5 steps 3, 5, 6: an import without a readable protocol whose re-export failed or
+     * differs is {@code IMPORT_FAILED} at {@code import} with the message of contracts §2; the
+     * "not verified" warning names the raw-output file.
+     */
+    private WriteOutcome.Failure notVerified(Call call, MissingProtocol.Judgement judgement,
+        String reExport, List<String> warnings) {
+        MissingProtocol protocol = call.missing.orElseThrow();
+        call.protocolWarning(protocol.warning(judgement), warnings);
+        return new WriteOutcome.Failure(ErrorCode.IMPORT_FAILED, "import",
+            "StartCLI printed no readable import protocol (" + protocol.reason() + ") and "
+                + reExport);
     }
 
     /**
@@ -1481,9 +1499,17 @@ public final class ImportService {
             after = Optional.of(new RepositoryStep.Reread(new TreeMap<>(), Map.of(),
                 Optional.of("INTERNAL: " + again.getClass().getSimpleName())));
         }
+        // research D-5 step 6 (T010 review): the raw-output file is named in every result. The
+        // protocol warnings recorded so far belong to a result that was not produced (a VERIFIED
+        // one if success(...) failed); this FAILED call is not verified, which contracts §1
+        // writes alike for every failed judgement of the import call.
+        List<String> warnings = new ArrayList<>();
+        call.protocolWarnings.clear();
+        call.missing.ifPresent(protocol -> call.protocolWarning(protocol.warning(
+            MissingProtocol.Judgement.REEXPORT_FAILED), warnings));
         Rollback rollback = rollback(call, node, plan, auditId, current, after, account);
         return failed(call, node, plan, auditId, failure, rollback, current, after,
-            new ArrayList<>(), new ArrayList<>());
+            new ArrayList<>(), warnings);
     }
 
     private Response success(Call call, NodeId node, Plan plan, UUID auditId,
@@ -2389,6 +2415,11 @@ public final class ImportService {
         String step = "import";
         /** Feature 028 (D-7): the warnings of import calls without a readable protocol. */
         private final List<String> protocolWarnings = new ArrayList<>();
+        /**
+         * Feature 028 (research D-5): the import printed no readable protocol and is judged by
+         * re-export; kept here so that an unexpected failure still names the raw-output file.
+         */
+        Optional<MissingProtocol> missing = Optional.empty();
 
         Call(Operation operation, String node, String reason,
             Optional<String> confirmationCode, Optional<String> mcpClient) {

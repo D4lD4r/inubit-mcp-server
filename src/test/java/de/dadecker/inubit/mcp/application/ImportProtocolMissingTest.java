@@ -13,14 +13,18 @@ import de.dadecker.inubit.mcp.adapter.cli.FakeProcessLauncher;
 import de.dadecker.inubit.mcp.adapter.cli.ScriptedProcessLauncher;
 import de.dadecker.inubit.mcp.domain.model.AuditOutcome;
 import de.dadecker.inubit.mcp.domain.model.AuditRecord;
+import de.dadecker.inubit.mcp.domain.model.ErrorCode;
 import de.dadecker.inubit.mcp.domain.model.WriteOutcome;
+import de.dadecker.inubit.mcp.domain.port.ImportArchivePort;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -34,6 +38,13 @@ import org.slf4j.LoggerFactory;
  * FR-004 warning, the raw output is kept in {@code .reports/cli-output-<auditId>-import.txt}, the
  * audit record carries the warning as {@code protocolWarning.1}, and the log has one WARN line and
  * no stdout or stderr text. Each constructed fixture of T002 once.
+ *
+ * <p>T011 (US1 sc. 3-4, SC-002, FR-005, research D-5 steps 3, 5, 6, contracts §1, §2): with a
+ * differing or failed re-export the import is {@code IMPORT_FAILED} at {@code import} with the
+ * contracts §2 message, the "not verified" warning names the raw-output file, the audit record
+ * carries it as {@code protocolWarning.1}, and the rollback runs. A differing re-export also writes
+ * and lists {@code verify-<auditId>.diff}. An unexpected failure after the import (T010 review)
+ * reports the "not verified" warning, never the "verified" one.
  */
 @Timeout(60)
 class ImportProtocolMissingTest {
@@ -124,6 +135,167 @@ class ImportProtocolMissingTest {
             .doesNotContain(ImportHarness.PASSWORD);
         assertThat(harness.audit.toString()).doesNotContain(ImportHarness.PASSWORD);
         assertThat(logged).noneMatch(text -> text.contains(ImportHarness.PASSWORD));
+    }
+
+    private static final String REASON = "StartCLI printed no import protocol";
+
+    /** The next StartCLI call is an import the fake server applies, without a readable protocol. */
+    private void importWithoutProtocol() {
+        harness.cli.expect("import ").then(spec -> harness.inubit.importArchive(
+            ImportHarness.read(ScriptedProcessLauncher.importFile(spec))))
+            .replying("import_no_protocol");
+    }
+
+    private WriteOutcome failedImport() {
+        ImportService.Response response = harness.service().importArtifacts(
+            harness.group("Change without protocol"));
+        harness.cli.verifyComplete();
+        WriteOutcome outcome = ((ImportService.Response.Completed) response).outcome();
+        assertThat(outcome.outcome()).isEqualTo(WriteOutcome.Outcome.FAILED);
+        assertThat(outcome.commit()).isEmpty();
+        return outcome;
+    }
+
+    /** The contracts §1 warning of a failed import without protocol; asserts the file exists. */
+    private String notVerified(WriteOutcome outcome) {
+        String file = ".reports/cli-output-" + outcome.auditId() + "-import.txt";
+        assertThat(harness.root.resolve(file)).isRegularFile();
+        return "StartCLI printed no readable import protocol (" + REASON + "); the import was"
+            + " not verified; raw output in " + file;
+    }
+
+    private void auditedAsFailedWith(String warning) {
+        AuditRecord record = harness.audit("import_artifacts").getLast();
+        assertThat(record.outcome()).isEqualTo(AuditOutcome.FAILED);
+        assertThat(record.details()).containsExactly(entry("protocolWarning.1", warning));
+    }
+
+    @Test
+    void anImportWithoutProtocolAndADifferingReExportFailsAtImportWithAVerifyReport()
+        throws IOException {
+        harness.inubit.tamperNextImport = new String[] {"xPos=\"140\"", "xPos=\"999\""};
+        harness.exportGroup();
+        importWithoutProtocol();
+        harness.exportGroup().importApplied().exportGroup();
+
+        WriteOutcome outcome = failedImport();
+
+        assertThat(outcome.failure()).contains(new WriteOutcome.Failure(ErrorCode.IMPORT_FAILED,
+            "import", "StartCLI printed no readable import protocol (" + REASON + ") and the"
+                + " re-export differs from the sent artifacts; see the verify report"));
+        String report = ".reports/verify-" + outcome.auditId() + ".diff";
+        assertThat(outcome.reports()).containsExactly(report);
+        assertThat(Files.readString(harness.root.resolve(report))).contains("xPos=\"999\"");
+        String warning = notVerified(outcome);
+        assertThat(outcome.warnings()).containsExactly(warning);
+        assertThat(outcome.rollback()).contains(WriteOutcome.Rollback.SUCCEEDED);
+        assertThat(harness.inubit.imported).as("the import and its rollback").hasSize(2);
+        assertThat(harness.inubit.workflowXml()).doesNotContain("xPos=\"999\"");
+        auditedAsFailedWith(warning);
+    }
+
+    @Test
+    void anImportWithoutProtocolAndAFailedReExportFailsAtImport() throws IOException {
+        harness.exportGroup();
+        importWithoutProtocol();
+        harness.exportFails().exportGroup().importApplied().exportGroup();
+
+        WriteOutcome outcome = failedImport();
+
+        assertThat(outcome.failure()).hasValueSatisfying(failure -> {
+            assertThat(failure.code()).isEqualTo(ErrorCode.IMPORT_FAILED);
+            assertThat(failure.step()).isEqualTo("import");
+            assertThat(failure.message()).startsWith("StartCLI printed no readable import"
+                + " protocol (" + REASON + ") and the re-export failed: ")
+                .contains("Workflow group not found");
+        });
+        assertThat(outcome.reports()).isEmpty();
+        try (Stream<Path> files = Files.list(harness.root.resolve(".reports"))) {
+            assertThat(files).noneMatch(file -> file.getFileName().toString()
+                .startsWith("verify-"));
+        }
+        String warning = notVerified(outcome);
+        assertThat(outcome.warnings()).containsExactly(warning);
+        assertThat(outcome.rollback()).contains(WriteOutcome.Rollback.SUCCEEDED);
+        assertThat(harness.inubit.imported).as("the import and its rollback").hasSize(2);
+        auditedAsFailedWith(warning);
+    }
+
+    /**
+     * T010 review: the import was verified by re-export, then the write-back failed unexpectedly;
+     * the FAILED result and its audit record name the raw-output file as "not verified".
+     */
+    @Test
+    void anUnexpectedFailureAfterAVerifiedImportWithoutProtocolIsNotVerified() {
+        harness.archives = port -> new FailingWriteBack(port);
+        harness.exportGroup();
+        importWithoutProtocol();
+        harness.exportGroup().exportGroup().importApplied().exportGroup();
+
+        WriteOutcome outcome = failedImport();
+
+        assertThat(outcome.failure()).hasValueSatisfying(failure -> {
+            assertThat(failure.code()).isEqualTo(ErrorCode.IMPORT_FAILED);
+            assertThat(failure.step()).isEqualTo("commit");
+            assertThat(failure.message()).contains("unexpected", "IllegalStateException");
+        });
+        String warning = notVerified(outcome);
+        assertThat(outcome.warnings()).containsExactly(warning);
+        auditedAsFailedWith(warning);
+    }
+
+    /** Delegates; throws in the write-back once something was imported (T010 review). */
+    private final class FailingWriteBack implements ImportArchivePort {
+
+        private final ImportArchivePort port;
+
+        FailingWriteBack(ImportArchivePort port) {
+            this.port = port;
+        }
+
+        @Override
+        public Archive assemble(Build build) {
+            return port.assemble(build);
+        }
+
+        @Override
+        public boolean equivalent(String path, byte[] expected, byte[] actual) {
+            return port.equivalent(path, expected, actual);
+        }
+
+        @Override
+        public boolean importedAs(String path, byte[] sent, byte[] server) {
+            return port.importedAs(path, sent, server);
+        }
+
+        @Override
+        public byte[] connectionOrdered(String path, byte[] file) {
+            return port.connectionOrdered(path, file);
+        }
+
+        @Override
+        public boolean differsOnlyInConnectionOrder(String path, byte[] existing,
+            byte[] rendered) {
+            if (!harness.inubit.imported.isEmpty()) {
+                throw new IllegalStateException("boom");
+            }
+            return port.differsOnlyInConnectionOrder(path, existing, rendered);
+        }
+
+        @Override
+        public Optional<String> checkinComment(byte[] file) {
+            return port.checkinComment(file);
+        }
+
+        @Override
+        public Optional<Boolean> active(byte[] file) {
+            return port.active(file);
+        }
+
+        @Override
+        public byte[] withActive(byte[] file, boolean active) {
+            return port.withActive(file, active);
+        }
     }
 
     /**
