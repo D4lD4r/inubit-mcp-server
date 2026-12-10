@@ -96,13 +96,15 @@ public final class NodeDeployer {
      * @param profile the profile every audit record carries
      * @param tagger   the group-scoped tag and its verification
      * @param packages the packages of package-only groups
+     * @param rawOutput keeps the raw output of an import call without a readable protocol
+     *                  (feature 028)
      */
     public record Dependencies(ReleasePlanner planner, ReleaseArchivePort releases,
         ImportArchivePort archives, ArchiveCodecPort codec, Function<NodeId, ImportPort> imports,
         Function<NodeId, TagPort> tags, Function<NodeId, ImportService.Account> accounts,
         BackupStore backups, DeploymentLedger ledger, AuditPort audit, String profile,
         Clock clock, Supplier<UUID> ids, Path root, DiagramGroupTagger tagger,
-        PackageWriter packages) {
+        PackageWriter packages, RawOutputReport rawOutput) {
         public Dependencies {
             Objects.requireNonNull(tagger, "tagger");
             Objects.requireNonNull(packages, "packages");
@@ -120,6 +122,7 @@ public final class NodeDeployer {
             Objects.requireNonNull(clock, "clock");
             Objects.requireNonNull(ids, "ids");
             Objects.requireNonNull(root, "root");
+            Objects.requireNonNull(rawOutput, "rawOutput");
         }
     }
 

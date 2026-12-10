@@ -108,7 +108,7 @@ classify an unreadable protocol.
   restore rows with `(<label>)`); the log line of `keep` in both forms, captured with a logback
   `ListAppender` as in `security/ImportSecretLeakTest.java`, names node, reason and file and contains
   no stdout or stderr text. Needs T007 (`Written`).
-- [ ] T009 `RawOutputReport` into `ImportService.Dependencies` and `NodeDeployer.Dependencies`
+- [X] T009 `RawOutputReport` into `ImportService.Dependencies` and `NodeDeployer.Dependencies`
   (data-model.md "ImportService", "NodeDeployer"): `application/ImportService.java`,
   `application/NodeDeployer.java`, `Wiring.java` (`:713-718`, `:734-744`), both harnesses; the
   secondary constructors build it from `root`. Build green.

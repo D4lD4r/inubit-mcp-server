@@ -429,7 +429,7 @@ public final class DeployHarness {
             new de.dadecker.inubit.mcp.adapter.archive.v81.ArchiveCodec(), this::imports,
             this::tags, node -> new ImportService.Account(OWNER, node.name() + ".example.test"),
             backups, ledger, serviceAudit, "acme", clock, java.util.UUID::randomUUID, root,
-            new DiagramGroupTagger(root), packages()));
+            new DiagramGroupTagger(root), packages(), new RawOutputReport(root)));
     }
 
     /**
@@ -475,7 +475,7 @@ public final class DeployHarness {
             this::imports, this::tags, this::inventory, node -> Optional.of(OWNER),
             node -> new ImportService.Account(OWNER, node.name() + ".example.test"), challenges,
             backups, audit::add, clock, java.util.UUID::randomUUID,
-            Optional.of(deployer(audit::add))));
+            Optional.of(deployer(audit::add)), new RawOutputReport(root)));
     }
 
     /** The package writer below {@link #profileHome} ({@code packages}). */

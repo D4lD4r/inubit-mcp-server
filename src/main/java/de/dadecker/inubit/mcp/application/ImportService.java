@@ -174,6 +174,8 @@ public final class ImportService {
      * @param defaultOwners {@code inventory.owner} of each node
      * @param accounts      the check-in comment identity of each node
      * @param releases      recognises key material in repository files (feature 008)
+     * @param rawOutput     keeps the raw output of an import call without a readable protocol
+     *                      (feature 028)
      */
     public record Dependencies(Path root, String profile, DevelopmentGuard guard,
         Function<NodeId, DevelopmentPolicy> policies, VersionHistoryPort history,
@@ -185,9 +187,12 @@ public final class ImportService {
         Function<NodeId, Optional<String>> defaultOwners,
         Function<NodeId, Account> accounts, WriteChallengeRegistry challenges,
         BackupStore backups, AuditPort audit, Clock clock, Supplier<UUID> ids,
-        Optional<NodeDeployer> deployments) {
+        Optional<NodeDeployer> deployments, RawOutputReport rawOutput) {
 
-        /** Without a stage chain: deployment backups cannot be restored (feature 004). */
+        /**
+         * Without a stage chain: deployment backups cannot be restored (feature 004); raw output
+         * goes below {@code root} (feature 028).
+         */
         public Dependencies(Path root, String profile, DevelopmentGuard guard,
             Function<NodeId, DevelopmentPolicy> policies, VersionHistoryPort history,
             ArtifactInspectorPort inspector, ArtifactCheckService checks, ArchiveCodecPort codec,
@@ -200,7 +205,8 @@ public final class ImportService {
             BackupStore backups, AuditPort audit, Clock clock, Supplier<UUID> ids) {
             this(root, profile, guard, policies, history, inspector, checks, codec, archives,
                 releases, artifacts, imports, tags, inventory, defaultOwners, accounts,
-                challenges, backups, audit, clock, ids, Optional.empty());
+                challenges, backups, audit, clock, ids, Optional.empty(),
+                new RawOutputReport(root));
         }
 
         public Dependencies {
@@ -226,6 +232,7 @@ public final class ImportService {
             Objects.requireNonNull(audit, "audit");
             Objects.requireNonNull(clock, "clock");
             Objects.requireNonNull(ids, "ids");
+            Objects.requireNonNull(rawOutput, "rawOutput");
         }
     }
 

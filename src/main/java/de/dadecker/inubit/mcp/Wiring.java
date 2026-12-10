@@ -73,6 +73,7 @@ import de.dadecker.inubit.mcp.application.PartnerAudit;
 import de.dadecker.inubit.mcp.application.PartnerService;
 import de.dadecker.inubit.mcp.application.ProcessControlService;
 import de.dadecker.inubit.mcp.application.QueueEntryService;
+import de.dadecker.inubit.mcp.application.RawOutputReport;
 import de.dadecker.inubit.mcp.application.ReleaseDiscovery;
 import de.dadecker.inubit.mcp.application.ReleasePlanner;
 import de.dadecker.inubit.mcp.application.ResultLimiter;
@@ -715,7 +716,7 @@ final class Wiring implements AutoCloseable {
                 new BackupStore(backups, clock.clock(), privateFiles), ledger, audit,
                 profile.name(), clock.clock(), UUID::randomUUID, workspace,
                 new DiagramGroupTagger(workspace), new PackageWriter(packages, clock.clock(),
-                    privateFiles)));
+                    privateFiles), new RawOutputReport(workspace)));
             deployer = Optional.of(nodeDeployer);
             DeployService deploy = new DeployService(new DeployService.Dependencies(workspace,
                 deployments, profile.name(), new DeployGuard(chain, targets, group ->
@@ -741,7 +742,8 @@ final class Wiring implements AutoCloseable {
                 gateways::inventory,
                 id -> byId.get(id).inventory().owner(), accounts, challenges,
                 new BackupStore(backups, clock.clock(), privateFiles),
-                audit, clock.clock(), UUID::randomUUID, deployer));
+                audit, clock.clock(), UUID::randomUUID, deployer,
+                new RawOutputReport(workspace)));
         this.importArtifacts = new ImportArtifactsTool(imports);
         this.restoreBackup = new RestoreBackupTool(imports);
         this.setActive = new SetActiveTool(imports);
