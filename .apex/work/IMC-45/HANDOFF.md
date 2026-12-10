@@ -8,6 +8,8 @@ Spec `specs/028-import-protocol-missing/spec.md` at main `294e30d7`; plan and ta
 Gate (T018) at `1e35a7e5`: `mvn -B clean verify` exit 0, 11794 tests (baseline 11741, +53 new),
 0 failures; Python 441 OK. Evidence: `reviews/implementation.md`.
 
+Running now: PR #127 CI (build, windows, CodeQL) — expected duration ~20–25 min (started 12:50); M4 after green CI.
+
 ## Done since last handoff
 - Claim, plan comment, M3. Tasks T001–T018 through `d4ld4r-speckit-duo:implement`; all approved in
   round 1 except T017 (round 2). Full build green after phases 2, 3 and at the gate.
