@@ -1,7 +1,7 @@
 # Handoff — IMC-45 · Executing · 2026-12-10 · execution run 1
 
 ## Status
-Phase 3 (T010–T014) approved. Running now: full build `mvn -B verify` plus Python tests after phase 3 — expected duration ~16 min (started 11:37). Next: T015.
+Phases 1–3 approved; full build after phase 3 green (11792 Java tests vs baseline 11741, Python OK). Running now: T015 (duo loop, ~20–40 min, targeted tests only).
 Branch `claude/028-imc-45-mandate-a` (worktree `inubit-mcp-server-028a`), from `028-import-protocol-missing-plan` at
 `50edf89c`. Spec `specs/028-import-protocol-missing/spec.md` at main `294e30d7`; plan and tasks at
 `ea47ed43` (tasks.md here). Mandate A = T001–T018 (T016 removed).
