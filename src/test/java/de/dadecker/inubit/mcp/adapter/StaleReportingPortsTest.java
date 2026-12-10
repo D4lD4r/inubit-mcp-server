@@ -8,6 +8,7 @@ import de.dadecker.inubit.mcp.domain.model.CliSettingsSnapshot;
 import de.dadecker.inubit.mcp.domain.model.ConfigurationView;
 import de.dadecker.inubit.mcp.domain.model.EntryPart;
 import de.dadecker.inubit.mcp.domain.model.ErrorCode;
+import de.dadecker.inubit.mcp.domain.model.ImportOutcome;
 import de.dadecker.inubit.mcp.domain.model.InubitVersion;
 import de.dadecker.inubit.mcp.domain.model.LibraryEntry;
 import de.dadecker.inubit.mcp.domain.model.LicenseFacts;
@@ -20,6 +21,7 @@ import de.dadecker.inubit.mcp.domain.model.QueueEntries;
 import de.dadecker.inubit.mcp.domain.model.QueueEntryRef;
 import de.dadecker.inubit.mcp.domain.model.RawEntryContent;
 import de.dadecker.inubit.mcp.domain.model.RawEntryContent.PartResult;
+import de.dadecker.inubit.mcp.domain.model.RawOutput;
 import de.dadecker.inubit.mcp.domain.model.ServerLogKind;
 import de.dadecker.inubit.mcp.domain.model.ToolError;
 import de.dadecker.inubit.mcp.domain.model.ToolErrorException;
@@ -581,6 +583,25 @@ class StaleReportingPortsTest {
                 return method.getReturnType() == void.class ? null
                     : answer.apply(method.getName());
             }));
+    }
+
+    @Test
+    void aMissingImportProtocolPassesThroughWithoutAStaleMark() {
+        // feature 028 T006 (research D-8): a missing protocol is a result of the import, not an
+        // unexpected response, so the node is not marked stale
+        ImportOutcome missing = new ImportOutcome.ProtocolMissing(
+            "StartCLI printed no import protocol", new RawOutput("JAVA_HOME is set\n", ""));
+        List<List<Object>> asked = new ArrayList<>();
+        PortSet others = throwingPorts(failure(ErrorCode.NOT_FOUND));
+        ImportPort imports = stale.ports(new PortSet(others.processes(), others.logs(),
+            others.inventory(), others.processControl(), others.artifacts(),
+            answering(ImportPort.class, asked, method -> missing), others.tags(),
+            others.partners())).imports();
+
+        assertThat(imports.importArchive(new byte[] {1}, ImportPort.Mode.WORKFLOW, "jdoe", PERMIT))
+            .isSameAs(missing);
+        assertThat(asked).hasSize(1);
+        assertThat(versions.events()).isEmpty();
     }
 
     @Test

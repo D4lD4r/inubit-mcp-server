@@ -11,13 +11,13 @@ import de.dadecker.inubit.mcp.config.NodeCredentials;
 import de.dadecker.inubit.mcp.config.SourcedValue;
 import de.dadecker.inubit.mcp.domain.model.Capability;
 import de.dadecker.inubit.mcp.domain.model.ErrorCode;
+import de.dadecker.inubit.mcp.domain.model.ImportOutcome;
 import de.dadecker.inubit.mcp.domain.model.ImportProtocol;
 import de.dadecker.inubit.mcp.domain.model.NodeId;
 import de.dadecker.inubit.mcp.domain.model.ToolErrorException;
 import de.dadecker.inubit.mcp.domain.model.WritePermit;
 import de.dadecker.inubit.mcp.domain.port.PrivateFileSystem;
 import de.dadecker.inubit.mcp.domain.port.ImportPort.Mode;
-import de.dadecker.inubit.mcp.infra.Secret;
 import de.dadecker.inubit.mcp.infra.SecretScrubber;
 import de.dadecker.inubit.mcp.testing.FakeStartCli;
 import de.dadecker.inubit.mcp.testing.MutableClock;
@@ -46,7 +46,8 @@ import org.junit.jupiter.api.io.TempDir;
 /**
  * T013 (feature 004, research D-8): the StartCLI import with the recorded protocols — the exact
  * command line, the archive in a private temporary directory that is gone afterwards on every
- * path, the parsed protocol, NOK and timeout.
+ * path, the parsed protocol, NOK and timeout. Feature 028 (T006, research D-2, D-3): exit code 0
+ * without a readable protocol is a missing protocol with the masked raw output.
  */
 @Timeout(30)
 class CliImportRunnerTest {
@@ -78,14 +79,16 @@ class CliImportRunnerTest {
     }
 
     private CliImportRunner runner(ScriptedProcessLauncher cli, PrivateFileSystem files) {
+        // the node's scrubber holds its credentials, as in production (V81PortSet.classifier)
+        SecretScrubber scrubber = new SecretScrubber();
         NodeCredentials credentials = new NodeCredentials(DEV,
             Optional.of(new SourcedValue<>("jdoe", "INUBIT_DEV_USERNAME")),
-            Optional.of(new SourcedValue<>(Secret.of(PASSWORD), "INUBIT_DEV_PASSWORD")),
+            Optional.of(new SourcedValue<>(scrubber.register(PASSWORD), "INUBIT_DEV_PASSWORD")),
             Optional.empty(), Optional.empty());
         return new CliImportRunner(TestNodeConfig.node().cliHome(cliHome)
             .cliJavaHome(Path.of("/opt/jdk-17")).cliExportTimeout(Duration.ofMillis(500)).build(),
             credentials, guard, TestCliRunners.forHost(cli, Map.of("PATH", Platform.searchPath()),
-                new CliResources("acme", files)), new CliOutputClassifier(new SecretScrubber()),
+                new CliResources("acme", files)), new CliOutputClassifier(scrubber),
             tempRoot);
     }
 
@@ -93,6 +96,17 @@ class CliImportRunnerTest {
         try (Stream<Path> files = Files.list(tempRoot)) {
             return files.toList();
         }
+    }
+
+    private static ImportProtocol read(ImportOutcome outcome) {
+        assertThat(outcome).isInstanceOf(ImportOutcome.Read.class);
+        return ((ImportOutcome.Read) outcome).protocol();
+    }
+
+    private ImportOutcome.ProtocolMissing missing(ScriptedProcessLauncher cli) {
+        ImportOutcome outcome = runner(cli).importArchive(ARCHIVE, Mode.WORKFLOW, "jdoe", PERMIT);
+        assertThat(outcome).isInstanceOf(ImportOutcome.ProtocolMissing.class);
+        return (ImportOutcome.ProtocolMissing) outcome;
     }
 
     private static Path importFile(String commandLine) {
@@ -108,8 +122,8 @@ class CliImportRunnerTest {
                 + " --importUser 'jdoe' --returnProtocol$"))
             .replying("import_created").capturingImportFile();
 
-        ImportProtocol protocol = runner(cli).importArchive(ARCHIVE, Mode.WORKFLOW, "jdoe", PERMIT)
-            .protocol();
+        ImportProtocol protocol = read(runner(cli).importArchive(ARCHIVE, Mode.WORKFLOW, "jdoe",
+            PERMIT));
 
         assertThat(protocol.total()).isEqualTo(5);
         assertThat(protocol.created()).hasSize(5);
@@ -219,8 +233,7 @@ class CliImportRunnerTest {
 
         runner.importArchive(ARCHIVE, Mode.WORKFLOW_ACTIVE, "jdoe", PERMIT);
         runner.importArchive(ARCHIVE, Mode.WORKFLOW_INACTIVE, "jdoe", PERMIT);
-        ImportProtocol module = runner.importArchive(ARCHIVE, Mode.MODULE, "OWNERS", PERMIT)
-            .protocol();
+        ImportProtocol module = read(runner.importArchive(ARCHIVE, Mode.MODULE, "OWNERS", PERMIT));
 
         assertThat(module.modified()).containsExactly("SPIKE_C_XSLT-Converter-01");
         cli.verifyComplete();
@@ -252,14 +265,80 @@ class CliImportRunnerTest {
         assertThat(leftovers()).isEmpty();
     }
 
-    @Test
-    void anUnreadableProtocolIsAnImportFailure() throws IOException {
-        ScriptedProcessLauncher cli = new ScriptedProcessLauncher().expect("import ")
-            .replying("JAVA_HOME is set\nPassword: \nsomething else\n", "", 0);
+    // --- feature 028 (T006, research D-2, D-3): a missing protocol is an outcome, not a failure --
 
-        assertThatThrownBy(() -> runner(cli).importArchive(ARCHIVE, Mode.WORKFLOW, "jdoe", PERMIT)).isInstanceOfSatisfying(ToolErrorException.class, e ->
-                assertThat(e.error().code()).isEqualTo(ErrorCode.IMPORT_FAILED));
+    @Test
+    void aPreambleWithoutAProtocolTableIsAMissingProtocolWithTheRawOutput() throws IOException {
+        ScriptedProcessLauncher cli = new ScriptedProcessLauncher().expect("import ")
+            .replying("import_no_protocol");
+
+        ImportOutcome.ProtocolMissing missing = missing(cli);
+
+        assertThat(missing.reason()).isEqualTo("StartCLI printed no import protocol");
+        assertThat(missing.output().stdout())
+            .isEqualTo(FakeProcessLauncher.fixtureText("import_no_protocol.stdout"));
+        assertThat(missing.output().stderr())
+            .isEqualTo(FakeProcessLauncher.fixtureText("import_no_protocol.stderr"));
         assertThat(leftovers()).isEmpty();
+        cli.verifyComplete();
+    }
+
+    @Test
+    void aProtocolWithoutTotalIsAMissingProtocolWithTheRawOutput() throws IOException {
+        ScriptedProcessLauncher cli = new ScriptedProcessLauncher().expect("import ")
+            .replying("import_no_total");
+
+        ImportOutcome.ProtocolMissing missing = missing(cli);
+
+        assertThat(missing.reason()).isEqualTo("The import protocol has no Total line");
+        assertThat(missing.output().stdout())
+            .isEqualTo(FakeProcessLauncher.fixtureText("import_no_total.stdout"));
+        assertThat(missing.output().stderr())
+            .isEqualTo(FakeProcessLauncher.fixtureText("import_no_total.stderr"));
+        assertThat(leftovers()).isEmpty();
+    }
+
+    @Test
+    void aTotalThatDiffersFromTheRowsIsAMissingProtocolWithTheRawOutput() throws IOException {
+        ScriptedProcessLauncher cli = new ScriptedProcessLauncher().expect("import ")
+            .replying("import_total_differs");
+
+        ImportOutcome.ProtocolMissing missing = missing(cli);
+
+        assertThat(missing.reason()).isEqualTo("The import protocol lists 5 rows but Total: 7");
+        assertThat(missing.output().stdout())
+            .isEqualTo(FakeProcessLauncher.fixtureText("import_total_differs.stdout"));
+        assertThat(missing.output().stderr())
+            .isEqualTo(FakeProcessLauncher.fixtureText("import_total_differs.stderr"));
+        assertThat(leftovers()).isEmpty();
+    }
+
+    @Test
+    void emptyOutputWithExitCodeZeroIsAMissingProtocol() throws IOException {
+        ScriptedProcessLauncher cli = new ScriptedProcessLauncher().expect("import ")
+            .replying("", "", 0);
+
+        ImportOutcome.ProtocolMissing missing = missing(cli);
+
+        assertThat(missing.reason()).isEqualTo("StartCLI printed no import protocol");
+        assertThat(missing.output().stdout()).isEmpty();
+        assertThat(missing.output().stderr()).isEmpty();
+        assertThat(leftovers()).isEmpty();
+    }
+
+    @Test
+    void theRawOutputOfAMissingProtocolHasTheRegisteredPasswordMasked() {
+        ScriptedProcessLauncher cli = new ScriptedProcessLauncher().expect("import ")
+            .replying("JAVA_HOME is set\nPassword: \nconnected as jdoe with " + PASSWORD + "\n",
+                "echo " + PASSWORD + "\n", 0);
+
+        ImportOutcome.ProtocolMissing missing = missing(cli);
+
+        assertThat(missing.reason()).isEqualTo("StartCLI printed no import protocol");
+        assertThat(missing.output().stdout()).doesNotContain(PASSWORD)
+            .contains("connected as jdoe with " + SecretScrubber.MASK);
+        assertThat(missing.output().stderr()).doesNotContain(PASSWORD)
+            .contains("echo " + SecretScrubber.MASK);
     }
 
     @Test

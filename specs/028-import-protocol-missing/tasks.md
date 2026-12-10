@@ -81,7 +81,7 @@ classify an unreadable protocol.
   trigger with a readable protocol. Its stale-mark assertions stay unchanged; only the trigger and the
   expected failure message change. Green before and after T006. Record the changed test names in
   `reviews/implementation.md` (SC-005 evidence).
-- [ ] T006 Classification (research D-2, D-3): `adapter/cli/CliImportRunner.java` `protocol(CliResult)`
+- [X] T006 Classification (research D-2, D-3): `adapter/cli/CliImportRunner.java` `protocol(CliResult)`
   returns `ImportOutcome.ProtocolMissing(parser message, RawOutput(mask(stdout), mask(stderr)))` when
   `ImportProtocolParser.parse` throws; masking through the runner's existing
   `CliOutputClassifier` (its private `masked`, `adapter/cli/CliOutputClassifier.java:455-457`, becomes

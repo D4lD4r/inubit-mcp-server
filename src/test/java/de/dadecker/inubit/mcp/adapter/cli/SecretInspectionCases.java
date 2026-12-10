@@ -9,6 +9,7 @@ import de.dadecker.inubit.mcp.config.EffectiveNodeConfig;
 import de.dadecker.inubit.mcp.config.NodeCredentials;
 import de.dadecker.inubit.mcp.config.SourcedValue;
 import de.dadecker.inubit.mcp.domain.model.Capability;
+import de.dadecker.inubit.mcp.domain.model.ImportOutcome;
 import de.dadecker.inubit.mcp.domain.model.ImportProtocol;
 import de.dadecker.inubit.mcp.domain.model.NodeId;
 import de.dadecker.inubit.mcp.domain.model.WritePermit;
@@ -120,8 +121,8 @@ abstract class SecretInspectionCases {
     void theImportPassesNoCredentialOutsideStandardInput() throws IOException {
         FakeStartCli cli = FakeStartCli.replaying(cliHome, "import_created");
 
-        ImportProtocol protocol = imports().importArchive(ARCHIVE, Mode.WORKFLOW, "jdoe", PERMIT)
-            .protocol();
+        ImportProtocol protocol = ((ImportOutcome.Read) imports().importArchive(ARCHIVE,
+            Mode.WORKFLOW, "jdoe", PERMIT)).protocol();
 
         assertThat(protocol.total()).isEqualTo(5);
         inspect(cli);
