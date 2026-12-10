@@ -59,7 +59,7 @@ classify an unreadable protocol.
   `ImportOutcome.ProtocolMissing.reason`, `ImportOutcome.ProtocolMissing.output`, `RawOutput.stdout`,
   `RawOutput.stderr` (non-blank reason; `RawOutput.toString` gives sizes only). Tests first in
   `domain/model/ImportOutcomeTest.java`.
-- [ ] T004 Port and type change, **no behaviour change** (data-model.md `ImportPort.importArchive`,
+- [X] T004 Port and type change, **no behaviour change** (data-model.md `ImportPort.importArchive`,
   research D-1): `domain/port/ImportPort.java` returns `ImportOutcome`; `adapter/cli/CliImportRunner.java`
   `importArchive`/`protocol` return `ImportOutcome.Read` (a parse failure still throws
   `IMPORT_FAILED` as today); `adapter/cli/v81/V81ImportAdapter.java`, `adapter/StaleReportingPorts.java`

@@ -9,6 +9,7 @@ import de.dadecker.inubit.mcp.domain.model.ChangedArtifact;
 import de.dadecker.inubit.mcp.domain.model.CheckFinding;
 import de.dadecker.inubit.mcp.domain.model.DevelopmentPolicy;
 import de.dadecker.inubit.mcp.domain.model.ErrorCode;
+import de.dadecker.inubit.mcp.domain.model.ImportOutcome;
 import de.dadecker.inubit.mcp.domain.model.ImportPreview;
 import de.dadecker.inubit.mcp.domain.model.ImportProtocol;
 import de.dadecker.inubit.mcp.domain.model.ImportScope;
@@ -1368,8 +1369,9 @@ public final class ImportService {
         }
         if (failure == null && plan.archive() != null) {
             try {
-                ImportProtocol protocol = d.imports().apply(node).importArchive(
-                    plan.archive().zip(), plan.mode(), call.owner, call.policy.permit());
+                ImportProtocol protocol = protocolOrFailure(d.imports().apply(node)
+                    .importArchive(plan.archive().zip(), plan.mode(), call.owner,
+                        call.policy.permit()), node);
                 call.step = "protocol";
                 Optional<String> mismatch = protocolMismatch(changes, protocol);
                 if (mismatch.isPresent()) {
@@ -1692,8 +1694,8 @@ public final class ImportService {
                         .toList(), List.of()), call, before, current.raw(),
                 "Rollback of " + plan.verb() + " " + auditId, account, Set.of()));
             try {
-                d.imports().apply(node).importArchive(archive.zip(), plan.rollbackMode(),
-                    call.owner, call.policy.permit());
+                protocolOrFailure(d.imports().apply(node).importArchive(archive.zip(),
+                    plan.rollbackMode(), call.owner, call.policy.permit()), node);
             } catch (ToolErrorException e) {
                 LOG.warn("The rollback import on {} failed: {}", node, e.error().code());
             }
@@ -1755,6 +1757,21 @@ public final class ImportService {
                 "Create the module in the workspace (it is imported with the workflow) or fix"
                     + " the reference").withNode(node));
         }
+    }
+
+    /**
+     * The protocol of {@code outcome}; a missing protocol is thrown as the {@code IMPORT_FAILED}
+     * the 8.1 import adapter threw for it before feature 028 (T004, no behaviour change).
+     */
+    static ImportProtocol protocolOrFailure(ImportOutcome outcome, NodeId node) {
+        return switch (outcome) {
+            case ImportOutcome.Read read -> read.protocol();
+            case ImportOutcome.ProtocolMissing missing -> throw new ToolErrorException(
+                ToolError.of(ErrorCode.IMPORT_FAILED, missing.reason() + " (import on " + node
+                    + ")", "INUBIT refused the archive or StartCLI failed; part of it may have"
+                    + " been imported", "The development tools re-export the scope and roll back"
+                    + " from the backup").withNode(node));
+        };
     }
 
     /** The protocol must name exactly the workflows and modules of the change set (D-8). */

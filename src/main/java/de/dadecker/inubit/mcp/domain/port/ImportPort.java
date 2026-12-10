@@ -1,6 +1,6 @@
 package de.dadecker.inubit.mcp.domain.port;
 
-import de.dadecker.inubit.mcp.domain.model.ImportProtocol;
+import de.dadecker.inubit.mcp.domain.model.ImportOutcome;
 import de.dadecker.inubit.mcp.domain.model.WritePermit;
 
 /**
@@ -37,14 +37,16 @@ public interface ImportPort {
     void checkAvailable();
 
     /**
-     * Imports {@code archive} for {@code owner} and returns INUBIT's protocol. The owner may be
+     * Imports {@code archive} for {@code owner} and returns the outcome: INUBIT's protocol
+     * ({@link ImportOutcome.Read}) or a missing protocol ({@link ImportOutcome.ProtocolMissing},
+     * feature 028, research D-1). The owner may be
      * a user or a user group: INUBIT 8.1 takes both with {@code --importUser} (research D-26).
      *
      * @throws de.dadecker.inubit.mcp.domain.model.ToolErrorException {@code INVALID_INPUT}
      *     before anything is launched; {@code IMPORT_FAILED} if StartCLI reports a failure or an
      *     unreadable protocol; {@code TIMEOUT} (the import may have happened)
      */
-    ImportProtocol importArchive(byte[] archive, Mode mode, String owner, WritePermit permit);
+    ImportOutcome importArchive(byte[] archive, Mode mode, String owner, WritePermit permit);
 
     /**
      * Imports the repository files of {@code archive} (entries relative to

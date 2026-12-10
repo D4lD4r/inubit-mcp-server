@@ -6,7 +6,7 @@ import de.dadecker.inubit.mcp.config.EffectiveNodeConfig;
 import de.dadecker.inubit.mcp.config.NodeCredentials;
 import de.dadecker.inubit.mcp.domain.model.Durations;
 import de.dadecker.inubit.mcp.domain.model.ErrorCode;
-import de.dadecker.inubit.mcp.domain.model.ImportProtocol;
+import de.dadecker.inubit.mcp.domain.model.ImportOutcome;
 import de.dadecker.inubit.mcp.domain.model.ToolError;
 import de.dadecker.inubit.mcp.domain.model.ToolErrorException;
 import de.dadecker.inubit.mcp.domain.model.WritePermit;
@@ -109,7 +109,7 @@ public final class CliImportRunner {
      *     {@code AUTH_FAILED} before anything is written; {@code IMPORT_FAILED},
      *     {@code TIMEOUT} after StartCLI ran
      */
-    public ImportProtocol importArchive(byte[] archive, Mode mode, String owner,
+    public ImportOutcome.Read importArchive(byte[] archive, Mode mode, String owner,
         WritePermit permit) {
         Objects.requireNonNull(archive, "archive");
         Objects.requireNonNull(mode, "mode");
@@ -246,14 +246,14 @@ public final class CliImportRunner {
         return command.flag("--returnProtocol").build();
     }
 
-    private ImportProtocol protocol(CliResult result) {
+    private ImportOutcome.Read protocol(CliResult result) {
         CliOutput output = classifier.parse(result);
         if (result.exitCode() != 0 || !output.nokMessages().isEmpty() || result.truncated()) {
             throw failed("StartCLI reported a failed import on " + server.id() + ": "
                 + reason(result, output));
         }
         try {
-            return ImportProtocolParser.parse(result.stdout());
+            return new ImportOutcome.Read(ImportProtocolParser.parse(result.stdout()));
         } catch (ToolErrorException e) {
             throw failed(e.error().message() + " (import on " + server.id() + ")");
         }

@@ -120,7 +120,8 @@ abstract class SecretInspectionCases {
     void theImportPassesNoCredentialOutsideStandardInput() throws IOException {
         FakeStartCli cli = FakeStartCli.replaying(cliHome, "import_created");
 
-        ImportProtocol protocol = imports().importArchive(ARCHIVE, Mode.WORKFLOW, "jdoe", PERMIT);
+        ImportProtocol protocol = imports().importArchive(ARCHIVE, Mode.WORKFLOW, "jdoe", PERMIT)
+            .protocol();
 
         assertThat(protocol.total()).isEqualTo(5);
         inspect(cli);

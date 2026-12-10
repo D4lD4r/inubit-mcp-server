@@ -1,7 +1,7 @@
 package de.dadecker.inubit.mcp.adapter.cli.v81;
 
 import de.dadecker.inubit.mcp.adapter.cli.CliImportRunner;
-import de.dadecker.inubit.mcp.domain.model.ImportProtocol;
+import de.dadecker.inubit.mcp.domain.model.ImportOutcome;
 import de.dadecker.inubit.mcp.domain.model.WritePermit;
 import de.dadecker.inubit.mcp.domain.port.ImportPort;
 import java.util.Objects;
@@ -33,7 +33,7 @@ public final class V81ImportAdapter implements ImportPort {
     }
 
     @Override
-    public ImportProtocol importArchive(byte[] archive, Mode mode, String owner,
+    public ImportOutcome importArchive(byte[] archive, Mode mode, String owner,
         WritePermit permit) {
         imports.checkAvailable();
         confirmCredentials.run();

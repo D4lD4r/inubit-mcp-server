@@ -108,7 +108,8 @@ class CliImportRunnerTest {
                 + " --importUser 'jdoe' --returnProtocol$"))
             .replying("import_created").capturingImportFile();
 
-        ImportProtocol protocol = runner(cli).importArchive(ARCHIVE, Mode.WORKFLOW, "jdoe", PERMIT);
+        ImportProtocol protocol = runner(cli).importArchive(ARCHIVE, Mode.WORKFLOW, "jdoe", PERMIT)
+            .protocol();
 
         assertThat(protocol.total()).isEqualTo(5);
         assertThat(protocol.created()).hasSize(5);
@@ -218,7 +219,8 @@ class CliImportRunnerTest {
 
         runner.importArchive(ARCHIVE, Mode.WORKFLOW_ACTIVE, "jdoe", PERMIT);
         runner.importArchive(ARCHIVE, Mode.WORKFLOW_INACTIVE, "jdoe", PERMIT);
-        ImportProtocol module = runner.importArchive(ARCHIVE, Mode.MODULE, "OWNERS", PERMIT);
+        ImportProtocol module = runner.importArchive(ARCHIVE, Mode.MODULE, "OWNERS", PERMIT)
+            .protocol();
 
         assertThat(module.modified()).containsExactly("SPIKE_C_XSLT-Converter-01");
         cli.verifyComplete();
