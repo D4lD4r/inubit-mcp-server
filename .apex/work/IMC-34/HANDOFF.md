@@ -1,36 +1,28 @@
-# Handoff — IMC-34 · Planning → Plan review (I15) · 2026-12-10 · run plan-1
+# Handoff — IMC-34 · Plan review → Planning (I16) · 2026-12-10 · run plan-review-1
 
 ## Status
-Plan run (account APEX Executor, attended by Daniel) wrote plan and tasks for feature 028 on branch
-`028-import-protocol-missing-plan` and cut two Draft mandates. Card moved to `Plan review` (I15).
-Next: plan review run, round 1.
+Plan review run, round 1 of 3 (account APEX Verifier, independent of the plan run): verdict
+CHANGES_REQUESTED with 3 major findings in plan, data model and tasks; no spec gap. Card moved back
+to `Planning` (I16). Mandates IMC-45 and IMC-47 stay `Draft`. Next: plan run resolves the findings.
 
 ## Done since last handoff
-- `/speckit-plan`: `specs/028-import-protocol-missing/plan.md`, `research.md` (D-1 … D-11),
-  `data-model.md`, `contracts/protocol-missing.md`, `quickstart.md` (V-1 … V-14).
-- `/speckit-tasks`: `tasks.md`, T001 … T029, test-first.
-- The six minor findings of `reviews/spec-r2.md` folded in: m1 FR-006 judgement per step (research
-  D-6, contracts §1); m2 64 KiB split, stdout then stderr, one marker per cut section (D-4); m3
-  rollback re-import of the import path names its file (D-5); m4 restore manifest and audit carry
-  the warnings – answered "yes" as a technical detail (D-7, Principle VII); m5 constructed fixtures
-  are adapter unit tests, not contract tests (D-9); m6 timeout in the outcome mapping (D-1). The
-  reviewer's note on the verify report (ImportService ~1415) is D-5 step 5.
-- Mandates (Draft, linked to IMC-34 with "Relates"):
-  - IMC-45 Mandate A – adapter outcome and import path, T001–T018, requires none.
-  - IMC-47 Mandate B – deployment path, T019–T029, requires IMC-45 ("is blocked by").
-  Both risk class medium (the Intent's), autonomous within the touch set, offline only, accountable
-  Daniel Decker.
-- Decision in session (Daniel, comment 10131 on IMC-34): cross-Intent overlap with IMC-15's Draft
-  mandates (IMC-43 `ImportHarness`, IMC-41 `ImportSecretLeakTest`/`DeploySecretLeakTest`) – IMC-34
-  first: IMC-41 is blocked by IMC-45 and IMC-47, IMC-43 by IMC-45. Recorded in plan.md "Mandates".
+- Review: `specs/028-import-protocol-missing/reviews/plan-r1.md` on branch
+  `028-import-protocol-missing-plan` (subagent `d4ld4r-speckit-duo:plan-reviewer`, ROUND=1, at
+  `ca871228`), plus the mandate-ready checklist (P2-15) for IMC-45 and IMC-47: met for both, only
+  minor card issues c1–c4.
+- Owner action IMC-48 (start of this run) is Done.
 
 ## Next step
-Plan review run (account APEX Verifier): `d4ld4r-speckit-duo:plan-reviewer` with FEATURE_DIR
-`specs/028-import-protocol-missing`, ROUND=1, on branch `028-import-protocol-missing-plan`; check
-IMC-45 and IMC-47 against the mandate-ready checklist (P2-15). APPROVED: M1 for both, then I7.
-The plan run could not start it (session start refused in a turn resumed by a background event):
-owner action IMC-48 "Start plan review run for IMC-34" blocks IMC-34 and holds the prompt; Daniel
-starts the run by hand and moves IMC-48 to Done (OA2).
+Plan run (account APEX Executor) on branch `028-import-protocol-missing-plan`: resolve the major
+findings of `reviews/plan-r1.md`:
+- M1 – re-cut T004–T006 so every task compiles and ends green (port/type change first, then the
+  classification with the `OwnStaleMarkTest` trigger), or merge them.
+- M2 – implementation task, test first, for the normal WARN log line (contracts §4) on the import
+  path (T010) and the deployment path (T019/T023); narrow or fold T016.
+- M3 – `MissingProtocol.call` (data-model) must carry the `<label>` of contracts §1 for deployment
+  rollback/restore re-imports; keep T008/T023 in line.
+Fold in minors m1–m11 and card issues c1–c4 where cheap (re-pin IMC-45/IMC-47 to the revised plan
+commit, keep touch sets in line with any re-cut task). Commit, push, I15, then plan review round 2.
 
 ## Open questions
 - None.
