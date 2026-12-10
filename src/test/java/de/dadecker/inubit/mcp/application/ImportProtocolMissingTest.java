@@ -45,6 +45,12 @@ import org.slf4j.LoggerFactory;
  * carries it as {@code protocolWarning.1}, and the rollback runs. A differing re-export also writes
  * and lists {@code verify-<auditId>.diff}. An unexpected failure after the import (T010 review)
  * reports the "not verified" warning, never the "verified" one.
+ *
+ * <p>T012 (m3, research D-5 last paragraph, contracts §1 rollback row, §3, §4): a rollback
+ * re-import without a readable protocol keeps its raw output in
+ * {@code .reports/cli-output-<auditId>-rollback.txt}, logs one WARN line, and the FAILED result
+ * and its audit record carry the rollback warning. The rollback state is still decided by the
+ * re-export after it.
  */
 @Timeout(60)
 class ImportProtocolMissingTest {
@@ -219,6 +225,128 @@ class ImportProtocolMissingTest {
         assertThat(outcome.rollback()).contains(WriteOutcome.Rollback.SUCCEEDED);
         assertThat(harness.inubit.imported).as("the import and its rollback").hasSize(2);
         auditedAsFailedWith(warning);
+    }
+
+    /** The next StartCLI call is the rollback re-import: no readable protocol, applied or not. */
+    private void rollbackWithoutProtocol(boolean applied) {
+        if (applied) {
+            importWithoutProtocol();
+        } else {
+            harness.cli.expect("import ").replying("import_no_protocol");
+        }
+    }
+
+    /** The contracts §1 rollback warning; asserts the content of its raw-output file (§3). */
+    private String rollbackWarning(WriteOutcome outcome) throws IOException {
+        String file = ".reports/cli-output-" + outcome.auditId() + "-rollback.txt";
+        assertThat(Files.readString(harness.root.resolve(file))).isEqualTo(
+            "StartCLI printed no readable import protocol: " + REASON + "\n--- stdout ---\n"
+                + FakeProcessLauncher.fixtureText("import_no_protocol.stdout")
+                + "--- stderr ---\n"
+                + FakeProcessLauncher.fixtureText("import_no_protocol.stderr"));
+        return "The rollback re-import printed no readable StartCLI protocol (" + REASON + ");"
+            + " the rollback was decided by re-export; raw output in " + file;
+    }
+
+    /** The contracts §4 WARN line of a missing protocol whose raw output is {@code file}. */
+    private static String missingProtocolLine(String file) {
+        return "StartCLI printed no readable import protocol on " + ImportHarness.DEV.value()
+            + " (" + REASON + "); raw output in " + file;
+    }
+
+    /** Asserts that the log has exactly these missing-protocol lines, each WARN, and no output. */
+    private void loggedMissingProtocol(String... lines) throws IOException {
+        List<ILoggingEvent> missing = logs.list.stream()
+            .filter(event -> event.getFormattedMessage().contains("no readable import protocol"))
+            .toList();
+        assertThat(missing).extracting(ILoggingEvent::getLevel).containsOnly(Level.WARN);
+        assertThat(missing).extracting(ILoggingEvent::getFormattedMessage)
+            .containsExactly(lines);
+        List<String> logged = logs.list.stream().map(ImportProtocolMissingTest::text).toList();
+        outputLines(FakeProcessLauncher.fixtureText("import_no_protocol.stdout"),
+            FakeProcessLauncher.fixtureText("import_no_protocol.stderr"), REASON)
+            .forEach(line -> assertThat(logged)
+                .as("no log line contains the output line %s", line)
+                .noneMatch(text -> text.contains(line)));
+    }
+
+    @Test
+    void aRollbackReImportWithoutProtocolAfterAProtocolMismatchIsDecidedByTheReExport()
+        throws IOException {
+        harness.inubit.extraProtocolRow = "Module-0777";
+        harness.exportGroup().importApplied().exportGroup();
+        rollbackWithoutProtocol(true);
+        harness.exportGroup();
+
+        WriteOutcome outcome = failedImport();
+
+        assertThat(outcome.failure()).hasValueSatisfying(failure -> {
+            assertThat(failure.code()).isEqualTo(ErrorCode.IMPORT_FAILED);
+            assertThat(failure.step()).isEqualTo("protocol");
+            assertThat(failure.message()).contains("Module-0777");
+        });
+        assertThat(outcome.rollback()).contains(WriteOutcome.Rollback.SUCCEEDED);
+        assertThat(harness.inubit.imported).as("the import and its rollback").hasSize(2);
+        assertThat(harness.inubit.workflowXml()).contains("xPos=\"120\"")
+            .doesNotContain("xPos=\"140\"");
+        String warning = rollbackWarning(outcome);
+        assertThat(outcome.warnings()).containsExactly(warning);
+        assertThat(outcome.reports()).isEmpty();
+        assertThat(harness.root.resolve(".reports/cli-output-" + outcome.auditId()
+            + "-import.txt")).as("the import had a protocol").doesNotExist();
+        auditedAsFailedWith(warning);
+        loggedMissingProtocol(missingProtocolLine(".reports/cli-output-" + outcome.auditId()
+            + "-rollback.txt"));
+    }
+
+    @Test
+    void anImportAndItsRollbackWithoutProtocolCarryBothWarnings() throws IOException {
+        harness.inubit.tamperNextImport = new String[] {"xPos=\"140\"", "xPos=\"999\""};
+        harness.exportGroup();
+        importWithoutProtocol();
+        harness.exportGroup();
+        rollbackWithoutProtocol(true);
+        harness.exportGroup();
+
+        WriteOutcome outcome = failedImport();
+
+        assertThat(outcome.failure()).hasValueSatisfying(failure -> {
+            assertThat(failure.code()).isEqualTo(ErrorCode.IMPORT_FAILED);
+            assertThat(failure.step()).isEqualTo("import");
+        });
+        assertThat(outcome.reports()).containsExactly(".reports/verify-" + outcome.auditId()
+            + ".diff");
+        assertThat(outcome.rollback()).contains(WriteOutcome.Rollback.SUCCEEDED);
+        String imported = notVerified(outcome);
+        String rolledBack = rollbackWarning(outcome);
+        assertThat(outcome.warnings()).containsExactly(imported, rolledBack);
+        AuditRecord record = harness.audit("import_artifacts").getLast();
+        assertThat(record.outcome()).isEqualTo(AuditOutcome.FAILED);
+        assertThat(record.details()).containsExactly(entry("protocolWarning.1", imported),
+            entry("protocolWarning.2", rolledBack));
+        loggedMissingProtocol(
+            missingProtocolLine(".reports/cli-output-" + outcome.auditId() + "-import.txt"),
+            missingProtocolLine(".reports/cli-output-" + outcome.auditId() + "-rollback.txt"));
+    }
+
+    @Test
+    void aRollbackReImportWithoutProtocolThatRestoredNothingFailed() throws IOException {
+        harness.inubit.extraProtocolRow = "Module-0777";
+        harness.exportGroup().importApplied().exportGroup();
+        rollbackWithoutProtocol(false);
+        harness.exportGroup();
+
+        WriteOutcome outcome = failedImport();
+
+        assertThat(outcome.rollback()).as("decided by the re-export")
+            .contains(WriteOutcome.Rollback.FAILED);
+        assertThat(outcome.failure().orElseThrow().message())
+            .contains("the rollback failed: the backup " + outcome.auditId() + " is kept");
+        String warning = rollbackWarning(outcome);
+        assertThat(outcome.warnings()).containsExactly(warning);
+        auditedAsFailedWith(warning);
+        loggedMissingProtocol(missingProtocolLine(".reports/cli-output-" + outcome.auditId()
+            + "-rollback.txt"));
     }
 
     /**

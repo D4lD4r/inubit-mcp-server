@@ -1294,17 +1294,24 @@ public final class ImportService {
     /**
      * The outcome of a rollback: the one of the workflows and modules ({@code artifacts}) and
      * the state its verification saw, if it ran, and the one of the repository files, if the
-     * call sent any (feature 008, research D-8 step 4).
+     * call sent any (feature 008, research D-8 step 4); and the rollback re-import's missing
+     * protocol, if it printed none (feature 028, m3).
      */
     private record Rollback(WriteOutcome.Rollback artifacts,
-        Optional<SortedMap<String, byte[]>> seen, Optional<RepositoryStep.Rollback> repository) {
+        Optional<SortedMap<String, byte[]>> seen, Optional<RepositoryStep.Rollback> repository,
+        Optional<MissingProtocol> missingProtocol) {
 
         static Rollback of(WriteOutcome.Rollback artifacts) {
-            return new Rollback(artifacts, Optional.empty(), Optional.empty());
+            return of(artifacts, Optional.empty());
+        }
+
+        static Rollback of(WriteOutcome.Rollback artifacts,
+            Optional<MissingProtocol> missingProtocol) {
+            return new Rollback(artifacts, Optional.empty(), Optional.empty(), missingProtocol);
         }
 
         Rollback with(Optional<RepositoryStep.Rollback> repository) {
-            return new Rollback(artifacts, seen, repository);
+            return new Rollback(artifacts, seen, repository, missingProtocol);
         }
 
         /** {@code FAILED} if either failed, else {@code SUCCEEDED} if either ran. */
@@ -1632,6 +1639,9 @@ public final class ImportService {
         Optional<RepositoryStep.Reread> after, List<String> reports, List<String> warnings) {
         ChangeSet changes = plan.changes();
         WriteOutcome.Rollback rollback = outcome.state();
+        // feature 028 (m3, contracts §1): the rollback re-import printed no readable protocol
+        outcome.missingProtocol().ifPresent(protocol -> call.protocolWarning(protocol.warning(
+            MissingProtocol.Judgement.DECIDED_BY_REEXPORT), warnings));
         // the repository state the call left, as the last re-export saw it
         Optional<RepositoryStep.Reread> seen = outcome.repository()
             .map(RepositoryStep.Rollback::seen).or(() -> after);
@@ -1708,7 +1718,9 @@ public final class ImportService {
 
     /**
      * Research D-10, D-25: the modified artifacts go back to the backup's state with the
-     * target's current secrets, if they changed; verified by another export.
+     * target's current secrets, if they changed; verified by another export. A re-import
+     * without a readable protocol keeps its raw output (feature 028, m3); the state is decided
+     * by the export all the same.
      */
     private Rollback rollbackArtifacts(Call call, NodeId node, Plan plan, UUID auditId,
         Exported current, Account account) {
@@ -1718,6 +1730,7 @@ public final class ImportService {
         if (existing.isEmpty()) {
             return Rollback.of(WriteOutcome.Rollback.NOT_NEEDED);
         }
+        Optional<MissingProtocol> missing = Optional.empty();
         try {
             ImportScope scope = changes.scope();
             List<byte[]> backup = artifactExports(auditId.toString());
@@ -1737,21 +1750,26 @@ public final class ImportService {
                         .toList(), List.of()), call, before, current.raw(),
                 "Rollback of " + plan.verb() + " " + auditId, account, Set.of()));
             try {
-                protocolOrFailure(d.imports().apply(node).importArchive(archive.zip(),
-                    plan.rollbackMode(), call.owner, call.policy.permit()), node);
+                if (d.imports().apply(node).importArchive(archive.zip(), plan.rollbackMode(),
+                    call.owner, call.policy.permit())
+                    instanceof ImportOutcome.ProtocolMissing protocolMissing) {
+                    missing = Optional.of(MissingProtocol.keep(d.rawOutput(), "cli-output-"
+                        + auditId + "-rollback.txt", MissingProtocol.rollbackCall(),
+                        node.value(), protocolMissing));
+                }
             } catch (ToolErrorException e) {
                 LOG.warn("The rollback import on {} failed: {}", node, e.error().code());
             }
             Exported after = export(node, changes);
             if (after.failure().isPresent()) {
-                return Rollback.of(WriteOutcome.Rollback.FAILED);
+                return Rollback.of(WriteOutcome.Rollback.FAILED, missing);
             }
             return new Rollback(sameState(existing, before, after.files())
                 ? WriteOutcome.Rollback.SUCCEEDED : WriteOutcome.Rollback.FAILED,
-                Optional.of(after.files()), Optional.empty());
+                Optional.of(after.files()), Optional.empty(), missing);
         } catch (RuntimeException e) {
             LOG.error("The rollback on {} failed", node, e);
-            return Rollback.of(WriteOutcome.Rollback.FAILED);
+            return Rollback.of(WriteOutcome.Rollback.FAILED, missing);
         }
     }
 

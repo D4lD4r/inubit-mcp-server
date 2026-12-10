@@ -142,7 +142,7 @@ protocol by the verify re-export (FR-003–FR-005).
   `import` with the §2 message, rollback runs (US1 sc. 3–4, SC-002). The timeout path keeps writing
   no verify report (assert the existing `ImportRollbackTest.aTimeoutIsDecidedByTheReExport`
   unchanged). Audit record FAILED with `protocolWarning.1`.
-- [ ] T012 [US1] Rollback re-import without protocol (m3, research D-5 last paragraph): tests first
+- [X] T012 [US1] Rollback re-import without protocol (m3, research D-5 last paragraph): tests first
   (an import that fails at `protocol` or with a differing re-export, whose rollback re-import replays
   `import_no_protocol`), then `ImportService.rollbackArtifacts` keeps the outcome (replacing the mechanical T004
   mapping there), writes
