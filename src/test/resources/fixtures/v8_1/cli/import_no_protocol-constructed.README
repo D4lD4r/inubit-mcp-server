@@ -1,0 +1,5 @@
+CONSTRUCTED – adapter handling of unreadable output; no claim about the StartCLI 8.1.16 format
+Hand-written fixture for the adapter's missing-protocol classification (feature 028, research
+D-9, tasks.md T002): the preamble of import_modified.stdout and nothing after it, no protocol table
+and no Total line, exit 0 (the IMC-34 case: an import that ends without a readable protocol).
+stderr as in import_modified.stderr.
