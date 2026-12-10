@@ -175,7 +175,7 @@ three tools).
   SC-004).
 - T016 *(removed in plan revision r1, M2: the log assertions of US4 sc. 4 are test-first parts of
   T008, T010, T012 and T014; the ID stays so later IDs keep their numbers)*
-- [ ] T017 [US4] Descriptions and docs (research D-10, contracts §6): sentence appended to
+- [X] T017 [US4] Descriptions and docs (research D-10, contracts §6): sentence appended to
   `DESCRIPTION` in `mcp/tools/ImportArtifactsTool.java`, `mcp/tools/SetActiveTool.java`,
   `mcp/tools/RestoreBackupTool.java` (covers both backup kinds); `docs/tools.md` mirrors them
   verbatim and its development intro (step 9 `:4033`, failure model `:4047-4068`) and the

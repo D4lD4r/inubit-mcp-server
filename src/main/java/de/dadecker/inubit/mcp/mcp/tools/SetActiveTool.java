@@ -21,7 +21,9 @@ import java.util.Objects;
 public final class SetActiveTool implements ToolHandler {
 
     static final String DESCRIPTION = "Activate or deactivate ONE workflow on ONE development"
-        + " {node} (INUBIT creates a new version).";
+        + " {node} (INUBIT creates a new version). If StartCLI prints no readable import"
+        + " protocol, the import is judged by the verify re-export and reported with a warning"
+        + " that names the raw-output file.";
 
     private final ImportService service;
 

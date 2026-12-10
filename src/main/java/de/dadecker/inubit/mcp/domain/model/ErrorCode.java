@@ -7,7 +7,9 @@ package de.dadecker.inubit.mcp.domain.model;
  * {@link #NOT_DEVELOPMENT} (the node is not a development stage), {@link #CONFLICT} (the server
  * changed since the base export, or a workflow is in Workbench edit mode),
  * {@link #SECRET_UNRESOLVED} (a secret placeholder has no value on the target),
- * {@link #IMPORT_FAILED} (StartCLI's import failed or its protocol did not match),
+ * {@link #IMPORT_FAILED} (StartCLI's import failed or its protocol did not match; feature 028: an
+ * import of {@code import_artifacts}, {@code set_active} or the restore of a development backup
+ * that printed no readable protocol only if its verify re-export differs or failed),
  * {@link #VERIFY_MISMATCH} (the re-export differs from the intended state) and
  * {@link #E2E_FORBIDDEN} (end-to-end tests are not allowed on the node).
  *

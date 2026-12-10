@@ -43,8 +43,8 @@ public interface ImportPort {
      * a user or a user group: INUBIT 8.1 takes both with {@code --importUser} (research D-26).
      *
      * @throws de.dadecker.inubit.mcp.domain.model.ToolErrorException {@code INVALID_INPUT}
-     *     before anything is launched; {@code IMPORT_FAILED} if StartCLI reports a failure or an
-     *     unreadable protocol; {@code TIMEOUT} (the import may have happened)
+     *     before anything is launched; {@code IMPORT_FAILED} if StartCLI reports a failure;
+     *     {@code TIMEOUT} (the import may have happened)
      */
     ImportOutcome importArchive(byte[] archive, Mode mode, String owner, WritePermit permit);
 

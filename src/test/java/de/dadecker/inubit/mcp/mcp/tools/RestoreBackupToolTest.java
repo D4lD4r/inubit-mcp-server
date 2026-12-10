@@ -24,6 +24,9 @@ import tools.jackson.databind.json.JsonMapper;
  * T019 (feature 004, contracts/mcp-tools-delta.md): {@code restore_backup} over MCP —
  * destructive annotations, the contract description and input schema, the challenge and the
  * result as structured content validated against the output schema, refusals as tool errors.
+ *
+ * <p>T017 (feature 028, contracts/protocol-missing.md §6): the description says how an import
+ * without a readable StartCLI protocol is judged.
  */
 @Timeout(120)
 class RestoreBackupToolTest {
@@ -33,7 +36,8 @@ class RestoreBackupToolTest {
         + " development call or deployment on ONE node, limited to the artifacts that call"
         + " changed; same checks, conflict detection, verification and rollback. A deployment"
         + " backup is restored on its node of the target group, always after a preview with a"
-        + " code.";
+        + " code. If StartCLI prints no readable import protocol, the import is judged by the"
+        + " verify re-export and reported with a warning that names the raw-output file.";
 
     @TempDir
     Path temp;
