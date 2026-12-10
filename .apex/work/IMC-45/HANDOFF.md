@@ -1,7 +1,7 @@
 # Handoff — IMC-45 · Executing · 2026-12-10 · execution run 1
 
 ## Status
-Phases 1–3 approved; full build after phase 3 green (11792 Java tests vs baseline 11741, Python OK). Running now: T015 (duo loop, ~20–40 min, targeted tests only).
+Last approved: T015 (943edeab). Running now: T017 (duo loop, ~20–40 min, targeted tests only).
 Branch `claude/028-imc-45-mandate-a` (worktree `inubit-mcp-server-028a`), from `028-import-protocol-missing-plan` at
 `50edf89c`. Spec `specs/028-import-protocol-missing/spec.md` at main `294e30d7`; plan and tasks at
 `ea47ed43` (tasks.md here). Mandate A = T001–T018 (T016 removed).
@@ -22,6 +22,7 @@ Branch `claude/028-imc-45-mandate-a` (worktree `inubit-mcp-server-028a`), from `
 - T012 approved (round 1, 2 minor)
 - T013 approved (round 1, 0 minor)
 - T014 approved (round 1, 2 minor)
+- T015 approved (round 1, 2 minor)
 
 ## Next step
 Continue the duo loop with the first unchecked task of T002–T018 in tasks.md (`d4ld4r-speckit-duo:implement`).
