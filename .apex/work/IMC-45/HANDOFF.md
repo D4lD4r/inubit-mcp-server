@@ -1,7 +1,7 @@
 # Handoff — IMC-45 · Executing · 2026-12-10 · execution run 1
 
 ## Status
-T001–T018 approved; PR #127 opened. CI: build and CodeQL green, windows red (4 failures in CliImportRunnerTest and ImportProtocolMissingTest, import_no_total/import_total_differs cases). Running now: fix through the duo loop (~20–30 min), then CI again (~22 min).
+T001–T018 approved; PR #127 opened. CI: build and CodeQL green, windows red (4 failures in CliImportRunnerTest and ImportProtocolMissingTest, import_no_total/import_total_differs cases). Running now: PR #127 CI after the Windows test fix (CI-WIN, review approved) — expected duration ~22 min (started 13:15); M4 after green CI.
 Branch `claude/028-imc-45-mandate-a` (worktree `inubit-mcp-server-028a`), from `028-import-protocol-missing-plan` at
 `50edf89c`. Spec `specs/028-import-protocol-missing/spec.md` at main `294e30d7`; plan and tasks at
 `ea47ed43` (tasks.md here). Mandate A = T001–T018 (T016 removed).

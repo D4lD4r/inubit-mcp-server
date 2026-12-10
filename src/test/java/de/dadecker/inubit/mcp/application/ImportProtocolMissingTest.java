@@ -17,6 +17,7 @@ import de.dadecker.inubit.mcp.domain.model.AuditRecord;
 import de.dadecker.inubit.mcp.domain.model.ErrorCode;
 import de.dadecker.inubit.mcp.domain.model.WriteOutcome;
 import de.dadecker.inubit.mcp.domain.port.ImportArchivePort;
+import de.dadecker.inubit.mcp.testing.Platform;
 import java.io.IOException;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
@@ -124,7 +125,7 @@ class ImportProtocolMissingTest {
         assertThat(outcome.reports()).as("the raw-output file is named by the warning only")
             .isEmpty();
 
-        String stdout = FakeProcessLauncher.fixtureText(fixture + ".stdout");
+        String stdout = hostStdout(fixture);
         String stderr = FakeProcessLauncher.fixtureText(fixture + ".stderr");
         assertThat(Files.readString(harness.root.resolve(file))).isEqualTo(
             "StartCLI printed no readable import protocol: " + reason + "\n--- stdout ---\n"
@@ -555,6 +556,16 @@ class ImportProtocolMissingTest {
         assertThat(outcome.rollback()).contains(WriteOutcome.Rollback.SUCCEEDED);
         assertThat(harness.inubit.imported).as("the import and its rollback").hasSize(2);
         auditedAsFailedWith(warning);
+    }
+
+    /**
+     * The fixture's stdout as {@code CliRunner} reads it on this host: unchanged on macOS and
+     * Linux; on Windows {@code OutputDecoder} turns CRLF into LF (feature 013, FR-006), and the
+     * constructed protocol fixtures keep INUBIT's CRLF row ends.
+     */
+    private static String hostStdout(String fixture) {
+        String stdout = FakeProcessLauncher.fixtureText(fixture + ".stdout");
+        return Platform.windows() ? stdout.replace("\r\n", "\n") : stdout;
     }
 
     /**

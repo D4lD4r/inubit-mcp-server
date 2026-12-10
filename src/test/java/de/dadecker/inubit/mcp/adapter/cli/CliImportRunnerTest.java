@@ -74,6 +74,16 @@ class CliImportRunnerTest {
         FakeStartCli.install(cliHome);
     }
 
+    /**
+     * The fixture's stdout as {@code CliRunner} reads it on this host: unchanged on macOS and
+     * Linux; on Windows {@code OutputDecoder} turns CRLF into LF (feature 013, FR-006), and the
+     * constructed protocol fixtures keep INUBIT's CRLF row ends.
+     */
+    private static String hostStdout(String fixture) {
+        String stdout = FakeProcessLauncher.fixtureText(fixture + ".stdout");
+        return Platform.windows() ? stdout.replace("\r\n", "\n") : stdout;
+    }
+
     private CliImportRunner runner(ScriptedProcessLauncher cli) {
         return runner(cli, PrivateFiles.forHost());
     }
@@ -276,7 +286,7 @@ class CliImportRunnerTest {
 
         assertThat(missing.reason()).isEqualTo("StartCLI printed no import protocol");
         assertThat(missing.output().stdout())
-            .isEqualTo(FakeProcessLauncher.fixtureText("import_no_protocol.stdout"));
+            .isEqualTo(hostStdout("import_no_protocol"));
         assertThat(missing.output().stderr())
             .isEqualTo(FakeProcessLauncher.fixtureText("import_no_protocol.stderr"));
         assertThat(leftovers()).isEmpty();
@@ -292,7 +302,7 @@ class CliImportRunnerTest {
 
         assertThat(missing.reason()).isEqualTo("The import protocol has no Total line");
         assertThat(missing.output().stdout())
-            .isEqualTo(FakeProcessLauncher.fixtureText("import_no_total.stdout"));
+            .isEqualTo(hostStdout("import_no_total"));
         assertThat(missing.output().stderr())
             .isEqualTo(FakeProcessLauncher.fixtureText("import_no_total.stderr"));
         assertThat(leftovers()).isEmpty();
@@ -307,7 +317,7 @@ class CliImportRunnerTest {
 
         assertThat(missing.reason()).isEqualTo("The import protocol lists 5 rows but Total: 7");
         assertThat(missing.output().stdout())
-            .isEqualTo(FakeProcessLauncher.fixtureText("import_total_differs.stdout"));
+            .isEqualTo(hostStdout("import_total_differs"));
         assertThat(missing.output().stderr())
             .isEqualTo(FakeProcessLauncher.fixtureText("import_total_differs.stderr"));
         assertThat(leftovers()).isEmpty();
