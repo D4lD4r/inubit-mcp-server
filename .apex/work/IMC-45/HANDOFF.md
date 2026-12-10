@@ -37,6 +37,8 @@ Continue the duo loop with the first unchecked task of T002–T018 in tasks.md (
   (ImportHarness.java, ImportSecretLeakTest.java).
 
 ## Tried and discarded
+- Comparing the missing-protocol raw stdout with the raw CRLF fixture bytes: on Windows `OutputDecoder`
+  turns CRLF into LF (feature 013); the tests now expect the host-decoded text (CI-WIN).
 - None yet.
 
 ## Assumptions, risks, gotchas
