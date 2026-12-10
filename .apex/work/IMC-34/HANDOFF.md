@@ -1,31 +1,31 @@
-# Handoff — IMC-34 · Plan review → Planning (I16) · 2026-12-10 · run plan-review-1
+# Handoff — IMC-34 · Planning → Plan review (I15) · 2026-12-10 · run plan-2
 
 ## Status
-Plan review run, round 1 of 3 (account APEX Verifier, independent of the plan run): verdict
-CHANGES_REQUESTED with 3 major findings in plan, data model and tasks; no spec gap. Card moved back
-to `Planning` (I16). Mandates IMC-45 and IMC-47 stay `Draft`. Next: plan run resolves the findings.
+Plan run 2 (account APEX Executor) resolved the findings of plan review round 1 on branch
+`028-import-protocol-missing-plan` (commit `ea47ed43`) and moved IMC-34 to `Plan review` (I15).
+Mandates IMC-45 (A, T001–T018) and IMC-47 (B, T019–T029) stay `Draft`, re-pinned to `ea47ed43`.
+Next: plan review round 2.
 
 ## Done since last handoff
-- Review: `specs/028-import-protocol-missing/reviews/plan-r1.md` on branch
-  `028-import-protocol-missing-plan` (subagent `d4ld4r-speckit-duo:plan-reviewer`, ROUND=1, at
-  `ca871228`), plus the mandate-ready checklist (P2-15) for IMC-45 and IMC-47: met for both, only
-  minor card issues c1–c4.
-- Owner action IMC-48 (start of this run) is Done.
+- M1: phase 2 re-cut so each task ends green — T004 port/type change without behaviour change
+  (callers map `ProtocolMissing` to today's `IMPORT_FAILED`), T005 stale-mark trigger of its own
+  (before classification), T006 classification in `CliImportRunner`.
+- M2: `MissingProtocol.keep` (T008, test first) writes the raw-output file and the contracts §4 WARN
+  line; asserted per path in T010, T012, T014, T019, T023, T024, T028. T016 removed (ID kept).
+- M3: `MissingProtocol.call` carries `<k> (<label>)` for deployment re-imports; factories in the
+  data model.
+- Minors: m1 (T008 after T007), m2 (`Restored.missingProtocol`), m3 (`Written.Kept`), m4 (mask via the
+  classifier, no constructor change, `V81PortSet` out of the touch set), m5 (residual risk in D-3 and
+  Principle II row), m6 (`<case>-constructed.README`), m7 (quickstart V-5), m8 (FR-010 restore case
+  in T028), m9 (FR-012 note in T029), m10 (`AuditRecord` Javadoc, touch set A), m11 (FR-002 in D-1).
+- Cards: c1 re-pinned to `ea47ed43`, c2 state text dropped, c3 `RestoreBackupTool.java` removed from
+  the shared list (A only), c4 `**Requires:**` bold. Touch set A gains `CliOutputClassifier.java`,
+  `AuditRecord.java`, `T/adapter/StaleReportingPortsTest.java`, fixture glob incl. README.
 
 ## Next step
-Plan run (account APEX Executor) on branch `028-import-protocol-missing-plan`: resolve the major
-findings of `reviews/plan-r1.md`:
-- M1 – re-cut T004–T006 so every task compiles and ends green (port/type change first, then the
-  classification with the `OwnStaleMarkTest` trigger), or merge them.
-- M2 – implementation task, test first, for the normal WARN log line (contracts §4) on the import
-  path (T010) and the deployment path (T019/T023); narrow or fold T016.
-- M3 – `MissingProtocol.call` (data-model) must carry the `<label>` of contracts §1 for deployment
-  rollback/restore re-imports; keep T008/T023 in line.
-Fold in minors m1–m11 and card issues c1–c4 where cheap (re-pin IMC-45/IMC-47 to the revised plan
-commit, keep touch sets in line with any re-cut task). Commit, push, I15, then plan review round 2.
-The review run could not start the plan run (session start refused: this run was started by
-another session while Daniel works over Remote Control): owner action IMC-49 "Start plan run for
-IMC-34" blocks IMC-34 and holds the prompt; Daniel starts the run by hand and moves IMC-49 to Done.
+Plan review run, round 2 (account APEX Verifier) on branch `028-import-protocol-missing-plan`:
+`d4ld4r-speckit-duo:plan-reviewer` with ROUND=2 plus the mandate-ready checklist for IMC-45 and
+IMC-47. Queued for the run launcher as `IMC-34-plan-review` (see the handover comment on IMC-34).
 
 ## Open questions
 - None.
