@@ -28,6 +28,9 @@ Next: plan review run, round 1.
 Plan review run (account APEX Verifier): `d4ld4r-speckit-duo:plan-reviewer` with FEATURE_DIR
 `specs/028-import-protocol-missing`, ROUND=1, on branch `028-import-protocol-missing-plan`; check
 IMC-45 and IMC-47 against the mandate-ready checklist (P2-15). APPROVED: M1 for both, then I7.
+The plan run could not start it (session start refused in a turn resumed by a background event):
+owner action IMC-48 "Start plan review run for IMC-34" blocks IMC-34 and holds the prompt; Daniel
+starts the run by hand and moves IMC-48 to Done (OA2).
 
 ## Open questions
 - None.
