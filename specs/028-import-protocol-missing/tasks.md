@@ -23,8 +23,9 @@ as "leak check".
 **Reviews**: each task goes through the duo implementer → task-reviewer loop
 (`/d4ld4r-speckit-duo:implement`); decisions go to `specs/028-import-protocol-missing/reviews/`.
 
-**Mandates** (plan.md "Mandates"): **A** = T001–T018 (phases 1–4), **B** = T019–T029 (phases 5–7),
-B requires A released. Each mandate is one PR.
+**Mandates** (plan.md "Mandates"): **A** (IMC-45) = T001–T018 (phases 1–4), **B** (IMC-47) =
+T019–T029 (phases 5–7), B requires A released. Each mandate is one PR. IMC-15's IMC-41 and IMC-43
+wait for these mandates on shared test files (plan.md "Mandates", decision 2026-12-10).
 
 ## Format: `[ID] [P?] [Story] Description`
 

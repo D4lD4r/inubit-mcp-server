@@ -177,8 +177,8 @@ contact**; accountable human Daniel Decker (Product Engineer).
 
 | Mandate | Tasks | Stories / FR | Requires |
 |---|---|---|---|
-| **A – adapter outcome and import path** | T001–T018 (phases 1–4) | US1, US4, US5 sc. 1–2; FR-001–FR-005, FR-008–FR-012 for the import path | – |
-| **B – deployment path** | T019–T029 (phases 5–7) | US2, US3, US5 sc. 3; FR-006–FR-012 for the deployment path | A released |
+| **A – adapter outcome and import path** (IMC-45) | T001–T018 (phases 1–4) | US1, US4, US5 sc. 1–2; FR-001–FR-005, FR-008–FR-012 for the import path | – |
+| **B – deployment path** (IMC-47) | T019–T029 (phases 5–7) | US2, US3, US5 sc. 3; FR-006–FR-012 for the deployment path | A (IMC-45) released |
 
 Touch sets (P2-18; paths and globs covering every file the tasks name; `M` =
 `src/main/java/de/dadecker/inubit/mcp`, `T` = `src/test/java/de/dadecker/inubit/mcp`):
@@ -234,7 +234,13 @@ Shared hotspots, listed one by one: `M/application/ImportService.java`,
 `M/application/NodeDeployer.java`, `M/application/MissingProtocol.java`,
 `T/application/DeployHarness.java`, `T/mcp/tools/DevelopmentToolsReferenceTest.java`,
 `docs/tools.md`, `CHANGELOG.md`, `specs/028-import-protocol-missing/reviews/implementation.md` – all
-sequenced by B requires A; no parallel mandate on the same file, no cycle. Known unknowns: the
+sequenced by B requires A; no parallel mandate on the same file, no cycle.
+
+Across Intents (DAG over all ready and drafted mandates): the Draft mandates of IMC-15 (feature 027)
+change files of this touch set – IMC-43 the `ImportHarness` constructor (`T/application/ImportHarness.java`),
+IMC-41 `T/security/ImportSecretLeakTest.java` and `T/security/DeploySecretLeakTest.java`. Decision
+in session (Daniel, 2026-12-10, comment on IMC-34): IMC-34 first – IMC-41 is blocked by IMC-45 and
+IMC-47, IMC-43 by IMC-45; IMC-15 rebases its test changes afterwards. Known unknowns: the
 StartCLI 8.1.16 output format – it does not decide scope (the feature handles any unreadable output;
 parsing is a non-goal), so no live check comes first.
 
