@@ -154,7 +154,7 @@ protocol by the verify re-export (FR-003–FR-005).
   `application/SetActiveTest.java` and `application/RestoreServiceTest.java` for equal, differing and
   failed re-export after `import_no_protocol`; no production change expected (shared `execute` →
   `send`); if one is needed, name it in the task review.
-- [ ] T014 [US1] FR-010: tests first (reports folder not writable), then the import path uses
+- [X] T014 [US1] FR-010: tests first (reports folder not writable), then the import path uses
   `RawOutputReport.Written.NotKept` through `MissingProtocol.keep`: result unchanged apart from the
   warning's FR-010 form, exactly one WARN log line in the FR-010 form of contracts §4 (asserted).
 

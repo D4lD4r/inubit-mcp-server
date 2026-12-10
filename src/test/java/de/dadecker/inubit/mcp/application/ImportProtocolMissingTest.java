@@ -2,6 +2,7 @@ package de.dadecker.inubit.mcp.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.entry;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
@@ -17,8 +18,10 @@ import de.dadecker.inubit.mcp.domain.model.ErrorCode;
 import de.dadecker.inubit.mcp.domain.model.WriteOutcome;
 import de.dadecker.inubit.mcp.domain.port.ImportArchivePort;
 import java.io.IOException;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
@@ -51,6 +54,11 @@ import org.slf4j.LoggerFactory;
  * {@code .reports/cli-output-<auditId>-rollback.txt}, logs one WARN line, and the FAILED result
  * and its audit record carry the rollback warning. The rollback state is still decided by the
  * re-export after it.
+ *
+ * <p>T014 (FR-010, contracts §1, §4): when the {@code .reports} folder is not writable, the raw
+ * output cannot be kept. The result is the same as with a kept file except that the warning (and
+ * its {@code protocolWarning.1}) has the FR-010 form, and the log has exactly one WARN line in the
+ * FR-010 form instead of the normal one.
  */
 @Timeout(60)
 class ImportProtocolMissingTest {
@@ -61,6 +69,7 @@ class ImportProtocolMissingTest {
     private final ListAppender<ILoggingEvent> logs = new ListAppender<>();
     private Level previousLevel;
     private ImportHarness harness;
+    private Path readOnlyReports;
 
     @BeforeEach
     void setUp() throws IOException {
@@ -76,7 +85,11 @@ class ImportProtocolMissingTest {
     }
 
     @AfterEach
-    void tearDown() {
+    void tearDown() throws IOException {
+        if (readOnlyReports != null) {
+            Files.setPosixFilePermissions(readOnlyReports,
+                PosixFilePermissions.fromString("rwxr-xr-x"));
+        }
         LoggerContext context = (LoggerContext) LoggerFactory.getILoggerFactory();
         context.getLogger(Logger.ROOT_LOGGER_NAME).detachAppender(logs);
         logs.stop();
@@ -424,6 +437,101 @@ class ImportProtocolMissingTest {
         public byte[] withActive(byte[] file, boolean active) {
             return port.withActive(file, active);
         }
+    }
+
+    /** Makes {@code .reports} a read-only folder (FR-010); {@link #tearDown} makes it writable. */
+    private void reportsNotWritable() throws IOException {
+        assumeTrue(FileSystems.getDefault().supportedFileAttributeViews().contains("posix"));
+        readOnlyReports = Files.createDirectories(harness.root.resolve(".reports"));
+        Files.setPosixFilePermissions(readOnlyReports,
+            PosixFilePermissions.fromString("r-xr-xr-x"));
+    }
+
+    /**
+     * Asserts that the log has exactly one line about the missing protocol, the WARN line of
+     * contracts §4 in its FR-010 form, and no output text; returns its {@code <why>}.
+     */
+    private String loggedNotKept() {
+        String head = "The raw StartCLI output of import on " + ImportHarness.DEV.value()
+            + " could not be kept: ";
+        List<ILoggingEvent> lines = logs.list.stream()
+            .filter(event -> event.getFormattedMessage().contains("no readable import protocol")
+                || event.getFormattedMessage().contains("could not be kept"))
+            .toList();
+        assertThat(lines).singleElement().satisfies(event -> {
+            assertThat(event.getLevel()).isEqualTo(Level.WARN);
+            assertThat(event.getFormattedMessage()).startsWith(head);
+        });
+        List<String> logged = logs.list.stream().map(ImportProtocolMissingTest::text).toList();
+        outputLines(FakeProcessLauncher.fixtureText("import_no_protocol.stdout"),
+            FakeProcessLauncher.fixtureText("import_no_protocol.stderr"), REASON)
+            .forEach(line -> assertThat(logged)
+                .as("no log line contains the output line %s", line)
+                .noneMatch(text -> text.contains(line)));
+        assertThat(logged).noneMatch(text -> text.contains(ImportHarness.PASSWORD));
+        String why = lines.getFirst().getFormattedMessage().substring(head.length());
+        assertThat(why).isNotBlank();
+        return why;
+    }
+
+    @Test
+    void anImportWhoseRawOutputCannotBeKeptIsStillASuccessWithTheFr010Warning()
+        throws IOException {
+        reportsNotWritable();
+        harness.exportGroup();
+        importWithoutProtocol();
+        harness.exportGroup();
+
+        ImportService.Response response = harness.service().importArtifacts(
+            harness.group("Change without protocol"));
+
+        harness.cli.verifyComplete();
+        WriteOutcome outcome = ((ImportService.Response.Completed) response).outcome();
+        String why = loggedNotKept();
+        String warning = "StartCLI printed no readable import protocol (" + REASON + "); the"
+            + " import was verified by re-export; the raw StartCLI output could not be kept ("
+            + why + ")";
+        assertThat(outcome.outcome()).isEqualTo(WriteOutcome.Outcome.EXECUTED);
+        assertThat(outcome.failure()).isEmpty();
+        assertThat(outcome.rollback()).as("no rollback").isEmpty();
+        assertThat(outcome.commit()).isPresent();
+        assertThat(harness.inubit.imported).hasSize(1);
+        assertThat(outcome.warnings()).containsExactly(warning);
+        assertThat(outcome.reports()).isEmpty();
+        assertThat(harness.root.resolve(".reports/cli-output-" + outcome.auditId()
+            + "-import.txt")).doesNotExist();
+        AuditRecord record = harness.audit("import_artifacts").getLast();
+        assertThat(record.outcome()).isEqualTo(AuditOutcome.EXECUTED);
+        assertThat(record.details()).containsExactly(entry("protocolWarning.1", warning));
+        assertThat(String.join("\n", outcome.warnings())).doesNotContain(ImportHarness.PASSWORD);
+        assertThat(harness.audit.toString()).doesNotContain(ImportHarness.PASSWORD);
+    }
+
+    @Test
+    void anImportWhoseRawOutputCannotBeKeptAndWhoseReExportFailedStillFailsAtImport()
+        throws IOException {
+        reportsNotWritable();
+        harness.exportGroup();
+        importWithoutProtocol();
+        harness.exportFails().exportGroup().importApplied().exportGroup();
+
+        WriteOutcome outcome = failedImport();
+
+        String why = loggedNotKept();
+        assertThat(outcome.failure()).hasValueSatisfying(failure -> {
+            assertThat(failure.code()).isEqualTo(ErrorCode.IMPORT_FAILED);
+            assertThat(failure.step()).isEqualTo("import");
+            assertThat(failure.message()).startsWith("StartCLI printed no readable import"
+                + " protocol (" + REASON + ") and the re-export failed: ")
+                .contains("Workflow group not found");
+        });
+        String warning = "StartCLI printed no readable import protocol (" + REASON + "); the"
+            + " import was not verified; the raw StartCLI output could not be kept (" + why + ")";
+        assertThat(outcome.warnings()).containsExactly(warning);
+        assertThat(outcome.reports()).isEmpty();
+        assertThat(outcome.rollback()).contains(WriteOutcome.Rollback.SUCCEEDED);
+        assertThat(harness.inubit.imported).as("the import and its rollback").hasSize(2);
+        auditedAsFailedWith(warning);
     }
 
     /**
