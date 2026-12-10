@@ -1,35 +1,33 @@
-# Handoff — IMC-15 · Planning → Plan review · 2026-12-10 · plan run after plan review round 1 (option B)
+# Handoff — IMC-15 · Plan review → In execution · 2026-12-10 · plan review round 2 (option B)
 
 ## Status
-Plan run (APEX Executor, queued by the plan review run after I16, unattended). Plan, tasks, research
-and data model revised on branch `027-windows-ci-git-starts-plan`; all findings of
-`specs/027-windows-ci-git-starts/reviews/plan-r1.md` resolved (2 major, 9 minor). Mandate cards
-IMC-41 – IMC-44 updated (task ranges, Requires, touch set of IMC-43, pinned to the revised commit),
-still `Draft`. I15 taken (Planning → Plan review). Next: plan review round 2 →
-`reviews/plan-r2.md`.
+Plan review run (APEX Verifier, queued by the plan run after I15, unattended). Independent
+reviewer `d4ld4r-speckit-duo:plan-reviewer` (paths only) on plan and tasks at `4d8a491f`: verdict
+**APPROVED**, round 2 of 3, no blocker, no major, 3 minor. Mandate cards IMC-41 – IMC-44 checked
+against the mandate-ready checklist (P2-15): all items met. Review file
+`specs/027-windows-ci-git-starts/reviews/plan-r2.md`. Moves: M1 Draft → Mandate ready for IMC-41,
+IMC-42, IMC-43, IMC-44, then I7 Plan review → In execution for IMC-15.
 
 ## Done in this run
-- Major 1 (FR-001, class seeds): seeded templates in Mandate C. Five classes commit the same seed in
-  every `@BeforeEach` (`RepositoryImportTest`, `RepositoryImportFailureTest`,
-  `RepositoryRestoreTest`, `RepositoryStepTest`, `RepositoryChangeSetTest`); they take it from a
-  template keyed by harness variant plus seed name (research D-5 "Seeded templates", data-model,
-  plan "Template scope (C)" with the reasons why the other `commitAll` uses are no common starting
-  state). New task T024 (conversion); T022 covers the seeded variants in the failing equivalence
-  test; T023 adds the seeded form. Tasks T024 – T031 renumbered to T025 – T032 (C: T020 – T026,
-  D: T027 – T032). D-13 estimate unchanged (it already counted these seeds).
-- Major 2 (M-1, cross-Intent order): plan "Implementation order and mandate cut" and tasks.md name
-  IMC-45 and IMC-47 as Requires of A and IMC-45 of C; A's baseline (T012) and C's inventory (T022)
-  taken on `main` after IMC-34's mandates; 027 branches cut from or rebased onto that `main`.
-- Minors: T015 / D-11 / data-model start counts (unborn `HEAD` 1 → 1, no repository 1 → 2
-  accepted); D-2 / T005 / T006 report rewritten whole at every root close (`reuseForks`); T014
-  timeout and start-failure cases; T004 test first; T010 grep criterion and line numbers; D-7 split
-  removed (miss → Question, T031); D-9 count 28 and base `b6ab8c6b`; T019 / T026 record Windows
-  total time and slowest class early; plan source tree lists `GitStartsReport`,
-  `ImportHarnessTemplateTest` and the five converted classes.
+- Plan review round 2: all findings of round 1 confirmed fixed (2 major, 9 minor).
+- Mandate-ready check of the four cards: spec pinned at `0172ccce` (main), plan at `4d8a491f`;
+  touch sets cover every path named by the tasks of each range; requires match the "is blocked by"
+  links (IMC-41 ← IMC-45, IMC-47; IMC-42 ← IMC-41; IMC-43 ← IMC-41, IMC-45; IMC-44 ← IMC-42,
+  IMC-43); no cycle; no open Question in IMC.
 
 ## Next step
-Plan review run (APEX Verifier), round 2: `d4ld4r-speckit-duo:plan-reviewer` on
-`specs/027-windows-ci-git-starts` with ROUND=2, plus the mandate-ready checklist on IMC-41 – IMC-44.
+No run handed over (M1 and I7 are not handover moves, P2-14 rule 7). The board sweep claims the
+mandates (M3) when their requires are `Released`: first IMC-45 and IMC-47 (feature 028, IMC-34),
+then IMC-41 (Mandate A), then IMC-42 and IMC-43 in parallel, then IMC-44.
+
+Minor findings for the execution runs (logged in `reviews/plan-r2.md`):
+1. IMC-42 (B), D-10 / T016: map the exit stage of the `cat-file --batch` start to today's
+   behaviour (exit before the line-2 header → `Optional.empty()`), or fall back to three starts on an
+   unexpected exit; name the 64 MiB Drain edge.
+2. IMC-43 (C), D-5 / T020 / T021: `Files.copy` keeps the read-only flag on Windows; clear it on
+   copied files and before the shutdown-hook delete; add a Windows deletion case to T020.
+3. IMC-43 (C), plan "Template scope (C)" / quickstart §2: the per-variant equivalence test is
+   `ImportHarnessTemplateTest` (T022); name it there and add it to the quickstart command.
 
 ## Open questions
 - None. No finding needed a human decision.
@@ -40,25 +38,13 @@ Plan review run (APEX Verifier), round 2: `d4ld4r-speckit-duo:plan-reviewer` on
 - IMC-34 (2026-12-10, in session, Daniel): IMC-34 first; IMC-41 blocked by IMC-45 and IMC-47,
   IMC-43 by IMC-45; IMC-15 rebases its test changes afterwards.
 
-## Tried and discarded
-- Option (b) of the FR-001 finding (record why class seeds fall outside FR-001): they are the same
-  starting state in every test, so FR-001 applies; templating them keeps the D-13 estimate true.
-- Reuse store in `GitCli` (D-12): saves no git start once `show` is one start.
-- Version history stand-in (D-14): ~7 %, a second implementation of the history semantics.
-- `cat-file --batch-command` (git 2.36 > minimum 2.32); `git show <commit>:<path>`.
-- Templates for `ExportHarness` classes and the "through the launch" variants.
-- Splitting a long class (D-7): no task; a class above 3 min is a miss raised as a Question.
-
 ## Assumptions, risks, gotchas
-- Checked locally (git 2.56.1): `cat-file --batch` answers `missing` for an unknown commit or
-  path, type `tree` for a directory; `log --ignore-missing HEAD` exits 0 with no output on an
-  unborn `HEAD`. Behaviour in git 2.32 is settled by T013 (Mandate B's first task).
-- `ImportHarness` constructor effects beyond the workspace (audit records, launcher call log) are
-  the known unknown of Mandate C (T022); IMC-45 changes the constructor first.
-- Seeds checked by reading the code: `repositoryFile` writes only workspace files and `.meta`
-  records; the seed commit goes through `exports.history`.
-- The worktree `/Users/dadecker/Development/Privat/inubit-mcp-server-027p` holds the branch;
-  `.specify/scripts|templates|feature.json` were copied there from the main checkout (gitignored).
+- The plan branch `027-windows-ci-git-starts-plan` is not merged to `main`; the cards pin plan and
+  tasks at `4d8a491f` on that branch. Each mandate's branch is cut from `main` (after its requires
+  are merged) and reads plan and tasks from the pinned commit.
+- The Intent card text still says "Risk class: low, test code only"; the cards carry medium
+  (Daniel's in-session decision of 2026-12-09). Updating the card text is the Product Lead's.
+- The worktree `/Users/dadecker/Development/Privat/inubit-mcp-server-027p` holds the plan branch.
 - Unrelated local changes in `.claude/skills/speckit-git-*` of the main checkout are not part of
   this feature.
 - Jira: cloudId `danieldecker.atlassian.net`.
