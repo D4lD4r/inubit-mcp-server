@@ -54,7 +54,7 @@ Each task of this phase ends with the whole build green (plan review r1, M1): th
 first without any behaviour change, the stale-mark trigger moves next, and only then does the runner
 classify an unreadable protocol.
 
-- [ ] T003 [P] Domain types `domain/model/ImportOutcome.java` (sealed: `Read`, `ProtocolMissing`) and
+- [X] T003 [P] Domain types `domain/model/ImportOutcome.java` (sealed: `Read`, `ProtocolMissing`) and
   `domain/model/RawOutput.java` per data-model.md `ImportOutcome.Read.protocol`,
   `ImportOutcome.ProtocolMissing.reason`, `ImportOutcome.ProtocolMissing.output`, `RawOutput.stdout`,
   `RawOutput.stderr` (non-blank reason; `RawOutput.toString` gives sizes only). Tests first in
