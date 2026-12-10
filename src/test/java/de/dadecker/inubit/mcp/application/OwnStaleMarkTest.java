@@ -14,12 +14,14 @@ import de.dadecker.inubit.mcp.domain.model.NodeVersionState;
 import de.dadecker.inubit.mcp.domain.model.VersionSetting;
 import de.dadecker.inubit.mcp.domain.model.WriteOutcome;
 import de.dadecker.inubit.mcp.domain.model.WritePermit;
+import de.dadecker.inubit.mcp.testing.UnreadableProtocolImports;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -48,10 +50,14 @@ class OwnStaleMarkTest extends DeployExecution {
     @TempDir
     Path importTemp;
 
-    /** StartCLI applied the import but printed its protocol without the Total line. */
-    private static String withoutTotal(String stdout) {
+    /**
+     * StartCLI applied the import and printed a readable protocol, but the import port below the
+     * stale wrapper reports its answer as unexpected (feature 028, research D-8).
+     */
+    private static String answeredUnexpectedly(String stdout, AtomicBoolean trigger) {
         assertThat(stdout).contains("Total: ");
-        return stdout.replaceAll("(?m)^Total: \\d+\\r?$", "");
+        trigger.set(true);
+        return stdout;
     }
 
     // --- import_artifacts ----------------------------------------------------------------------
@@ -66,11 +72,11 @@ class OwnStaleMarkTest extends DeployExecution {
         return imports;
     }
 
-    /** The next StartCLI call is an import the server applies, answered without Total. */
-    private static void importAppliedWithoutTotal(ImportHarness imports) {
-        imports.cli.expect("import ").capturingImportFile().replyingWith(spec -> withoutTotal(
-            imports.inubit.importArchive(ImportHarness.read(
-                ScriptedProcessLauncher.importFile(spec)))));
+    /** The next StartCLI call is an import the server applies, answered unexpectedly. */
+    private static void importAppliedAnsweredUnexpectedly(ImportHarness imports) {
+        imports.cli.expect("import ").capturingImportFile().replyingWith(spec ->
+            answeredUnexpectedly(imports.inubit.importArchive(ImportHarness.read(
+                ScriptedProcessLauncher.importFile(spec))), imports.unexpectedImportResponse));
     }
 
     private static long cliImports(ImportHarness imports) {
@@ -86,7 +92,7 @@ class OwnStaleMarkTest extends DeployExecution {
     void anImportsOwnUnexpectedResponseStillSendsItsRollbackUnderThePermit() throws IOException {
         ImportHarness imports = imports();
         imports.exportGroup();
-        importAppliedWithoutTotal(imports);
+        importAppliedAnsweredUnexpectedly(imports);
         imports.exportGroup() // the state after the failure
             .importApplied() // the rollback
             .exportGroup(); // its verification
@@ -97,7 +103,7 @@ class OwnStaleMarkTest extends DeployExecution {
 
         assertThat(outcome.failure()).hasValueSatisfying(failure -> {
             assertThat(failure.code()).isEqualTo(ErrorCode.IMPORT_FAILED);
-            assertThat(failure.message()).contains("The import protocol has no Total line");
+            assertThat(failure.message()).contains(UnreadableProtocolImports.UNEXPECTED);
         });
         assertThat(outcome.rollback()).contains(WriteOutcome.Rollback.SUCCEEDED);
         assertThat(cliImports(imports)).isEqualTo(2);
@@ -115,7 +121,7 @@ class OwnStaleMarkTest extends DeployExecution {
     void aForeignStaleMarkAfterTheOwnOneRefusesTheRollback() throws IOException {
         ImportHarness imports = imports();
         imports.exportGroup();
-        importAppliedWithoutTotal(imports);
+        importAppliedAnsweredUnexpectedly(imports);
         imports.exportGroup() // the state after the failure
             .exportGroup(); // the state after the refused rollback
         imports.writeLock.changeBefore(2, () -> imports.versions.stale(DEV));
@@ -147,7 +153,7 @@ class OwnStaleMarkTest extends DeployExecution {
 
     /**
      * A deployment of a changed workflow and a changed repository file whose workflow import on
-     * INT1 (its third write) is applied but answered without Total; the targets run AUTO and are
+     * INT1 (its third write) is applied but answered unexpectedly; the targets run AUTO and are
      * detected as 8.1.17.
      */
     private DeploymentPreview unexpectedWorkflowImport() {
@@ -172,8 +178,9 @@ class OwnStaleMarkTest extends DeployExecution {
         harness.cli.get(INT1).expect(Pattern.compile("^import --importFile '[^']+' "
                 + Pattern.quote(WORKFLOW_INACTIVE) + "$"))
             .capturingImportFile()
-            .replyingWith(spec -> withoutTotal(target.importArchive(ImportHarness.read(
-                ScriptedProcessLauncher.importFile(spec)), Boolean.FALSE)));
+            .replyingWith(spec -> answeredUnexpectedly(target.importArchive(ImportHarness.read(
+                ScriptedProcessLauncher.importFile(spec)), Boolean.FALSE),
+                harness.unexpectedImportResponse));
         nodeExports(INT1); // the state after the failure
         return preview;
     }
@@ -204,7 +211,7 @@ class OwnStaleMarkTest extends DeployExecution {
         NodeOutcome first = result.nodes().get(0);
         assertThat(first.failure()).hasValueSatisfying(failure -> {
             assertThat(failure.code()).isEqualTo(ErrorCode.IMPORT_FAILED);
-            assertThat(failure.message()).contains("The import protocol has no Total line")
+            assertThat(failure.message()).contains(UnreadableProtocolImports.UNEXPECTED)
                 .doesNotContain("UNSUPPORTED_VERSION");
         });
         assertThat(first.state()).isEqualTo(State.ROLLED_BACK);

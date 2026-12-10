@@ -73,7 +73,7 @@ classify an unreadable protocol.
   (`:123`), `adapter/cli/v81/V81ImportAdapterTest.java` (`:82`). Test first: `V81ImportAdapterTest`
   asserts the adapter returns `ImportOutcome.Read` with the parsed protocol (red until the type
   exists). Every other test passes unchanged.
-- [ ] T005 Feature 017 stale-mark trigger of its own, before the classification changes (research
+- [X] T005 Feature 017 stale-mark trigger of its own, before the classification changes (research
   D-8): `testing/UnreadableProtocolImports.java` throws `UNEXPECTED_RESPONSE` on an explicit trigger
   that does not depend on the protocol's shape (armed by the test; it lets the delegate import first,
   then throws, so the import has landed as today); `application/OwnStaleMarkTest.java`

@@ -32,3 +32,31 @@ plus failsafe), 0 failures, 0 errors.
 Environment note: the full build takes about 15 minutes, so run it detached and wait for its exit
 code. A run cut off by a tool timeout ends with "The forked VM terminated without properly saying
 goodbye" and exit code 143 (SIGTERM); that is not a test failure, rerun the build.
+
+## T005 – Feature 017 stale-mark trigger (SC-005 evidence, 2026-12-10)
+
+`testing/UnreadableProtocolImports` no longer reacts to an `IMPORT_FAILED` whose message names the
+missing `Total` line. It takes an `AtomicBoolean` trigger; when the test has set it, the next
+`importArchive` runs the delegate (the import lands) and then throws `UNEXPECTED_RESPONSE` with
+`UnreadableProtocolImports.UNEXPECTED`. `ImportHarness` and `DeployHarness` own the trigger
+(`unexpectedImportResponse`) and pass it to the wrapper. The StartCLI reply now prints the full,
+readable protocol and sets the trigger, so the test no longer depends on the protocol's shape and
+stays green when T006 turns a missing `Total` into `ProtocolMissing`.
+
+Changed in `application/OwnStaleMarkTest`:
+
+| Item | Change |
+|---|---|
+| `withoutTotal` | replaced by `answeredUnexpectedly` (readable protocol, arms the trigger) |
+| `importAppliedWithoutTotal` | renamed `importAppliedAnsweredUnexpectedly` |
+| `unexpectedWorkflowImport` | arms the trigger with a readable protocol |
+| `anImportsOwnUnexpectedResponseStillSendsItsRollbackUnderThePermit` | expected message: `UnreadableProtocolImports.UNEXPECTED` |
+| `aForeignStaleMarkAfterTheOwnOneRefusesTheRollback` | trigger only |
+| `aDeploymentsOwnUnexpectedResponseStillRollsTheNodeBack` | trigger; expected message: `UnreadableProtocolImports.UNEXPECTED` |
+| `aForeignStaleMarkBeforeTheRollbackRefusesItAndNothingOfItWasSent` | trigger only |
+| `aRollbackRefusedPartwayNamesWhatItReImported` | trigger only |
+
+`aForeignStaleMarkAfterTheAdmissionRefusesTheFirstWrite` is unchanged (it sends no import). The
+stale-mark assertions are unchanged. `OwnStaleMarkTest` and `StaleReportingPortsTest` are green
+(16 tests). With the trigger disabled, 5 of the 6 tests fail, so the trigger carries the
+stale mark.

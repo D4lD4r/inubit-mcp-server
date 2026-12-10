@@ -111,10 +111,13 @@ public final class ImportHarness {
     /**
      * Feature 017 (review of stage 5): the import and tag ports of {@link #service()} report an
      * unexpected response to {@link #versions} through the real stale wrapper, as in production;
-     * below it, an import protocol without Total line is reported as {@code UNEXPECTED_RESPONSE}
-     * ({@link de.dadecker.inubit.mcp.testing.UnreadableProtocolImports}).
+     * below it, the next import after {@link #unexpectedImportResponse} was set is reported as
+     * {@code UNEXPECTED_RESPONSE} ({@link de.dadecker.inubit.mcp.testing.UnreadableProtocolImports}).
      */
     public boolean staleReporting;
+    /** Feature 028 (research D-8): set by a test, the next import answers unexpectedly. */
+    public final java.util.concurrent.atomic.AtomicBoolean unexpectedImportResponse =
+        new java.util.concurrent.atomic.AtomicBoolean();
     /** Feature 009: the capability matrix of the version gate of {@link #service()}. */
     public CapabilityMatrix matrix = CapabilityMatrix.production();
     /** The nodes whose effective {@code development.repository} is {@code WRITE} (feature 008). */
@@ -218,7 +221,8 @@ public final class ImportHarness {
         de.dadecker.inubit.mcp.domain.port.TagPort cliTags = tags(guard, runner, classifier);
         ImportPort imports = staleReporting ? de.dadecker.inubit.mcp.adapter
             .StaleReportingTestPorts.imports(DEV, versions,
-                new de.dadecker.inubit.mcp.testing.UnreadableProtocolImports(cliImports))
+                new de.dadecker.inubit.mcp.testing.UnreadableProtocolImports(cliImports,
+                    unexpectedImportResponse))
             : cliImports;
         de.dadecker.inubit.mcp.domain.port.TagPort tags = staleReporting
             ? de.dadecker.inubit.mcp.adapter.StaleReportingTestPorts.tags(DEV, versions, cliTags)
