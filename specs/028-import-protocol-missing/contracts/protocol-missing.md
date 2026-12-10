@@ -23,7 +23,8 @@ FR-010 form "the raw StartCLI output could not be kept (<why>)" in place of "raw
 | Deployment rollback or restore re-import (FR-007) | `The <rollback|restore> re-import <k> (<label>) printed no readable StartCLI protocol (<reason>); the <rollback|restore> was decided by re-export; raw output in <file>` |
 
 `<mode>` is `module`, `inactive workflow` or `active workflow`; `<group>` the diagram group (for the
-module step: `modules`); `<label>` what the re-import sent (`modules` or the diagram group).
+module step: `modules`); `<label>` what the re-import sent (`modules` or the diagram group). The
+application carries `<k> (<label>)` in `MissingProtocol.call` (data-model.md).
 
 ## 2. Failure messages (import path, FR-005)
 
@@ -63,7 +64,9 @@ other. No registered secret in clear text. Neither the tool result nor the log c
 ## 4. Log line (stderr, structured)
 
 `WARN StartCLI printed no readable import protocol on <node> (<reason>); raw output in <file>` – once
-per import call. With FR-010: `WARN The raw StartCLI output of <call> on <node> could not be kept:
+per import call without protocol, in every path (import, its rollback, deployment step, deployment
+rollback and restore re-import); written by `MissingProtocol.keep` (data-model.md), the only place
+that keeps a missing protocol. No log line of any level contains stdout or stderr text. With FR-010: `WARN The raw StartCLI output of <call> on <node> could not be kept:
 <why>`.
 
 ## 5. Audit record and manifest

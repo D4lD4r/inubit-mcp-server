@@ -37,7 +37,7 @@ mvn -B clean verify && python3 -I -m unittest discover -s tools/tests -v
 | V-2 | Raw-output file: secret, > 64 KiB, empty stdout, write failure (US4, FR-009, FR-010) | `RawOutputReportTest` | sections in order, one marker per cut section, ≤ 64 KiB output, `(empty)`, `NotKept` instead of an exception |
 | V-3 | `import_artifacts`, equal re-export (US1 sc. 1–2, SC-001) | `ImportProtocolMissingTest` | success, warning of contract §1, no rollback, audit `protocolWarning.1`, file present |
 | V-4 | `import_artifacts`, differing / failing re-export (US1 sc. 3–4, SC-002) | `ImportProtocolMissingTest` | `IMPORT_FAILED` at `import`, contract §2 message, verify report for "differs", rollback runs |
-| V-5 | `set_active` and `restore_backup` of an import backup (US5 sc. 1–2) | `ImportProtocolMissingTest` | as V-3 and V-4 |
+| V-5 | `set_active` and `restore_backup` of an import backup (US5 sc. 1–2) | `SetActiveTest`, `RestoreServiceTest` | as V-3 and V-4 |
 | V-6 | Rollback re-import without protocol in the import path (m3) | `ImportProtocolMissingTest` | FAILED result names `cli-output-<id>-rollback.txt`; rollback state by re-export |
 | V-7 | `deploy_release`, first of two steps without protocol, equal re-export (US2 sc. 1–2, SC-001) | `DeployProtocolMissingTest` | both steps sent, success, one warning naming the step, manifest and audit carry it |
 | V-8 | `deploy_release`, differing / failing re-export, later step fails (US2 sc. 3, FR-006) | `DeployProtocolMissingTest` | `VERIFY_MISMATCH` or the later step's failure, warnings with the judgement of contract §1, rollback |

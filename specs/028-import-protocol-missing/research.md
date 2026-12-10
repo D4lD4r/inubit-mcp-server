@@ -27,6 +27,14 @@ forces every caller (`ImportService.send`, `ImportService.rollbackArtifacts`, `N
 `NodeDeployer.reimport`) to handle it at compile time; none can mistake it for a failure. Keeping
 failures and timeouts as exceptions leaves their paths byte-for-byte unchanged (FR-008, SC-005).
 
+**FR-002** asks for an outcome that carries "the reason the parser gave and the reference to the kept
+raw output". The adapter cannot write the file (the report folder and the audit id belong to the
+application, D-4), so `ProtocolMissing` carries the reason and the masked output itself; the
+application keeps it at once (`MissingProtocol.keep`) and from then on carries the reference
+(`MissingProtocol.file`). Every caller of the port sees the outcome only through `keep`, so the
+outcome that reaches the result, the audit record and the log is reason plus reference, as FR-002
+asks (plan review r1, m11).
+
 **Alternatives considered**: a new `ErrorCode.PROTOCOL_MISSING` exception – every existing
 `catch (ToolErrorException)` would swallow it as a failure, which is exactly today's defect, and the
 compiler would not point at the call sites; a nullable protocol – loses the reason and the raw output.
@@ -47,9 +55,11 @@ runner's 1 MiB per-stream bound, `ProcessRun.MAX_OUTPUT_BYTES`), independent of 
 
 ## D-3 Scrubbing in the adapter, cutting in the application
 
-**Decision**: `CliImportRunner` gets a `UnaryOperator<String> mask` (constructor argument), wired in
-`M/adapter/V81PortSet.java:132` as `text -> SecretTextMasker.mask(node.scrubber().scrub(text))`, the
-same combination `CliOutputClassifier` uses (`:455-457`). `ProtocolMissing.output` is a domain record
+**Decision**: `CliImportRunner` masks with the `CliOutputClassifier` it already holds, which carries
+the node's `SecretScrubber` (`M/adapter/V81PortSet.java:132`, `classifier(node)`): its private
+`masked` (`SecretTextMasker.mask(scrubber.scrub(text))`, `CliOutputClassifier.java:455-457`) becomes
+a package-private `mask(String)`. No constructor argument and no construction site changes (plan
+review r1, m4). `ProtocolMissing.output` is a domain record
 `RawOutput(String stdout, String stderr)` holding the **masked, uncut** streams (each ≤ 1 MiB by the
 runner bound). The application cuts them when it writes the file (D-4).
 
@@ -60,7 +70,15 @@ a secret on the cut boundary cannot survive half-masked. The application may not
 "Registered secrets" are what `SecretScrubber` holds: the node credentials (no import code registers
 archive values).
 
-**Alternatives considered**: scrub in the application through an injected `UnaryOperator<String>`
+**Residual risk (accepted)**: masking covers registered secrets and secret-looking text. The archive
+carries the node's current secret values, which are not registered; if StartCLI echoes archive
+content, such a value reaches the gitignored `.reports/` file masked only by the `SecretTextMasker`
+heuristic. The spec asks for registered secrets (FR-009, SC-004); the file stays local, in the
+workspace, and is never inlined into a result or log (m5).
+
+**Alternatives considered**: a new `UnaryOperator<String> mask` constructor argument wired in
+`V81PortSet` – the same masking, but seven construction sites change for nothing; scrub in the
+application through an injected `UnaryOperator<String>`
 (the `QueueEntryService` pattern) – the raw text would cross the port unscrubbed; cut in the adapter
 – the file layout (two sections, markers) is a report concern and belongs next to the writer.
 
@@ -175,8 +193,10 @@ whose protocol has no `Total` line; `T/testing/UnreadableProtocolImports.java` t
 `IMPORT_FAILED` into `UNEXPECTED_RESPONSE`, which `StaleReportingPorts` reports. After this feature a
 missing `Total` is `ProtocolMissing`, not an exception, so the trigger disappears.
 
-**Decision**: the test double throws `UNEXPECTED_RESPONSE` on an explicit trigger of its own (a
-fixture marker it recognises, not a protocol shape), and `OwnStaleMarkTest` uses it. Its stale-mark
+**Decision**: the test double throws `UNEXPECTED_RESPONSE` on an explicit trigger of its own, armed
+by the test and independent of the protocol's shape (it lets the delegate import first, then
+throws, so the import has landed), and `OwnStaleMarkTest` uses it. This change comes before the
+classification (tasks T005 before T006), so the build is green after each step (plan review r1, M1). Its stale-mark
 assertions stay as they are; only the trigger and the expected failure message change.
 `StaleReportingPorts` does not mark a node stale on `ProtocolMissing` – the production adapter never
 threw `UNEXPECTED_RESPONSE` for an unreadable protocol (it mapped it to `IMPORT_FAILED`), so this
@@ -185,7 +205,8 @@ keeps production behaviour.
 ## D-9 Fixtures and test classification (m5)
 
 **Decision**: three constructed fixtures in `src/test/resources/fixtures/v8_1/cli/`, each
-`.stdout`/`.stderr`/`.exit` plus a `<case>.README` starting `CONSTRUCTED – adapter handling of
+`.stdout`/`.stderr`/`.exit` plus a `<case>-constructed.README` (the existing naming, e.g.
+`admin-settings-threads-reconstructed.README`; m6) starting `CONSTRUCTED – adapter handling of
 unreadable output; no claim about the StartCLI 8.1.16 format`, and a row in the fixture `README.md`
 marked **constructed**:
 

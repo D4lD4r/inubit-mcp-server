@@ -1,7 +1,8 @@
 # Tasks: Imports Verified by Re-export When StartCLI Prints No Protocol
 
 **Input**: Design documents from `specs/028-import-protocol-missing/` (spec approved in review round 2,
-plan, research D-1…D-11, data-model, contracts/protocol-missing.md, quickstart)
+plan, research D-1…D-11, data-model, contracts/protocol-missing.md, quickstart; revised after plan
+review round 1: `reviews/plan-r1.md`)
 
 **Tests**: mandatory (constitution Principle III, TDD): each implementation task starts with its
 failing test in the same task, observed red, and every task ends with a green build. No test contacts
@@ -36,7 +37,8 @@ wait for these mandates on shared test files (plan.md "Mandates", decision 2026-
 - [ ] T001 Baseline: the build is green on the mandate branch; note the test count in
   `specs/028-import-protocol-missing/reviews/implementation.md` ("Baseline").
 - [ ] T002 [P] Constructed fixtures (research D-9) in `src/test/resources/fixtures/v8_1/cli/`, each
-  `.stdout`/`.stderr`/`.exit` plus `<case>.README` starting `CONSTRUCTED – adapter handling of
+  `.stdout`/`.stderr`/`.exit` plus `<case>-constructed.README` (the existing naming of
+  `admin-settings-threads-reconstructed.README`) starting `CONSTRUCTED – adapter handling of
   unreadable output; no claim about the StartCLI 8.1.16 format`:
   `import_no_protocol` (exit 0, the preamble of `import_modified.stdout` only, no table),
   `import_no_total` (`import_modified` without its `Total:` line), `import_total_differs`
@@ -48,48 +50,64 @@ wait for these mandates on shared test files (plan.md "Mandates", decision 2026-
 
 ## Phase 2: Foundational (mandate A, blocks every story)
 
+Each task of this phase ends with the whole build green (plan review r1, M1): the port type changes
+first without any behaviour change, the stale-mark trigger moves next, and only then does the runner
+classify an unreadable protocol.
+
 - [ ] T003 [P] Domain types `domain/model/ImportOutcome.java` (sealed: `Read`, `ProtocolMissing`) and
   `domain/model/RawOutput.java` per data-model.md `ImportOutcome.Read.protocol`,
   `ImportOutcome.ProtocolMissing.reason`, `ImportOutcome.ProtocolMissing.output`, `RawOutput.stdout`,
   `RawOutput.stderr` (non-blank reason; `RawOutput.toString` gives sizes only). Tests first in
   `domain/model/ImportOutcomeTest.java`.
-- [ ] T004 `adapter/cli/CliImportRunner.java`: constructor takes `UnaryOperator<String> mask`;
-  `protocol(CliResult)` returns `ImportOutcome.Read` or, when `ImportProtocolParser.parse` throws,
-  `ImportOutcome.ProtocolMissing(parser message, RawOutput(mask(stdout), mask(stderr)))` (research
-  D-2, D-3). Exit ≠ 0, NOK, `truncated` and timeout stay unchanged. Tests first in
-  `adapter/cli/CliImportRunnerTest.java`: replace `anUnreadableProtocolIsAnImportFailure` by one test
-  per constructed fixture of T002 (reason text of `ImportProtocolParser` `:48`, `:69`, `:72`), an
-  empty-stdout case, a case whose stdout and stderr echo the registered password (masked in
-  `RawOutput`), and keep the NOK, timeout and truncated tests unchanged. Update every constructor
-  call: `adapter/V81PortSet.java:132` (mask = `SecretTextMasker.mask(node.scrubber().scrub(text))`),
-  `adapter/cli/CliRepositoryImportTest.java`, `adapter/cli/SecretInspectionCases.java`,
-  `adapter/cli/v81/V81ImportAdapterTest.java`, `application/ImportHarness.java`,
-  `application/DeployHarness.java`.
-- [ ] T005 Port change (data-model.md `ImportPort.importArchive`): `domain/port/ImportPort.java`
-  returns `ImportOutcome` (Javadoc: an unreadable protocol is no longer `IMPORT_FAILED`);
-  `adapter/cli/v81/V81ImportAdapter.java`, `adapter/StaleReportingPorts.java` (no stale mark on
-  `ProtocolMissing`, research D-8), `adapter/RefusingPorts.java`. **Mechanical** adaptation of the
-  callers, behaviour unchanged: `application/ImportService.java` (`send`, `rollbackArtifacts`) and
-  `application/NodeDeployer.java` (`send`, `reimport`) treat `ProtocolMissing` exactly as the
-  `IMPORT_FAILED` it replaces, with the same message text as today
-  (`<parser message> (import on <node>)`). The full suite stays green except the stale-mark tests
-  handled in T006.
-- [ ] T006 Feature 017 stale-mark trigger (research D-8): `testing/UnreadableProtocolImports.java`
-  throws `UNEXPECTED_RESPONSE` on an explicit trigger of its own instead of "The import protocol has
-  no Total line"; `application/OwnStaleMarkTest.java` (`withoutTotal`, `importAppliedWithoutTotal`
-  and the import and deploy tests that use them) uses that trigger; its stale-mark assertions stay
-  unchanged, only the trigger and the expected failure message change. Record the changed test
-  names in `reviews/implementation.md` (SC-005 evidence).
+- [ ] T004 Port and type change, **no behaviour change** (data-model.md `ImportPort.importArchive`,
+  research D-1): `domain/port/ImportPort.java` returns `ImportOutcome`; `adapter/cli/CliImportRunner.java`
+  `importArchive`/`protocol` return `ImportOutcome.Read` (a parse failure still throws
+  `IMPORT_FAILED` as today); `adapter/cli/v81/V81ImportAdapter.java`, `adapter/StaleReportingPorts.java`
+  (`Imports` passes the outcome through), `adapter/RefusingPorts.java`,
+  `testing/UnreadableProtocolImports.java` change only their return type. Callers switch over the
+  sealed type: `application/ImportService.java` (`send` `:1371`, `rollbackArtifacts` `:1695`) and
+  `application/NodeDeployer.java` (`send` `:399`, `reimport` `:650`, `:656`) use `Read.protocol()` as
+  today and turn `ProtocolMissing` into the `IMPORT_FAILED` it replaces, with today's message
+  `<reason> (import on <node>)` (unreachable until T006). Test call sites read the protocol from
+  `Read`: `adapter/cli/CliImportRunnerTest.java` (`:111`, `:221`), `adapter/cli/SecretInspectionCases.java`
+  (`:123`), `adapter/cli/v81/V81ImportAdapterTest.java` (`:82`). Test first: `V81ImportAdapterTest`
+  asserts the adapter returns `ImportOutcome.Read` with the parsed protocol (red until the type
+  exists). Every other test passes unchanged.
+- [ ] T005 Feature 017 stale-mark trigger of its own, before the classification changes (research
+  D-8): `testing/UnreadableProtocolImports.java` throws `UNEXPECTED_RESPONSE` on an explicit trigger
+  that does not depend on the protocol's shape (armed by the test; it lets the delegate import first,
+  then throws, so the import has landed as today); `application/OwnStaleMarkTest.java`
+  (`withoutTotal`, `importAppliedWithoutTotal` and the import and deploy tests that use them) arms that
+  trigger with a readable protocol. Its stale-mark assertions stay unchanged; only the trigger and the
+  expected failure message change. Green before and after T006. Record the changed test names in
+  `reviews/implementation.md` (SC-005 evidence).
+- [ ] T006 Classification (research D-2, D-3): `adapter/cli/CliImportRunner.java` `protocol(CliResult)`
+  returns `ImportOutcome.ProtocolMissing(parser message, RawOutput(mask(stdout), mask(stderr)))` when
+  `ImportProtocolParser.parse` throws; masking through the runner's existing
+  `CliOutputClassifier` (its private `masked`, `adapter/cli/CliOutputClassifier.java:455-457`, becomes
+  a package-private `mask(String)`; no constructor change, m4). Exit ≠ 0, NOK, `truncated` and
+  timeout stay unchanged. The callers already map `ProtocolMissing` to today's `IMPORT_FAILED`
+  (T004), so every tool behaves as before. Tests first in `adapter/cli/CliImportRunnerTest.java`:
+  replace `anUnreadableProtocolIsAnImportFailure` by one test per constructed fixture of T002
+  (reason text of `ImportProtocolParser` `:48`, `:69`, `:72`), an empty-stdout case, a case whose stdout
+  and stderr echo the registered password (masked in `RawOutput`), and keep the NOK, timeout and
+  truncated tests unchanged; in `adapter/StaleReportingPortsTest.java` a `ProtocolMissing` passes
+  through without a stale mark (D-8). Full suite green.
 - [ ] T007 [P] `application/RawOutputReport.java` per data-model.md `RawOutputReport.write`,
   `RawOutputReport.format` and contracts/protocol-missing.md §3 (research D-4). Tests first in
   `application/RawOutputReportTest.java`: header and section order; `(empty)`; stdout alone above
   64 KiB with short stderr (stdout gets the unused share); both above 32 KiB (two markers, ≤ 65 536
   bytes of output); a multi-byte character on the cut; marker gives original and kept size; write
-  into a read-only folder returns `NotKept` and does not throw (FR-010).
-- [ ] T008 [P] `application/MissingProtocol.java` per data-model.md `MissingProtocol.call`,
-  `MissingProtocol.reason`, `MissingProtocol.file` and `Judgement`: `warning(Judgement)` renders the
-  texts of contracts/protocol-missing.md §1, with the FR-010 form when `file` is `NotKept`. Tests
-  first in `application/MissingProtocolTest.java` (one per row of §1).
+  into a read-only folder returns `Written.NotKept` and does not throw (FR-010).
+- [ ] T008 `application/MissingProtocol.java` per data-model.md `MissingProtocol` (`call` with the
+  `<label>` of deployment re-imports, M3; `reason`; `file`; `Judgement`; `keep`): `keep(...)` writes
+  the raw-output file through `RawOutputReport` and logs exactly one WARN line of contracts §4 (the
+  normal form, or the FR-010 form when the file is `NotKept`); `warning(Judgement)` renders the texts
+  of contracts §1, with the FR-010 form when `file` is `NotKept`. Tests first in
+  `application/MissingProtocolTest.java`: one per row of §1 (including the deployment rollback and
+  restore rows with `(<label>)`); the log line of `keep` in both forms, captured with a logback
+  `ListAppender` as in `security/ImportSecretLeakTest.java`, names node, reason and file and contains
+  no stdout or stderr text. Needs T007 (`Written`).
 - [ ] T009 `RawOutputReport` into `ImportService.Dependencies` and `NodeDeployer.Dependencies`
   (data-model.md "ImportService", "NodeDeployer"): `application/ImportService.java`,
   `application/NodeDeployer.java`, `Wiring.java` (`:713-718`, `:734-744`), both harnesses; the
@@ -107,12 +125,17 @@ protocol by the verify re-export (FR-003–FR-005).
 **Independent test**: quickstart V-3 … V-6.
 
 - [ ] T010 [US1] Tests first in new `application/ImportProtocolMissingTest.java`, then
-  `ImportService.send` (`:1347-1431`, research D-5 steps 1, 2, 4): on `ProtocolMissing` write
-  `cli-output-<auditId>-import.txt` with `RawOutputReport`, skip `protocolMismatch`, run the verify
-  re-export; equal → `success` with the FR-004 warning (contracts §1, `Judgement.VERIFIED`), no
-  rollback. Each constructed fixture of T002 once (US1 sc. 1–2). Assert result warning, `reports`
-  unchanged, the file content, and the audit record (success, `details` key
-  `protocolWarning.1` per data-model.md `AuditRecord.details`, written in `appendFinal`). Leak check.
+  `ImportService.send` (`:1347-1431`, research D-5 steps 1, 2, 4): on `ProtocolMissing` keep the raw
+  output as `cli-output-<auditId>-import.txt` with `MissingProtocol.keep` (file and WARN log line,
+  contracts §3, §4), skip `protocolMismatch`, run the verify re-export (this replaces the
+  mechanical T004 mapping in `send`); equal → `success` with the
+  FR-004 warning (contracts §1, `Judgement.VERIFIED`), no rollback. Each constructed fixture of T002
+  once (US1 sc. 1–2). Assert result warning, `reports` unchanged, the file content, the audit record
+  (success, `details` key `protocolWarning.1` per data-model.md `AuditRecord.details`, written in
+  `appendFinal`), and the log (US4 sc. 4, FR-009): exactly one WARN line per missing protocol with
+  node, reason and file path, and no log line of any level contains stdout or stderr text. Update the
+  Javadoc of `AuditRecord.details` (`domain/model/AuditRecord.java`, "empty for other tools") to name
+  the `protocolWarning.<n>` keys (m10). Leak check.
 - [ ] T011 [US1] Tests first, then `ImportService.send` research D-5 steps 3, 5, 6: re-export differs
   → `verify-<auditId>.diff` written and listed, `IMPORT_FAILED` at `import` with the contracts §2
   message, warning with "was not verified", rollback runs; re-export fails → `IMPORT_FAILED` at
@@ -121,17 +144,19 @@ protocol by the verify re-export (FR-003–FR-005).
   unchanged). Audit record FAILED with `protocolWarning.1`.
 - [ ] T012 [US1] Rollback re-import without protocol (m3, research D-5 last paragraph): tests first
   (an import that fails at `protocol` or with a differing re-export, whose rollback re-import replays
-  `import_no_protocol`), then `ImportService.rollbackArtifacts` keeps the outcome, writes
-  `cli-output-<auditId>-rollback.txt`, and the private `Rollback` result carries the
-  `MissingProtocol` (data-model.md "ImportService"); `failed(...)` adds its warning
-  (contracts §1 rollback row). Rollback state still decided by re-export.
+  `import_no_protocol`), then `ImportService.rollbackArtifacts` keeps the outcome (replacing the mechanical T004
+  mapping there), writes
+  `cli-output-<auditId>-rollback.txt` with `MissingProtocol.keep` (call `rollback`; one WARN line,
+  asserted), and the private `Rollback` result carries the `MissingProtocol` (data-model.md
+  "ImportService"); `failed(...)` adds its warning (contracts §1 rollback row). Rollback state still
+  decided by re-export.
 - [ ] T013 [P] [US5] `set_active` and `restore_backup` of an import backup (US5 sc. 1–2): tests in
   `application/SetActiveTest.java` and `application/RestoreServiceTest.java` for equal, differing and
   failed re-export after `import_no_protocol`; no production change expected (shared `execute` →
   `send`); if one is needed, name it in the task review.
 - [ ] T014 [US1] FR-010: tests first (reports folder not writable), then the import path uses
-  `RawOutputReport.Written.NotKept`: result unchanged apart from the warning's FR-010 form, one WARN
-  log line with the reason (contracts §4).
+  `RawOutputReport.Written.NotKept` through `MissingProtocol.keep`: result unchanged apart from the
+  warning's FR-010 form, exactly one WARN log line in the FR-010 form of contracts §4 (asserted).
 
 **Checkpoint**: SC-001 and SC-002 hold for the three import-path tools.
 
@@ -148,9 +173,8 @@ three tools).
   stderr echo the registered password and exceed 64 KiB: no clear-text password in the result, the
   log, `.reports/cli-output-*` and `.reports/verify-*`; the file holds markers (US4 sc. 2–3,
   SC-004).
-- [ ] T016 [P] [US4] Log assertion (US4 sc. 4, contracts §4) in `application/ImportProtocolMissingTest.java`:
-  exactly one WARN line per missing protocol with node, reason and file path; no line contains
-  stdout or stderr content.
+- T016 *(removed in plan revision r1, M2: the log assertions of US4 sc. 4 are test-first parts of
+  T008, T010, T012 and T014; the ID stays so later IDs keep their numbers)*
 - [ ] T017 [US4] Descriptions and docs (research D-10, contracts §6): sentence appended to
   `DESCRIPTION` in `mcp/tools/ImportArtifactsTool.java`, `mcp/tools/SetActiveTool.java`,
   `mcp/tools/RestoreBackupTool.java` (covers both backup kinds); `docs/tools.md` mirrors them
@@ -182,7 +206,9 @@ re-export; every result carries the per-step warnings (FR-006).
   step, next step sent, verify re-export as usual; equal → success with one `Judgement.VERIFIED`
   warning naming the step (US2 sc. 1–2). Readable protocols of other steps are still checked
   (assert with `import_protocol_mismatch` in step 2 → `IMPORT_FAILED` at `protocol`, US2 sc. 4).
-  Revert the mechanical T005 behaviour in `send`. Leak check.
+  The step's raw output is kept with `MissingProtocol.keep` (call `<mode> step of <group>`); assert
+  one WARN line per such step with node, reason and file, and no stdout or stderr text in the log
+  (FR-009). Revert the mechanical T004 behaviour in `send`. Leak check.
 - [ ] T020 [US2] Tests first, then every failure return of `deploy` carries the warnings with their
   judgement (m1, contracts §1): `VERIFY_MISMATCH` with differences → `DIFFERS`; re-export failed
   (`:241-246`) → `REEXPORT_FAILED`; a later step fails (NOK, timeout, protocol mismatch) →
@@ -213,20 +239,25 @@ deployment backup (FR-007, SC-003).
 
 - [ ] T023 [US3] Tests first in `application/DeployProtocolMissingTest.java` (a deployment that fails
   verification; its rollback has a module re-import replaying `import_no_protocol` and a workflow
-  re-import), then `NodeDeployer.reimport` (`:619-684`, research D-6): a `ProtocolMissing` writes
-  `<group>-<node>-rollback<k>`, adds the report line `re-imported without protocol: <label>, raw
+  re-import), then `NodeDeployer.reimport` (`:619-684`, research D-6): a `ProtocolMissing` is kept
+  with `MissingProtocol.keep` (file `<group>-<node>-rollback<k>`, call `rollback re-import <k>
+  (<label>)`, M3; one WARN line, asserted), adds the report line `re-imported without protocol: <label>, raw
   output: <file>`, continues; `Reimported.missingProtocol` (data-model.md "NodeDeployer"); state
   `ROLLED_BACK` or `ROLLBACK_FAILED` by the existing comparison; the warning (contracts §1
   rollback/restore row) in the result. A real failure (NOK) still returns `ROLLBACK_FAILED` at once
   (assert the existing `DeployFailureTest` failing-rollback case unchanged). Revert the mechanical
-  T005 behaviour in `reimport`.
+  T004 behaviour in `reimport`.
 - [ ] T024 [US5] Tests first in `application/RestoreDeploymentTest.java` (US5 sc. 3: two re-imports,
   the first without protocol), then `NodeDeployer.restore` (`:873-929`) and
-  `ImportService.restoreDeployment` (`:874-951`): both re-imports sent, files `<group>-<node>-restore<k>`,
-  executed or incomplete by re-export as today, warnings in `Restored.warnings` and the result.
-- [ ] T025 [US5] Tests first, then the restore of a deployment backup writes the warnings to its
-  manifest (`Manifest.warnings`, m4) and `protocolWarning.<n>` into the final audit record of
-  `restoreDeployment` (research D-7).
+  `ImportService.restoreDeployment` (`:874-951`): both re-imports sent, each missing protocol kept
+  with `MissingProtocol.keep` (file `<group>-<node>-restore<k>`, call `restore re-import <k> (<label>)`;
+  one WARN line, asserted), executed or incomplete by re-export as today; `Restored` carries them in
+  its own list `missingProtocol` (data-model.md "NodeDeployer", m2), apart from the other
+  `Restored.warnings`; their rendered warnings reach the result.
+- [ ] T025 [US5] Tests first, then the restore of a deployment backup writes the warnings rendered
+  from `Restored.missingProtocol` (and only those) to its manifest (`Manifest.warnings`, m4) and as
+  `protocolWarning.<n>` into the final audit record of `restoreDeployment` (research D-7); assert that
+  an "incomplete" or ledger warning of the same restore does not become a `protocolWarning`.
 
 **Checkpoint**: SC-003 holds.
 
@@ -243,24 +274,29 @@ deployment backup (FR-007, SC-003).
   extended to `deploy_release` and deployment backups. Tests first:
   `mcp/tools/DeployReleaseToolTest.java`, `mcp/tools/DevelopmentToolsReferenceTest.java`.
 - [ ] T028 [P] FR-010 for the deployment path: tests first (reports folder not writable during a
-  deployment and its rollback), then the warnings use the FR-010 form, the deployment result is
-  unchanged otherwise, one WARN log line.
+  deployment step, its rollback re-import, and the restore of a deployment backup through
+  `ImportService.restoreDeployment`, m8), then the warnings use the FR-010 form, the results are
+  unchanged otherwise, one WARN log line in the FR-010 form per missing protocol.
 - [ ] T029 Mandate B gate: `mvn -B clean verify` and the Python tests green; quickstart V-7 … V-14
   run and recorded in `reviews/implementation.md`; spec FR-001 … FR-012 and SC-001 … SC-005 each
-  mapped to their tests in the same file.
+  mapped to their tests in the same file. The FR-012 row states why the deployment-path tests use
+  `import_no_protocol` only: the classification of all three fixtures sits in the adapter (T006,
+  T010), so every tool above it sees the same `ProtocolMissing` (m9).
 
 ---
 
 ## Dependencies & execution order
 
 - **Phase 1 → Phase 2 → Phase 3 → Phase 4** (mandate A). T002 ∥ T001. In phase 2: T003 first; T004
-  needs T003 (and T002); T005 needs T004; T006 needs T005; T007 and T008 need only T003 and run in
-  parallel with T004–T006; T009 needs T005 and T007.
+  needs T003; T005 needs T004; T006 needs T005 and T002; T007 needs only T003 and runs in parallel
+  with T004–T006; T008 needs T007; T009 needs T004 and T007.
 - Phase 3: T010 → T011 → T012 → T014 (same method `send`); T013 after T011, parallel to T012/T014.
-- Phase 4: T015, T016 after T014, in parallel; T017 after T011; T018 last.
+- Phase 4: T015 after T014; T017 after T011; T018 last (T016 removed).
 - **Mandate B requires mandate A released** (port type, `RawOutputReport`, `MissingProtocol`,
-  shared files `ImportService.java`, `NodeDeployer.java`, `RestoreBackupTool.java`,
-  `docs/tools.md`, `CHANGELOG.md`).
+  shared files `ImportService.java`, `NodeDeployer.java`, `MissingProtocol.java`,
+  `DeployHarness.java`, `DevelopmentToolsReferenceTest.java`, `docs/tools.md`, `CHANGELOG.md`).
+  `RestoreBackupTool.java` is changed by mandate A only (T017: its description covers both backup
+  kinds).
 - Phase 5: T021 ∥ T019; T019 → T020 → T022 (T022 also needs T021).
 - Phase 6: T023 → T024 → T025 (T025 also needs T021).
 - Phase 7: T026, T028 after T023; T027 after T022; T029 last.
@@ -268,7 +304,7 @@ deployment backup (FR-007, SC-003).
 ## Parallel opportunities
 
 ```text
-Mandate A:  T001 ∥ T002;  T007 ∥ T008 ∥ (T004 → T005 → T006);  T015 ∥ T016;  T013 ∥ T012
+Mandate A:  T001 ∥ T002;  (T007 → T008) ∥ (T004 → T005 → T006);  T013 ∥ T012
 Mandate B:  T019 ∥ T021;  T026 ∥ T028
 ```
 

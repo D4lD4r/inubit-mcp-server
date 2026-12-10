@@ -67,8 +67,9 @@ JSON gains an optional `warnings` array.
   `deploy_release`).
 - New types: `ImportOutcome` (with `Read`, `ProtocolMissing`), `RawOutput` (domain);
   `RawOutputReport`, `MissingProtocol` (application).
-- Changed: `ImportPort`, `CliImportRunner`, `V81ImportAdapter`, `V81PortSet`, `StaleReportingPorts`,
-  `RefusingPorts`, `ImportService`, `NodeDeployer`, `DeployService` (pass-through), `BackupStore`, `Wiring`, `ErrorCode` (Javadoc),
+- Changed: `ImportPort`, `CliImportRunner`, `CliOutputClassifier` (masking package-private),
+  `V81ImportAdapter`, `StaleReportingPorts`, `RefusingPorts`, `ImportService`, `NodeDeployer`,
+  `DeployService` (pass-through), `BackupStore`, `Wiring`, `ErrorCode` and `AuditRecord` (Javadoc),
   the four tool classes, `docs/tools.md`, fixture `README.md`, `CHANGELOG.md`.
 
 ## Constitution Check
@@ -78,12 +79,12 @@ JSON gains an optional `warnings` array.
 | Principle | Pre-research | Post-design |
 |---|---|---|
 | I. Safe by Default | ✅ no new write capability; only the judgement of a sent import changes | ✅ <ul><li>Write gating, production refusal, confirmation flow, preview, version check unchanged (FR-008).</li><li>A success needs an equal re-export – the existing safety net; a differing or failing re-export still fails and rolls back (SC-002).</li><li>Accepted gap (spec Assumptions): without a protocol the server cannot see extra rows or rows without action; the archive holds only sent artifacts.</li></ul> |
-| II. Secrets Stay Out | ⚠️ raw StartCLI output is new data that leaves the adapter | ✅ <ul><li>Masked in the adapter with `SecretScrubber` + `SecretTextMasker` before it crosses the port (D-3); masked before cut.</li><li>Result and log name only the file (FR-009).</li><li>Dedicated leak tests for result, log and every report file (V-12).</li></ul> |
+| II. Secrets Stay Out | ⚠️ raw StartCLI output is new data that leaves the adapter | ✅ <ul><li>Masked in the adapter with `SecretScrubber` + `SecretTextMasker` before it crosses the port (D-3); masked before cut.</li><li>Accepted residual risk (D-3): unregistered secret values of the archive, if StartCLI echoes them, are masked only heuristically in the local, gitignored report file.</li><li>Result and log name only the file (FR-009).</li><li>Dedicated leak tests for result, log and every report file (V-12).</li></ul> |
 | III. Test-First | ⚠️ the 8.1.16 format is unknown, no recording | ✅ <ul><li>Every task test-first.</li><li>The three fixtures are constructed and marked; they drive adapter unit tests of unreadable-output handling and make no claim about 8.1.16 (D-9, m5). The recorded 8.1 fixtures stay the contract tests for the readable protocol.</li><li>No version is declared supported or unverified by this feature, so no recording or live check is required.</li></ul> |
 | IV. Use-Case-Oriented Tools | ✅ no new tool | ✅ Descriptions of four tools say how a missing protocol is judged (FR-011, D-10). |
 | V. Adapter Isolation & Version Compatibility | ✅ | ✅ <ul><li>Classification stays in the CLI adapter; tool logic sees only the domain `ImportOutcome`.</li><li>Argument arrays, timeouts, exit-code evaluation and the tested parser unchanged.</li><li>No version branching in application code.</li></ul> |
 | VI. Bounded, Structured Output | ⚠️ raw output can be 2 MiB | ✅ File, not result; 64 KiB with explicit markers; results keep their shape (`warnings`, `reports`). |
-| VII. Observability & Auditability | ✅ | ✅ <ul><li>Audit record records the real outcome and carries the warnings (`details`, D-7).</li><li>Deployment and deployment-restore manifests carry them (m4).</li><li>One WARN log line per missing protocol, with path, never content.</li></ul> |
+| VII. Observability & Auditability | ✅ | ✅ <ul><li>Audit record records the real outcome and carries the warnings (`details`, D-7).</li><li>Deployment and deployment-restore manifests carry them (m4).</li><li>One WARN log line per missing protocol, with path, never content, written in one place (`MissingProtocol.keep`) for every path.</li></ul> |
 | Tech constraints | ✅ | ✅ No new dependency; English artifacts. |
 
 No violation; Complexity Tracking stays empty.
@@ -116,9 +117,9 @@ src/main/java/de/dadecker/inubit/mcp/
 │   └── ErrorCode.java                     # Javadoc of IMPORT_FAILED
 ├── domain/port/ImportPort.java            # returns ImportOutcome
 ├── adapter/
-│   ├── cli/CliImportRunner.java           # mask, ProtocolMissing instead of IMPORT_FAILED
+│   ├── cli/CliImportRunner.java           # masks via its classifier, ProtocolMissing instead of IMPORT_FAILED
+│   ├── cli/CliOutputClassifier.java       # masking package-private
 │   ├── cli/v81/V81ImportAdapter.java
-│   ├── V81PortSet.java                    # passes the mask
 │   ├── StaleReportingPorts.java, RefusingPorts.java
 ├── application/
 │   ├── RawOutputReport.java               # new
@@ -131,7 +132,8 @@ src/main/java/de/dadecker/inubit/mcp/
 │   ├── ImportArtifactsTool.java, SetActiveTool.java, RestoreBackupTool.java, DeployReleaseTool.java
 └── Wiring.java                            # RawOutputReport into both Dependencies
 src/test/java/de/dadecker/inubit/mcp/
-├── adapter/cli/CliImportRunnerTest.java, ImportFixturesTest.java
+├── adapter/cli/CliImportRunnerTest.java, ImportFixturesTest.java, SecretInspectionCases.java, v81/V81ImportAdapterTest.java
+├── adapter/StaleReportingPortsTest.java
 ├── application/RawOutputReportTest.java, ImportProtocolMissingTest.java, DeployProtocolMissingTest.java  # new
 ├── application/RestoreDeploymentTest.java, OwnStaleMarkTest.java, BackupStoreTest.java, DeployFailureTest.java
 ├── domain/model/ImportOutcomeTest.java
@@ -140,7 +142,7 @@ src/test/java/de/dadecker/inubit/mcp/
 ├── security/ImportSecretLeakTest.java, DeploySecretLeakTest.java
 └── mcp/tools/*ToolTest.java, DevelopmentToolsReferenceTest.java
 src/test/resources/fixtures/v8_1/cli/
-├── import_no_protocol.*, import_no_total.*, import_total_differs.*   # new, constructed
+├── import_no_protocol.*, import_no_total.*, import_total_differs.*   # new, constructed (+ <case>-constructed.README)
 └── README.md
 docs/tools.md, CHANGELOG.md
 ```
@@ -151,11 +153,13 @@ docs/tools.md, CHANGELOG.md
 
 ## Implementation order
 
-1. **Foundation** (mandate A): `ImportOutcome`, `RawOutput`; `CliImportRunner` mask and
-   `ProtocolMissing` on the constructed fixtures; port and every implementation; `ImportService` and
-   `NodeDeployer` adapted mechanically (a `ProtocolMissing` still fails exactly as the
-   `IMPORT_FAILED` it replaces) so the build stays green; `UnreadableProtocolImports` and
-   `OwnStaleMarkTest` on their own trigger (D-8); `RawOutputReport`.
+1. **Foundation** (mandate A), each step ending with a green build (plan review r1, M1):
+   `ImportOutcome`, `RawOutput`; the port type change through every implementation, caller and
+   test call site with no behaviour change (`ImportService` and `NodeDeployer` turn a
+   `ProtocolMissing` into the `IMPORT_FAILED` it replaces); `UnreadableProtocolImports` and
+   `OwnStaleMarkTest` on their own trigger (D-8); then `CliImportRunner` classifies an unreadable
+   protocol as `ProtocolMissing` with masked output; `RawOutputReport`; `MissingProtocol` with
+   `keep` (file and WARN log line, contracts §4).
 2. **US1 + US5 sc. 1–2 + US4** (mandate A, P1): `ImportService.send` verify gate, success with
    warning, failure texts and verify report, rollback re-import (m3), audit details; `set_active`
    and import-backup `restore_backup` tests; leak tests.
@@ -189,28 +193,30 @@ A:
     - M/domain/model/ImportOutcome.java
     - M/domain/model/RawOutput.java
     - M/domain/model/ErrorCode.java
+    - M/domain/model/AuditRecord.java         # Javadoc of details only (m10)
     - M/domain/port/ImportPort.java
     - M/adapter/cli/CliImportRunner.java
+    - M/adapter/cli/CliOutputClassifier.java  # masking package-private (m4)
     - M/adapter/cli/v81/V81ImportAdapter.java
-    - M/adapter/V81PortSet.java
     - M/adapter/StaleReportingPorts.java
     - M/adapter/RefusingPorts.java
     - M/application/RawOutputReport.java
     - M/application/MissingProtocol.java
     - M/application/ImportService.java
-    - M/application/NodeDeployer.java        # mechanical port adaptation only (T005, T009)
+    - M/application/NodeDeployer.java        # mechanical port adaptation only (T004, T009)
     - M/mcp/tools/ImportArtifactsTool.java
     - M/mcp/tools/SetActiveTool.java
     - M/mcp/tools/RestoreBackupTool.java
     - M/Wiring.java
     - T/domain/model/ImportOutcomeTest.java
-    - T/adapter/cli/**                      # CliImportRunnerTest, ImportFixturesTest, CliRepositoryImportTest, SecretInspectionCases, v81/V81ImportAdapterTest
+    - T/adapter/cli/**                      # CliImportRunnerTest, ImportFixturesTest, SecretInspectionCases, v81/V81ImportAdapterTest
+    - T/adapter/StaleReportingPortsTest.java
     - T/application/{ImportProtocolMissingTest,RawOutputReportTest,MissingProtocolTest,SetActiveTest,RestoreServiceTest,OwnStaleMarkTest,ImportHarness,DeployHarness}.java
     - T/testing/UnreadableProtocolImports.java
     - T/security/ImportSecretLeakTest.java
     - T/mcp/tools/{ImportArtifactsToolTest,SetActiveToolTest,RestoreBackupToolTest,DevelopmentToolsReferenceTest}.java
   contracts: [M/domain/port/ImportPort.java, docs/tools.md]
-  data: [src/test/resources/fixtures/v8_1/cli/import_no_protocol.*, src/test/resources/fixtures/v8_1/cli/import_no_total.*, src/test/resources/fixtures/v8_1/cli/import_total_differs.*, src/test/resources/fixtures/v8_1/cli/README.md]
+  data: [src/test/resources/fixtures/v8_1/cli/import_no_protocol*, src/test/resources/fixtures/v8_1/cli/import_no_total*, src/test/resources/fixtures/v8_1/cli/import_total_differs*, src/test/resources/fixtures/v8_1/cli/README.md]
   other: [CHANGELOG.md, specs/028-import-protocol-missing/reviews/implementation.md]
   environments: []
 B:
