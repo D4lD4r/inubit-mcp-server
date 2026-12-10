@@ -11,13 +11,16 @@ import ch.qos.logback.core.read.ListAppender;
 import de.dadecker.inubit.mcp.adapter.archive.v81.ArchiveReader;
 import de.dadecker.inubit.mcp.adapter.archive.v81.ArtifactFixtures;
 import de.dadecker.inubit.mcp.adapter.archive.v81.ArtifactFixtures.SyntheticSecret;
+import de.dadecker.inubit.mcp.adapter.cli.ScriptedProcessLauncher;
 import de.dadecker.inubit.mcp.application.ImportHarness;
 import de.dadecker.inubit.mcp.application.ImportService;
 import de.dadecker.inubit.mcp.domain.model.ImportScope;
 import de.dadecker.inubit.mcp.domain.model.WriteOutcome;
+import de.dadecker.inubit.mcp.infra.SecretScrubber;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -39,6 +42,12 @@ import org.slf4j.LoggerFactory;
  * history objects, the backup manifests, the audit, the results or the logs; the private
  * temporary directory of the import ZIP is gone; the values inside the captured import archive
  * are the target's.
+ *
+ * <p>Feature 028 T015 (US4 sc. 2-3, SC-004, contracts/protocol-missing.md §3): an import and its
+ * rollback re-import whose StartCLI output has no protocol and echoes the registered password in
+ * stdout and stderr, each beyond 64 KiB, leave the password in clear text in neither the result,
+ * the audit, the log, {@code .reports/cli-output-*} nor {@code .reports/verify-*}; each raw-output
+ * file holds the masked output cut with a truncation marker per section.
  */
 @Timeout(120)
 class ImportSecretLeakTest {
@@ -165,6 +174,80 @@ class ImportSecretLeakTest {
                 assertThat(sent).as(fixture + " " + secret.location()).contains(secret.value());
             }
         }
+    }
+
+    /** A line of StartCLI output that echoes the registered password (constructed, T015). */
+    private static final String ECHO = "connected as jdoe with " + ImportHarness.PASSWORD + "\n";
+    private static final String NO_PROTOCOL_STDOUT = "JAVA_HOME is set\nPassword: \n"
+        + ECHO.repeat(70_000 / ECHO.length() + 1);
+    private static final String NO_PROTOCOL_STDERR = ("echo " + ECHO).repeat(70_000
+        / ECHO.length() + 1);
+
+    @Test
+    void anImportAndItsRollbackWithoutProtocolEchoingThePasswordKeepItMaskedAndCut()
+        throws IOException {
+        assertThat(NO_PROTOCOL_STDOUT.length()).isGreaterThan(65_536);
+        assertThat(NO_PROTOCOL_STDERR.length()).isGreaterThan(65_536);
+        ImportHarness harness = ImportHarness.grpA(temp);
+        harness.edit(harness.workflow("Workflow-0001"), "xPos=\"120\"", "xPos=\"140\"");
+        harness.inubit.tamperNextImport = new String[] {"xPos=\"140\"", "xPos=\"999\""};
+        harness.exportGroup();
+        importWithoutProtocolEchoingThePassword(harness);
+        harness.exportGroup();
+        importWithoutProtocolEchoingThePassword(harness);
+        harness.exportGroup();
+
+        ImportService.Response response = harness.service().importArtifacts(
+            harness.group("Echoed password"));
+
+        harness.cli.verifyComplete();
+        WriteOutcome outcome = ((ImportService.Response.Completed) response).outcome();
+        assertThat(outcome.outcome()).isEqualTo(WriteOutcome.Outcome.FAILED);
+        assertThat(outcome.rollback()).contains(WriteOutcome.Rollback.SUCCEEDED);
+        String prefix = ".reports/cli-output-" + outcome.auditId();
+        assertThat(outcome.warnings()).hasSize(2)
+            .anyMatch(warning -> warning.endsWith("raw output in " + prefix + "-import.txt"))
+            .anyMatch(warning -> warning.endsWith("raw output in " + prefix + "-rollback.txt"));
+        String verify = ".reports/verify-" + outcome.auditId() + ".diff";
+        assertThat(outcome.reports()).containsExactly(verify);
+
+        for (String call : List.of("import", "rollback")) {
+            String file = Files.readString(harness.root.resolve(prefix + "-" + call + ".txt"));
+            assertThat(file).as(call).doesNotContain(ImportHarness.PASSWORD)
+                .contains("connected as jdoe with " + SecretScrubber.MASK)
+                .contains("[truncated: " + masked(NO_PROTOCOL_STDOUT) + " bytes, 32768 bytes"
+                    + " kept]\n--- stderr ---\n")
+                .endsWith("[truncated: " + masked(NO_PROTOCOL_STDERR) + " bytes, 32768 bytes"
+                    + " kept]\n");
+        }
+        assertThat(Files.readString(harness.root.resolve(verify)))
+            .doesNotContain(ImportHarness.PASSWORD);
+        assertThat(outcome.toString()).doesNotContain(ImportHarness.PASSWORD);
+        assertThat(harness.audit.toString()).doesNotContain(ImportHarness.PASSWORD);
+        assertThat(logText()).doesNotContain("connected as jdoe with");
+        assertNoLeak(harness, "grp-a.zip", outcome);
+    }
+
+    /**
+     * The next StartCLI call is an import the fake server applies; it prints no protocol and
+     * echoes the password ({@link #NO_PROTOCOL_STDOUT}, {@link #NO_PROTOCOL_STDERR}).
+     */
+    private static void importWithoutProtocolEchoingThePassword(ImportHarness harness) {
+        harness.cli.expect("import ").then(spec -> {
+            try {
+                harness.inubit.importArchive(
+                    Files.readAllBytes(ScriptedProcessLauncher.importFile(spec)));
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        }).answering(spec -> new ScriptedProcessLauncher.Reply(NO_PROTOCOL_STDOUT,
+            NO_PROTOCOL_STDERR, 0));
+    }
+
+    /** The UTF-8 size of {@code output} once the password is masked. */
+    private static int masked(String output) {
+        return output.replace(ImportHarness.PASSWORD, SecretScrubber.MASK)
+            .getBytes(StandardCharsets.UTF_8).length;
     }
 
     private static WriteOutcome run(ImportHarness harness,

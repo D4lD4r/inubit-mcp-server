@@ -169,7 +169,7 @@ three tools).
 
 **Independent test**: quickstart V-2, V-12, V-13.
 
-- [ ] T015 [P] [US4] `security/ImportSecretLeakTest.java`: a missing-protocol import whose stdout and
+- [X] T015 [P] [US4] `security/ImportSecretLeakTest.java`: a missing-protocol import whose stdout and
   stderr echo the registered password and exceed 64 KiB: no clear-text password in the result, the
   log, `.reports/cli-output-*` and `.reports/verify-*`; the file holds markers (US4 sc. 2–3,
   SC-004).

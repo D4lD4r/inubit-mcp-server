@@ -189,6 +189,23 @@ class ImportProtocolMissingTest {
         assertThat(record.details()).containsExactly(entry("protocolWarning.1", warning));
     }
 
+    /**
+     * Leak check (Constitution II, SC-004) of a failed import: the password is in neither the
+     * result (failure message, warnings), a {@code .reports} file, the audit nor the log.
+     */
+    private void leaksNoPassword(WriteOutcome outcome) throws IOException {
+        assertThat(outcome.toString()).doesNotContain(ImportHarness.PASSWORD);
+        try (Stream<Path> files = Files.list(harness.root.resolve(".reports"))) {
+            for (Path file : files.toList()) {
+                assertThat(Files.readString(file)).as(file.getFileName().toString())
+                    .doesNotContain(ImportHarness.PASSWORD);
+            }
+        }
+        assertThat(harness.audit.toString()).doesNotContain(ImportHarness.PASSWORD);
+        assertThat(logs.list.stream().map(ImportProtocolMissingTest::text))
+            .noneMatch(text -> text.contains(ImportHarness.PASSWORD));
+    }
+
     @Test
     void anImportWithoutProtocolAndADifferingReExportFailsAtImportWithAVerifyReport()
         throws IOException {
@@ -211,6 +228,7 @@ class ImportProtocolMissingTest {
         assertThat(harness.inubit.imported).as("the import and its rollback").hasSize(2);
         assertThat(harness.inubit.workflowXml()).doesNotContain("xPos=\"999\"");
         auditedAsFailedWith(warning);
+        leaksNoPassword(outcome);
     }
 
     @Test
@@ -238,6 +256,7 @@ class ImportProtocolMissingTest {
         assertThat(outcome.rollback()).contains(WriteOutcome.Rollback.SUCCEEDED);
         assertThat(harness.inubit.imported).as("the import and its rollback").hasSize(2);
         auditedAsFailedWith(warning);
+        leaksNoPassword(outcome);
     }
 
     /** The next StartCLI call is the rollback re-import: no readable protocol, applied or not. */
@@ -310,6 +329,7 @@ class ImportProtocolMissingTest {
         auditedAsFailedWith(warning);
         loggedMissingProtocol(missingProtocolLine(".reports/cli-output-" + outcome.auditId()
             + "-rollback.txt"));
+        leaksNoPassword(outcome);
     }
 
     @Test
@@ -340,6 +360,7 @@ class ImportProtocolMissingTest {
         loggedMissingProtocol(
             missingProtocolLine(".reports/cli-output-" + outcome.auditId() + "-import.txt"),
             missingProtocolLine(".reports/cli-output-" + outcome.auditId() + "-rollback.txt"));
+        leaksNoPassword(outcome);
     }
 
     @Test
@@ -360,6 +381,7 @@ class ImportProtocolMissingTest {
         auditedAsFailedWith(warning);
         loggedMissingProtocol(missingProtocolLine(".reports/cli-output-" + outcome.auditId()
             + "-rollback.txt"));
+        leaksNoPassword(outcome);
     }
 
     /**
@@ -367,7 +389,7 @@ class ImportProtocolMissingTest {
      * the FAILED result and its audit record name the raw-output file as "not verified".
      */
     @Test
-    void anUnexpectedFailureAfterAVerifiedImportWithoutProtocolIsNotVerified() {
+    void anUnexpectedFailureAfterAVerifiedImportWithoutProtocolIsNotVerified() throws IOException {
         harness.archives = port -> new FailingWriteBack(port);
         harness.exportGroup();
         importWithoutProtocol();
@@ -383,6 +405,7 @@ class ImportProtocolMissingTest {
         String warning = notVerified(outcome);
         assertThat(outcome.warnings()).containsExactly(warning);
         auditedAsFailedWith(warning);
+        leaksNoPassword(outcome);
     }
 
     /** Delegates; throws in the write-back once something was imported (T010 review). */

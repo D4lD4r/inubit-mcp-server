@@ -39,7 +39,6 @@ import de.dadecker.inubit.mcp.domain.model.WritePolicy;
 import de.dadecker.inubit.mcp.domain.port.ArtifactPort;
 import de.dadecker.inubit.mcp.domain.port.ImportPort;
 import de.dadecker.inubit.mcp.domain.port.InventoryPort;
-import de.dadecker.inubit.mcp.infra.Secret;
 import de.dadecker.inubit.mcp.infra.SecretScrubber;
 import de.dadecker.inubit.mcp.testing.FakeStartCli;
 import de.dadecker.inubit.mcp.testing.FakeVersionDetection;
@@ -87,6 +86,8 @@ public final class ImportHarness {
     public final FakeInubit inubit;
     public final ScriptedProcessLauncher cli;
     public final List<AuditRecord> audit = new CopyOnWriteArrayList<>();
+    /** The CLI adapters' scrubber; {@link #PASSWORD} is registered, as in production (028 T015). */
+    private final SecretScrubber scrubber = new SecretScrubber();
     public final MutableClock clock = new MutableClock(Instant.parse("2026-10-07T10:00:00Z"));
     public final BackupStore backups;
     public final List<String> targetModules = new ArrayList<>();
@@ -185,7 +186,7 @@ public final class ImportHarness {
             .cliExportTimeout(Duration.ofSeconds(launched ? 120 : 2)).build();
         this.credentials = new NodeCredentials(DEV,
             Optional.of(new SourcedValue<>("jdoe", "INUBIT_DEV_USERNAME")),
-            Optional.of(new SourcedValue<>(Secret.of(PASSWORD), "INUBIT_DEV_PASSWORD")),
+            Optional.of(new SourcedValue<>(scrubber.register(PASSWORD), "INUBIT_DEV_PASSWORD")),
             Optional.empty(), Optional.empty());
     }
 
@@ -213,7 +214,7 @@ public final class ImportHarness {
         CredentialGuard guard = new CredentialGuard(storeLabels("INUBIT", DEV),
             clock);
         CliRunner runner = runner();
-        CliOutputClassifier classifier = new CliOutputClassifier(new SecretScrubber());
+        CliOutputClassifier classifier = new CliOutputClassifier(scrubber);
         ArtifactPort artifacts = new V81ArtifactAdapter(new CliExportRunner(server, credentials,
             guard, runner, classifier), () -> { });
         ImportPort cliImports = new V81ImportAdapter(new CliImportRunner(server, credentials,
@@ -258,7 +259,7 @@ public final class ImportHarness {
     public TagService tagService() {
         CredentialGuard guard = new CredentialGuard(storeLabels("INUBIT", DEV), clock);
         de.dadecker.inubit.mcp.domain.port.TagPort tags = tags(guard, runner(),
-            new CliOutputClassifier(new SecretScrubber()));
+            new CliOutputClassifier(scrubber));
         DevelopmentPolicy policy = new DevelopmentPolicy(DEV, false, true, confirmation,
             Duration.ofMinutes(5), E2ePolicy.FORBIDDEN, Optional.empty(), false);
         return new TagService(new TagService.Dependencies(root, "acme",
@@ -294,7 +295,7 @@ public final class ImportHarness {
             clock);
         CliRunner runner = runner();
         return new V81ArtifactAdapter(new CliExportRunner(server, credentials, guard, runner,
-            new CliOutputClassifier(new SecretScrubber())), () -> { });
+            new CliOutputClassifier(scrubber)), () -> { });
     }
 
     /**
