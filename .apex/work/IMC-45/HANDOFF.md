@@ -1,7 +1,7 @@
 # Handoff — IMC-45 · Executing · 2026-12-10 · execution run 1
 
 ## Status
-Last approved: T005 (9124da4f). Running now: T006 (duo loop, ~20–40 min, targeted tests only).
+Last approved: T006 (10166896). Running now: T007 (duo loop, ~20–40 min, targeted tests only).
 Branch `claude/028-imc-45-mandate-a` (worktree `inubit-mcp-server-028a`), from `028-import-protocol-missing-plan` at
 `50edf89c`. Spec `specs/028-import-protocol-missing/spec.md` at main `294e30d7`; plan and tasks at
 `ea47ed43` (tasks.md here). Mandate A = T001–T018 (T016 removed).
@@ -13,6 +13,7 @@ Branch `claude/028-imc-45-mandate-a` (worktree `inubit-mcp-server-028a`), from `
 - T003 approved (round 1, 0 minor)
 - T004 approved (round 1, 1 minor)
 - T005 approved (round 1, 2 minor)
+- T006 approved (round 1, 1 minor)
 
 ## Next step
 Continue the duo loop with the first unchecked task of T002–T018 in tasks.md (`d4ld4r-speckit-duo:implement`).
