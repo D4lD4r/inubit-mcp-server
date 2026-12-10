@@ -34,7 +34,7 @@ wait for these mandates on shared test files (plan.md "Mandates", decision 2026-
 
 ## Phase 1: Setup (mandate A)
 
-- [ ] T001 Baseline: the build is green on the mandate branch; note the test count in
+- [X] T001 Baseline: the build is green on the mandate branch; note the test count in
   `specs/028-import-protocol-missing/reviews/implementation.md` ("Baseline").
 - [ ] T002 [P] Constructed fixtures (research D-9) in `src/test/resources/fixtures/v8_1/cli/`, each
   `.stdout`/`.stderr`/`.exit` plus `<case>-constructed.README` (the existing naming of
