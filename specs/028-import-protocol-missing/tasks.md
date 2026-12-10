@@ -184,7 +184,7 @@ three tools).
   entry for the import path. Tests first: pinned description tests in
   `mcp/tools/{ImportArtifactsToolTest,SetActiveToolTest,RestoreBackupToolTest}.java`,
   `mcp/tools/DevelopmentToolsReferenceTest.java` green.
-- [ ] T018 Mandate A gate: `mvn -B clean verify` and the Python tests green; test count ≥ baseline
+- [X] T018 Mandate A gate: `mvn -B clean verify` and the Python tests green; test count ≥ baseline
   of T001 plus the new tests; quickstart V-1 … V-6, V-12 (import part), V-13 (three tools), V-14
   run and recorded in `reviews/implementation.md`.
 
