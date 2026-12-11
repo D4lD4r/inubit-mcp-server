@@ -1,9 +1,9 @@
 # Handoff — IMC-47 · Executing · 2026-12-11 · execution run 1
 
 ## Status
-Executing. Phase 5 (T019–T022) done and pushed; head `6b6d39fb`. Phase 6 (T023–T025) in progress.
+Executing. T019–T028 done and pushed; T029 (gate) implemented, not yet reviewed (head `13eee8a8` plus working-tree changes).
 
-**Long step running:** full `mvn -B clean verify` plus Python tests for the phase-5 head `6b6d39fb` in a separate worktree (`../inubit-mcp-server-wt/imc-47-phase5`), started 12:07 CET, expected about 20 min.
+**Long step running:** full `mvn -B clean verify` plus Python tests for the T029 tree in the worktree, started 12:38 CET, expected about 20 min. Then the T029 task review, PR, M4.
 
 Mandate B of feature 028 (Intent IMC-34): tasks T019–T029 in `specs/028-import-protocol-missing/tasks.md` (phases 5–7).
 Branch `claude/028-imc-47-mandate-b` from main `902eee25` (Mandate A, PR #127, merged).
@@ -13,10 +13,11 @@ APPROVED.
 
 ## Done since last handoff
 - Claim, plan comment, M3.
-- T019, T020, T021, T022 approved by the task reviewer (`reviews/T019-r1..r2`, `T020-r1..r2`, `T021-r1`, `T022-r1`), one commit each.
+- T019–T028 approved by the task reviewer (`reviews/T0xx-r<n>.md`), one commit each, pushed.
+- Phase-5 full build at `6b6d39fb` green (`mvn -B clean verify` exit 0, Python exit 0): [INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0
 
 ## Next step
-T023 (rollback re-import without protocol in `NodeDeployer.reimport`), then T024, T025.
+Fill the full-build figures into `reviews/implementation.md`, T029 task review, open the PR, M4 to Verifying, hand over to the verifier run.
 
 ## Open questions
 - None.
