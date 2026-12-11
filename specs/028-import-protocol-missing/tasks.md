@@ -215,7 +215,7 @@ re-export; every result carries the per-step warnings (FR-006).
   `NOT_JUDGED`. Failure code and step unchanged (`VERIFY_MISMATCH` at `verify`, `IMPORT_FAILED` at
   `import`/`protocol`); rollback as today (US2 sc. 3, edge cases "several steps", "a later step
   fails").
-- [ ] T021 [P] [US2] `application/BackupStore.java` `Manifest.warnings` per data-model.md
+- [X] T021 [P] [US2] `application/BackupStore.java` `Manifest.warnings` per data-model.md
   `BackupStore.Manifest.warnings` (research D-7): new last component, a secondary constructor with
   the old components (empty warnings) so existing construction sites stay unchanged, JSON key
   written only when not empty, absent key reads empty. Tests first in

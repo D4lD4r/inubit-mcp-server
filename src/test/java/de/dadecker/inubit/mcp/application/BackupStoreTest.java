@@ -364,6 +364,48 @@ class BackupStoreTest {
         assertThat(read.tag()).isEmpty();
     }
 
+    // --- feature 028 (T021, research D-7): warnings of a deployment or restore ---------------
+
+    @Test
+    void theWarningsOfAManifestRoundTripAndAreWrittenOnlyWhenPresent() throws IOException {
+        String withId = "00000000-0000-0000-0000-00000000f021";
+        String withoutId = "00000000-0000-0000-0000-00000000f022";
+        Manifest plain = manifest(withId, DEV, "jdoe", "g", NOW);
+        Manifest warned = new Manifest(withId, plain.node(), plain.owner(), plain.scope(),
+            plain.changeSet(), plain.created(), plain.intendedState(), plain.outcome(),
+            plain.takenAt(), plain.zips(), plain.kind(), plain.groups(), plain.repositoryPaths(),
+            plain.tag(), plain.source(), plain.objectKind(),
+            List.of("step 1: no \"protocol\"", "step 2: second"));
+
+        store().write(warned, List.of(export("a")));
+        store().write(manifest(withoutId, DEV, "jdoe", "g2", NOW), List.of(export("b")));
+
+        assertThat(store().find(withId).orElseThrow().warnings())
+            .containsExactly("step 1: no \"protocol\"", "step 2: second");
+        assertThat(Files.readString(root().resolve(withoutId + ".json")))
+            .doesNotContain("\"warnings\"");
+        assertThat(store().find(withoutId).orElseThrow().warnings()).isEmpty();
+    }
+
+    @Test
+    void aManifestWithoutTheWarningsKeyReadsEmptyAndUpdateKeepsTheWarnings() {
+        String id = "00000000-0000-0000-0000-00000000f023";
+        Manifest written = store().write(manifest(id, DEV, "jdoe", "g", NOW),
+            List.of(export("a")));
+        assertThat(written.warnings()).isEmpty();
+        Manifest warned = new Manifest(id, written.node(), written.owner(), written.scope(),
+            written.changeSet(), written.created(), written.intendedState(), "EXECUTED",
+            written.takenAt(), written.zips(), written.kind(), written.groups(),
+            written.repositoryPaths(), written.tag(), written.source(), written.objectKind(),
+            List.of("w"));
+
+        store().update(warned);
+
+        assertThat(store().find(id).orElseThrow().warnings()).containsExactly("w");
+        store().update(store().find(id).orElseThrow().with("FAILED", Map.of()));
+        assertThat(store().find(id).orElseThrow().warnings()).containsExactly("w");
+    }
+
     // --- feature 008 (T030, research D-8): repository files in import backups ----------------
 
     private static Manifest importWithRepository(String id) {
