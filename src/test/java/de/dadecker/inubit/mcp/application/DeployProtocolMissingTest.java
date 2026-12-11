@@ -343,6 +343,91 @@ class DeployProtocolMissingTest extends DeployExecution {
         harness.verifyComplete();
     }
 
+    private static final String ROLLBACK_WORKFLOW_IMPORT =
+        "--importWorkflow --importUser 'jdoe' --returnProtocol";
+
+    private static String rollbackWarning(int k, String label, String file) {
+        return "The rollback re-import " + k + " (" + label + ") printed no readable StartCLI"
+            + " protocol (" + REASON + "); the rollback was decided by re-export; raw output in "
+            + file;
+    }
+
+    private static String rollbackFile(DeploymentResult result, int k) {
+        return ".reports/cli-output-" + result.auditId() + "-int-node1-rollback" + k + ".txt";
+    }
+
+    /** A deployment of node 1 whose verification fails; its rollback starts with the module. */
+    private void failingVerificationOf(NodeId node) {
+        nodeExports(node); // re-check
+        harness.importRepositoryApplied(node).importApplied(node, MODULE_IMPORT)
+            .importApplied(node, WORKFLOW_IMPORT);
+        harness.cli.get(node).then(spec -> harness.servers.get(node).tamperNextImport =
+            new String[] {"<ConnectionId>7<", "<ConnectionId>9<"}); // verification fails
+        nodeExports(node);
+    }
+
+    @Test
+    void aRollbackModuleReImportWithoutProtocolIsKeptAndTheRollbackIsDecidedByReExport()
+        throws IOException {
+        DeploymentPreview preview = previewWithWorkflow();
+        executeStart();
+        failingVerificationOf(DeployHarness.INT1);
+        harness.importAppliedWithoutProtocol(DeployHarness.INT1, MODULE_IMPORT)
+            .importApplied(DeployHarness.INT1, ROLLBACK_WORKFLOW_IMPORT);
+        nodeExports(DeployHarness.INT1);
+
+        DeploymentResult result = execute(preview);
+
+        assertFailedAtVerify(result);
+        String file = rollbackFile(result, 1);
+        assertThat(result.warnings()).filteredOn(w -> w.contains("no readable StartCLI protocol"))
+            .containsExactly(rollbackWarning(1, "modules", file));
+        assertThat(manifestWarnings(result, 0)).containsExactly(rollbackWarning(1, "modules", file));
+        assertThat(nodeRecord(DeployHarness.INT1, AuditOutcome.FAILED).details())
+            .containsEntry("protocolWarning.1", rollbackWarning(1, "modules", file));
+        assertThat(Files.readString(harness.root.resolve(file))).isEqualTo(
+            "StartCLI printed no readable import protocol: " + REASON + "\n--- stdout ---\n"
+                + FakeProcessLauncher.fixtureText("import_no_protocol.stdout")
+                + "--- stderr ---\n"
+                + FakeProcessLauncher.fixtureText("import_no_protocol.stderr"));
+        assertThat(loggedMissingProtocol()).containsExactly("StartCLI printed no readable import"
+            + " protocol on int/node1 (" + REASON + "); raw output in " + file);
+        assertNoOutputInLog();
+        assertThat(reportTexts()).anyMatch(text -> text.contains("Rollback of int/node1")
+            && text.contains("re-imported without protocol: modules, raw output: " + file));
+        harness.verifyComplete();
+    }
+
+    @Test
+    void aRollbackThatIsNotBackToItsStateAfterAReImportWithoutProtocolIsRollbackFailed() {
+        DeploymentPreview preview = previewWithWorkflow();
+        executeStart();
+        failingVerificationOf(DeployHarness.INT1);
+        harness.cli.get(DeployHarness.INT1).then(spec -> harness.servers.get(
+            DeployHarness.INT1).tamperNextImport = new String[] {"xslt_mode",
+                "xslt_mode_X"}); // the module does not come back
+        harness.importAppliedWithoutProtocol(DeployHarness.INT1, MODULE_IMPORT)
+            .importApplied(DeployHarness.INT1, ROLLBACK_WORKFLOW_IMPORT);
+        nodeExports(DeployHarness.INT1);
+
+        DeploymentResult result = execute(preview);
+
+        assertThat(result.nodes().get(0).state()).isEqualTo(State.ROLLBACK_FAILED);
+        assertThat(result.warnings()).filteredOn(w -> w.contains("no readable StartCLI protocol"))
+            .containsExactly(rollbackWarning(1, "modules", rollbackFile(result, 1)));
+        harness.verifyComplete();
+    }
+
+    private List<String> reportTexts() throws IOException {
+        try (Stream<Path> files = Files.walk(harness.root.resolve(".reports"))) {
+            List<String> texts = new java.util.ArrayList<>();
+            for (Path path : files.filter(Files::isRegularFile).toList()) {
+                texts.add(Files.readString(path));
+            }
+            return texts;
+        }
+    }
+
     /** The rollback of a node from its backup, then the check that it is back. */
     private void rolledBack(NodeId node) {
         harness.importApplied(node, MODULE_IMPORT)

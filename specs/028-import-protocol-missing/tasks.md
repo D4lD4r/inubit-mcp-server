@@ -237,7 +237,7 @@ deployment backup (FR-007, SC-003).
 
 **Independent test**: quickstart V-10, V-11.
 
-- [ ] T023 [US3] Tests first in `application/DeployProtocolMissingTest.java` (a deployment that fails
+- [X] T023 [US3] Tests first in `application/DeployProtocolMissingTest.java` (a deployment that fails
   verification; its rollback has a module re-import replaying `import_no_protocol` and a workflow
   re-import), then `NodeDeployer.reimport` (`:619-684`, research D-6): a `ProtocolMissing` is kept
   with `MissingProtocol.keep` (file `<group>-<node>-rollback<k>`, call `rollback re-import <k>
