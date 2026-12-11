@@ -27,6 +27,9 @@ import tools.jackson.databind.json.JsonMapper;
  * result as structured content validated against the output schema, refusals as tool errors.
  *
  * <p>T028 (feature 008): {@code repositoryPaths} as the third scope.
+ *
+ * <p>T017 (feature 028, contracts/protocol-missing.md §6): the description says how an import
+ * without a readable StartCLI protocol is judged.
  */
 @Timeout(60)
 class ImportArtifactsToolTest {
@@ -42,7 +45,9 @@ class ImportArtifactsToolTest {
         + " up, imports only what changed, verifies by re-export and rolls back on failure."
         + " Secrets are taken from the node. The preview also lists what the node has already:"
         + " `existing` (new in the workspace, updated as a new version) and `identical` (same"
-        + " content, not sent; the workflows are bound to it as it is).";
+        + " content, not sent; the workflows are bound to it as it is). If StartCLI prints no"
+        + " readable import protocol, the import is judged by the verify re-export and reported"
+        + " with a warning that names the raw-output file.";
 
     /** The repository path pattern of every tool input (contracts/mcp-tools-delta.md). */
     private static final String PATH = "^[A-Za-z0-9_.][A-Za-z0-9_.\\- ]{0,199}"

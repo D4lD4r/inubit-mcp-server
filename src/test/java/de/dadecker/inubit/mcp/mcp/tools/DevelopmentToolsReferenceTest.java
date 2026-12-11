@@ -38,6 +38,9 @@ import org.junit.jupiter.api.Test;
  * docs/tools.md describes the {@code management} section of a module and the
  * {@code managedModules} of a system diagram field by field, with the capability
  * {@code module_management} and its state per version as the production matrix declares it.
+ * Feature 028 (T017, FR-011): the descriptions of {@code import_artifacts}, {@code set_active} and
+ * {@code restore_backup} are quoted with the missing-protocol sentence, and docs/tools.md says how
+ * an import without a readable StartCLI protocol is judged.
  */
 class DevelopmentToolsReferenceTest {
 
@@ -330,6 +333,31 @@ class DevelopmentToolsReferenceTest {
         assertThat(reference).contains("a module import with `tag` is refused",
             "`tag` `{name, applied, workflows, modules, failure}`", "`applied: false`",
             "the import is not undone");
+    }
+
+    @Test
+    void aMissingImportProtocolIsDescribed() throws IOException {
+        String reference = folded(TOOLS);
+
+        // the development intro: step 9 and the failure model (contracts/protocol-missing.md)
+        assertThat(reference).contains("if StartCLI prints **no readable import protocol**",
+            "**Missing import protocol (feature 028).**",
+            "`StartCLI printed no readable import protocol (<reason>); the import was verified by"
+                + " re-export; raw output in <file>`",
+            "`StartCLI printed no readable import protocol (<reason>); the import was not"
+                + " verified; raw output in <file>`",
+            "`The rollback re-import printed no readable StartCLI protocol (<reason>); the"
+                + " rollback was decided by re-export; raw output in <file>`",
+            "`.reports/cli-output-<auditId>-import.txt`",
+            "`.reports/cli-output-<auditId>-rollback.txt`",
+            "`[truncated: <size> bytes, <kept> bytes kept]`",
+            "`<size>` is the size of the masked stream", "`protocolWarning.<n>`",
+            "`the raw StartCLI output could not be kept (<why>)`");
+        // each tool section says how its import is judged
+        for (String tool : List.of("import_artifacts", "set_active", "restore_backup")) {
+            assertThat(section(reference, "## `" + tool + "`")).as(tool)
+                .contains("**No readable import protocol** (feature 028)");
+        }
     }
 
     @Test

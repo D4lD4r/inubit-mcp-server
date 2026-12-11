@@ -4,7 +4,7 @@ import de.dadecker.inubit.mcp.domain.model.CliSettingsSnapshot;
 import de.dadecker.inubit.mcp.domain.model.ConfigurationView;
 import de.dadecker.inubit.mcp.domain.model.EntryPart;
 import de.dadecker.inubit.mcp.domain.model.ErrorCode;
-import de.dadecker.inubit.mcp.domain.model.ImportProtocol;
+import de.dadecker.inubit.mcp.domain.model.ImportOutcome;
 import de.dadecker.inubit.mcp.domain.model.InubitVersion;
 import de.dadecker.inubit.mcp.domain.model.InventoryItem;
 import de.dadecker.inubit.mcp.domain.model.LibraryEntry;
@@ -203,7 +203,7 @@ public final class RefusingPorts implements ProcessQueryPort, LogPort, Inventory
     }
 
     @Override
-    public ImportProtocol importArchive(byte[] archive, Mode mode, String owner,
+    public ImportOutcome importArchive(byte[] archive, Mode mode, String owner,
         WritePermit permit) {
         throw refusal();
     }

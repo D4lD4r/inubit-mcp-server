@@ -4030,10 +4030,12 @@ every write; each step that refuses sends nothing to INUBIT:
    the `PENDING` audit record, then the StartCLI import of an archive with **only** the changed
    artifacts and the target's **current secret values** (taken from the fresh export in memory;
    a placeholder without a value is `SECRET_UNRESOLVED`);
-9. the import protocol must name exactly the sent artifacts; the scope is exported again and
-   every sent artifact must equal the intended state, with exactly the reason in its check-in
-   comment (secrets compared as the re-export renders them: a plain value the workspace sends at
-   a secret path, e.g. in a property named like a certificate, equals its placeholder);
+9. the import protocol must name exactly the sent artifacts (if StartCLI prints **no readable
+   import protocol**, the call is judged by the re-export alone; see the failure model, feature
+   028); the scope is exported again and every sent artifact must equal the intended state,
+   with exactly the reason in its check-in comment (secrets compared as the re-export renders
+   them: a plain value the workspace sends at a secret path, e.g. in a property named like a
+   certificate, equals its placeholder);
 10. success: only the changed files and their `.meta/` records are replaced by the verified
     server state and committed as one history entry
     `<import|restore|activate|deactivate> <node>: … [<auditId>]` with the trailers
@@ -4049,6 +4051,40 @@ Once anything may have been sent the call returns a **result** with `outcome: FA
 `failure` `{code: IMPORT_FAILED | VERIFY_MISMATCH, step: import | protocol | verify | commit |
 tag, message}` and the `rollback` state. An unexpected internal error after sending is reported
 the same way (`IMPORT_FAILED` at the step reached).
+
+**Missing import protocol (feature 028).** StartCLI can end an import with exit code 0, no NOK
+message and complete output, but without a readable import protocol (no protocol table, no
+`Total` line, or a `Total` that differs from the number of rows). For `import_artifacts`,
+`set_active` and `restore_backup` of a development backup this is no failure by itself: the call
+is judged by its verify re-export, as after a timeout.
+
+- The re-export equals the sent artifacts: `outcome: EXECUTED` with the warning
+  `StartCLI printed no readable import protocol (<reason>); the import was verified by re-export; raw output in <file>`.
+- The re-export differs or failed: `IMPORT_FAILED` at step `import` with the message
+  `StartCLI printed no readable import protocol (<reason>) and the re-export differs from the sent artifacts; see the verify report`
+  (the report `.reports/verify-<auditId>.diff` is in `reports`) or
+  `StartCLI printed no readable import protocol (<reason>) and the re-export failed: <re-export failure>`,
+  the warning
+  `StartCLI printed no readable import protocol (<reason>); the import was not verified; raw output in <file>`
+  and the rollback as for any failure.
+- A rollback re-import without a readable protocol does not stop the rollback; its state follows
+  the re-export as before, and the warning
+  `The rollback re-import printed no readable StartCLI protocol (<reason>); the rollback was decided by re-export; raw output in <file>`
+  names its output.
+
+`<file>` is `.reports/cli-output-<auditId>-import.txt` or
+`.reports/cli-output-<auditId>-rollback.txt` in the workspace: a line with the reason, then stdout
+and stderr in two labelled sections (`(empty)` for an empty stream), registered secrets masked.
+Both sections together keep at most 65,536 bytes, 32,768 each, and the share one stream does not
+use goes to the other; a cut section ends with `[truncated: <size> bytes, <kept> bytes kept]`,
+where `<size>` is the size of the masked stream in UTF-8, not of the raw output. If the file
+cannot be written, the outcome stays the same and the warning says
+`the raw StartCLI output could not be kept (<why>)` in place of `raw output in <file>`. The audit
+record carries each warning as `protocolWarning.<n>`, and the server log has one `WARN` line per
+import without protocol; neither the result nor the log contains the output. A readable protocol
+is checked as before; a failed import (exit code, NOK message, truncated output) and a timeout
+behave as before. `deploy_release` and the restore of a deployment backup still treat an import
+without a readable protocol as a failed import (`IMPORT_FAILED`).
 
 **Rollback semantics.** After any failure the scope is exported again; if a modified artifact
 changed, the backup is re-imported (with the target's current secrets) and verified:
@@ -4136,7 +4172,9 @@ absent):
 > (changed on the server or open in the Workbench), backs up, imports only what changed,
 > verifies by re-export and rolls back on failure. Secrets are taken from the node. The preview
 > also lists what the node has already: `existing` (new in the workspace, updated as a new
-> version) and `identical` (same content, not sent; the workflows are bound to it as it is).
+> version) and `identical` (same content, not sent; the workflows are bound to it as it is). If
+> StartCLI prints no readable import protocol, the import is judged by the verify re-export and
+> reported with a warning that names the raw-output file.
 
 **Input**: `node` (one node id), `owner` (default `inventory.owner`), exactly one of
 `diagramGroup`, `modules` (1–50 `{name, pluginType?}`) or `repositoryPaths` (1–50 unique paths
@@ -4183,6 +4221,12 @@ and optionally `tag` (only with `diagramGroup`).
   (`IMPORT_FAILED` at `tag` or `VERIFY_MISMATCH` at `verify`) and a warning to retry with
   `tag_artifacts`; nothing is removed. A failed or empty import sets no tag (`applied: false`,
   no failure). The confirmation code is bound to the tag as well.
+- **No readable import protocol** (feature 028): the import of the workflows and modules is
+  judged by the verify re-export alone — `EXECUTED` with a warning that names the raw-output file
+  `.reports/cli-output-<auditId>-import.txt` if the re-export equals the sent artifacts, otherwise
+  `IMPORT_FAILED` at `import` and the rollback
+  ([failure model](#development-on-a-development-stage-feature-004)). The repository import has no
+  protocol and is not affected.
 - **Preview** (`challenge`): `scope`, `baseCommit`, `create`, `modify`, `existing` (new in the
   workspace, on the node already: updated as a new version), `identical` (new in the workspace,
   identical on the node, or an unchanged referenced module outside the group's export: not
@@ -4339,7 +4383,8 @@ REL-2026-10-07" adds `tag: "REL-2026-10-07"`.
 > [acme] Re-import the backup taken by an earlier development call or deployment on ONE node,
 > limited to the artifacts that call changed; same checks, conflict detection, verification and
 > rollback. A deployment backup is restored on its node of the target group, always after a
-> preview with a code.
+> preview with a code. If StartCLI prints no readable import protocol, the import is judged by
+> the verify re-export and reported with a warning that names the raw-output file.
 
 **Input**: `node`, `backupRef` (the `backupRef`/`auditId` of an earlier result, a UUID),
 `reason`, `confirmationCode`.
@@ -4367,6 +4412,11 @@ REL-2026-10-07" adds `tag: "REL-2026-10-07"`.
   (`UNSUPPORTED_VERSION` otherwise).
 - **Preview** (`challenge`): `scope`, `modify` (repository files by their full path
   `/Root/<owner>/…`), `notes`, `confirmationCode`, `expiresAt`, `message`.
+- **No readable import protocol** (feature 028): the restore of a development backup is judged by
+  its verify re-export like an import — `EXECUTED` with a warning that names the raw-output file
+  if the re-export shows the backup's state, otherwise `IMPORT_FAILED` at `import` and the
+  rollback ([failure model](#development-on-a-development-stage-feature-004)). The restore of a
+  deployment backup still treats a re-import without a readable protocol as a failed import.
 - **Repository files** (feature 008) of a development call's backup: the restore also re-imports
   the previous content (and metadata) of the repository files that call changed and that existed
   before it, from the backup's repository exports — first, then the workflows and modules, as an
@@ -4395,7 +4445,8 @@ reason: "undo layout")`.
 ## `set_active`
 
 > [acme] Activate or deactivate ONE workflow on ONE development node (INUBIT creates a new
-> version).
+> version). If StartCLI prints no readable import protocol, the import is judged by the verify
+> re-export and reported with a warning that names the raw-output file.
 
 **Input**: `node`, `owner`, `diagramGroup`, `workflow`, `active` (boolean), `reason`,
 `confirmationCode`.
@@ -4409,6 +4460,10 @@ reason: "undo layout")`.
   server or is in edit mode (other workflows of the group do not matter).
 - A workflow already in the requested state sends nothing. The result's warnings note the new
   version INUBIT creates.
+- **No readable import protocol** (feature 028): the activation is judged by its verify
+  re-export (`IsActive` included) — `EXECUTED` with a warning that names the raw-output file if
+  the re-export shows the requested state, otherwise `IMPORT_FAILED` at `import` and the
+  rollback ([failure model](#development-on-a-development-stage-feature-004)).
 
 ## `tag_artifacts`
 

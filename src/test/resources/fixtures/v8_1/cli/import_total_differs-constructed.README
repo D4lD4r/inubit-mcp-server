@@ -1,0 +1,5 @@
+CONSTRUCTED – adapter handling of unreadable output; no claim about the StartCLI 8.1.16 format
+Hand-written fixture for the adapter's missing-protocol classification (feature 028, research
+D-9, tasks.md T002): import_modified.stdout byte for byte with "Total: 7" instead of "Total: 5", so
+the Total line does not count the five rows (CRLF kept), exit 0. stderr as in
+import_modified.stderr.

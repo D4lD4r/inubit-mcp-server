@@ -42,6 +42,9 @@ Java stack traces.
 | `import_nok` | **synthetic** | an `n-NOK` result line (`1-NOK: Import failed.`) and exit 1, no protocol. StartCLI's failure lines follow `<n>-NOK`/`ERROR …`; the exact text of a failed import was not recorded (no failing import was provoked) | written for the tests |
 | `import_protocol_mismatch` | **synthetic** | `import_modified` with one extra row `Module [SPIKE_C_Assign-09] was modified.` (an artifact that is not in the archive), `Total: 6`; column widths kept | derived from `import_modified` |
 | `import_timeout` | **synthetic** | what is left of a run that was stopped on timeout: the preamble only, no protocol; exit 143 is what `FakeProcessLauncher` reports for a destroyed process. Replay it with `hanging()` so that the runner's timeout fires | written for the tests |
+| `import_no_protocol` | **constructed** | feature 028 (research D-9): the preamble of `import_modified` only, no protocol table and no `Total:` line, exit 0 (the IMC-34 case). Drives the adapter's handling of unreadable output; no claim about the StartCLI 8.1.16 format (`import_no_protocol-constructed.README`) | derived from `import_modified` |
+| `import_no_total` | **constructed** | feature 028 (research D-9): `import_modified` without its `Total:` line, exit 0; no claim about the StartCLI 8.1.16 format (`import_no_total-constructed.README`) | derived from `import_modified` |
+| `import_total_differs` | **constructed** | feature 028 (research D-9): `import_modified` with `Total: 7` for its five rows, exit 0; no claim about the StartCLI 8.1.16 format (`import_total_differs-constructed.README`) | derived from `import_modified` |
 
 These imports were run with `--importUser` for a user. A later probe (D-26) showed that
 `--importUserGroup '<group owner>'` is refused with "Missing user or group!" while

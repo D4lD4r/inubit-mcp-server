@@ -39,7 +39,6 @@ import de.dadecker.inubit.mcp.domain.model.WritePolicy;
 import de.dadecker.inubit.mcp.domain.port.ArtifactPort;
 import de.dadecker.inubit.mcp.domain.port.ImportPort;
 import de.dadecker.inubit.mcp.domain.port.InventoryPort;
-import de.dadecker.inubit.mcp.infra.Secret;
 import de.dadecker.inubit.mcp.infra.SecretScrubber;
 import de.dadecker.inubit.mcp.testing.FakeStartCli;
 import de.dadecker.inubit.mcp.testing.FakeVersionDetection;
@@ -87,6 +86,8 @@ public final class ImportHarness {
     public final FakeInubit inubit;
     public final ScriptedProcessLauncher cli;
     public final List<AuditRecord> audit = new CopyOnWriteArrayList<>();
+    /** The CLI adapters' scrubber; {@link #PASSWORD} is registered, as in production (028 T015). */
+    private final SecretScrubber scrubber = new SecretScrubber();
     public final MutableClock clock = new MutableClock(Instant.parse("2026-10-07T10:00:00Z"));
     public final BackupStore backups;
     public final List<String> targetModules = new ArrayList<>();
@@ -111,10 +112,13 @@ public final class ImportHarness {
     /**
      * Feature 017 (review of stage 5): the import and tag ports of {@link #service()} report an
      * unexpected response to {@link #versions} through the real stale wrapper, as in production;
-     * below it, an import protocol without Total line is reported as {@code UNEXPECTED_RESPONSE}
-     * ({@link de.dadecker.inubit.mcp.testing.UnreadableProtocolImports}).
+     * below it, the next import after {@link #unexpectedImportResponse} was set is reported as
+     * {@code UNEXPECTED_RESPONSE} ({@link de.dadecker.inubit.mcp.testing.UnreadableProtocolImports}).
      */
     public boolean staleReporting;
+    /** Feature 028 (research D-8): set by a test, the next import answers unexpectedly. */
+    public final java.util.concurrent.atomic.AtomicBoolean unexpectedImportResponse =
+        new java.util.concurrent.atomic.AtomicBoolean();
     /** Feature 009: the capability matrix of the version gate of {@link #service()}. */
     public CapabilityMatrix matrix = CapabilityMatrix.production();
     /** The nodes whose effective {@code development.repository} is {@code WRITE} (feature 008). */
@@ -182,7 +186,7 @@ public final class ImportHarness {
             .cliExportTimeout(Duration.ofSeconds(launched ? 120 : 2)).build();
         this.credentials = new NodeCredentials(DEV,
             Optional.of(new SourcedValue<>("jdoe", "INUBIT_DEV_USERNAME")),
-            Optional.of(new SourcedValue<>(Secret.of(PASSWORD), "INUBIT_DEV_PASSWORD")),
+            Optional.of(new SourcedValue<>(scrubber.register(PASSWORD), "INUBIT_DEV_PASSWORD")),
             Optional.empty(), Optional.empty());
     }
 
@@ -210,7 +214,7 @@ public final class ImportHarness {
         CredentialGuard guard = new CredentialGuard(storeLabels("INUBIT", DEV),
             clock);
         CliRunner runner = runner();
-        CliOutputClassifier classifier = new CliOutputClassifier(new SecretScrubber());
+        CliOutputClassifier classifier = new CliOutputClassifier(scrubber);
         ArtifactPort artifacts = new V81ArtifactAdapter(new CliExportRunner(server, credentials,
             guard, runner, classifier), () -> { });
         ImportPort cliImports = new V81ImportAdapter(new CliImportRunner(server, credentials,
@@ -218,7 +222,8 @@ public final class ImportHarness {
         de.dadecker.inubit.mcp.domain.port.TagPort cliTags = tags(guard, runner, classifier);
         ImportPort imports = staleReporting ? de.dadecker.inubit.mcp.adapter
             .StaleReportingTestPorts.imports(DEV, versions,
-                new de.dadecker.inubit.mcp.testing.UnreadableProtocolImports(cliImports))
+                new de.dadecker.inubit.mcp.testing.UnreadableProtocolImports(cliImports,
+                    unexpectedImportResponse))
             : cliImports;
         de.dadecker.inubit.mcp.domain.port.TagPort tags = staleReporting
             ? de.dadecker.inubit.mcp.adapter.StaleReportingTestPorts.tags(DEV, versions, cliTags)
@@ -254,7 +259,7 @@ public final class ImportHarness {
     public TagService tagService() {
         CredentialGuard guard = new CredentialGuard(storeLabels("INUBIT", DEV), clock);
         de.dadecker.inubit.mcp.domain.port.TagPort tags = tags(guard, runner(),
-            new CliOutputClassifier(new SecretScrubber()));
+            new CliOutputClassifier(scrubber));
         DevelopmentPolicy policy = new DevelopmentPolicy(DEV, false, true, confirmation,
             Duration.ofMinutes(5), E2ePolicy.FORBIDDEN, Optional.empty(), false);
         return new TagService(new TagService.Dependencies(root, "acme",
@@ -290,7 +295,7 @@ public final class ImportHarness {
             clock);
         CliRunner runner = runner();
         return new V81ArtifactAdapter(new CliExportRunner(server, credentials, guard, runner,
-            new CliOutputClassifier(new SecretScrubber())), () -> { });
+            new CliOutputClassifier(scrubber)), () -> { });
     }
 
     /**

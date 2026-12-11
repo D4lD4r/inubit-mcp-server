@@ -37,7 +37,9 @@ public final class ImportArtifactsTool implements ToolHandler {
         + " changed, verifies by re-export and rolls back on failure. Secrets are taken from the"
         + " {node}. The preview also lists what the {node} has already: `existing` (new in the"
         + " workspace, updated as a new version) and `identical` (same content, not sent; the"
-        + " workflows are bound to it as it is).";
+        + " workflows are bound to it as it is). If StartCLI prints no readable import protocol,"
+        + " the import is judged by the verify re-export and reported with a warning that names"
+        + " the raw-output file.";
 
     private final ImportService service;
 

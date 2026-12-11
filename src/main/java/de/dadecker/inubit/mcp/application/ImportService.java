@@ -9,6 +9,7 @@ import de.dadecker.inubit.mcp.domain.model.ChangedArtifact;
 import de.dadecker.inubit.mcp.domain.model.CheckFinding;
 import de.dadecker.inubit.mcp.domain.model.DevelopmentPolicy;
 import de.dadecker.inubit.mcp.domain.model.ErrorCode;
+import de.dadecker.inubit.mcp.domain.model.ImportOutcome;
 import de.dadecker.inubit.mcp.domain.model.ImportPreview;
 import de.dadecker.inubit.mcp.domain.model.ImportProtocol;
 import de.dadecker.inubit.mcp.domain.model.ImportScope;
@@ -173,6 +174,8 @@ public final class ImportService {
      * @param defaultOwners {@code inventory.owner} of each node
      * @param accounts      the check-in comment identity of each node
      * @param releases      recognises key material in repository files (feature 008)
+     * @param rawOutput     keeps the raw output of an import call without a readable protocol
+     *                      (feature 028)
      */
     public record Dependencies(Path root, String profile, DevelopmentGuard guard,
         Function<NodeId, DevelopmentPolicy> policies, VersionHistoryPort history,
@@ -184,9 +187,12 @@ public final class ImportService {
         Function<NodeId, Optional<String>> defaultOwners,
         Function<NodeId, Account> accounts, WriteChallengeRegistry challenges,
         BackupStore backups, AuditPort audit, Clock clock, Supplier<UUID> ids,
-        Optional<NodeDeployer> deployments) {
+        Optional<NodeDeployer> deployments, RawOutputReport rawOutput) {
 
-        /** Without a stage chain: deployment backups cannot be restored (feature 004). */
+        /**
+         * Without a stage chain: deployment backups cannot be restored (feature 004); raw output
+         * goes below {@code root} (feature 028).
+         */
         public Dependencies(Path root, String profile, DevelopmentGuard guard,
             Function<NodeId, DevelopmentPolicy> policies, VersionHistoryPort history,
             ArtifactInspectorPort inspector, ArtifactCheckService checks, ArchiveCodecPort codec,
@@ -199,7 +205,8 @@ public final class ImportService {
             BackupStore backups, AuditPort audit, Clock clock, Supplier<UUID> ids) {
             this(root, profile, guard, policies, history, inspector, checks, codec, archives,
                 releases, artifacts, imports, tags, inventory, defaultOwners, accounts,
-                challenges, backups, audit, clock, ids, Optional.empty());
+                challenges, backups, audit, clock, ids, Optional.empty(),
+                new RawOutputReport(root));
         }
 
         public Dependencies {
@@ -225,6 +232,7 @@ public final class ImportService {
             Objects.requireNonNull(audit, "audit");
             Objects.requireNonNull(clock, "clock");
             Objects.requireNonNull(ids, "ids");
+            Objects.requireNonNull(rawOutput, "rawOutput");
         }
     }
 
@@ -1286,17 +1294,24 @@ public final class ImportService {
     /**
      * The outcome of a rollback: the one of the workflows and modules ({@code artifacts}) and
      * the state its verification saw, if it ran, and the one of the repository files, if the
-     * call sent any (feature 008, research D-8 step 4).
+     * call sent any (feature 008, research D-8 step 4); and the rollback re-import's missing
+     * protocol, if it printed none (feature 028, m3).
      */
     private record Rollback(WriteOutcome.Rollback artifacts,
-        Optional<SortedMap<String, byte[]>> seen, Optional<RepositoryStep.Rollback> repository) {
+        Optional<SortedMap<String, byte[]>> seen, Optional<RepositoryStep.Rollback> repository,
+        Optional<MissingProtocol> missingProtocol) {
 
         static Rollback of(WriteOutcome.Rollback artifacts) {
-            return new Rollback(artifacts, Optional.empty(), Optional.empty());
+            return of(artifacts, Optional.empty());
+        }
+
+        static Rollback of(WriteOutcome.Rollback artifacts,
+            Optional<MissingProtocol> missingProtocol) {
+            return new Rollback(artifacts, Optional.empty(), Optional.empty(), missingProtocol);
         }
 
         Rollback with(Optional<RepositoryStep.Rollback> repository) {
-            return new Rollback(artifacts, seen, repository);
+            return new Rollback(artifacts, seen, repository, missingProtocol);
         }
 
         /** {@code FAILED} if either failed, else {@code SUCCEEDED} if either ran. */
@@ -1368,13 +1383,20 @@ public final class ImportService {
         }
         if (failure == null && plan.archive() != null) {
             try {
-                ImportProtocol protocol = d.imports().apply(node).importArchive(
-                    plan.archive().zip(), plan.mode(), call.owner, call.policy.permit());
-                call.step = "protocol";
-                Optional<String> mismatch = protocolMismatch(changes, protocol);
-                if (mismatch.isPresent()) {
-                    failure = new WriteOutcome.Failure(ErrorCode.IMPORT_FAILED, "protocol",
-                        mismatch.get());
+                switch (d.imports().apply(node).importArchive(plan.archive().zip(), plan.mode(),
+                    call.owner, call.policy.permit())) {
+                    case ImportOutcome.Read read -> {
+                        call.step = "protocol";
+                        Optional<String> mismatch = protocolMismatch(changes, read.protocol());
+                        if (mismatch.isPresent()) {
+                            failure = new WriteOutcome.Failure(ErrorCode.IMPORT_FAILED,
+                                "protocol", mismatch.get());
+                        }
+                    }
+                    case ImportOutcome.ProtocolMissing protocolMissing -> call.missing =
+                        Optional.of(MissingProtocol.keep(d.rawOutput(), "cli-output-" + auditId
+                            + "-import.txt", MissingProtocol.importCall(), node.value(),
+                            protocolMissing));
                 }
             } catch (ToolErrorException e) {
                 timedOut = e.error().code() == ErrorCode.TIMEOUT;
@@ -1397,9 +1419,12 @@ public final class ImportService {
                 .or(() -> after.flatMap(RepositoryStep.Reread::failure));
             if (unreadable.isPresent()) {
                 if (failure == null) {
-                    failure = new WriteOutcome.Failure(ErrorCode.VERIFY_MISMATCH, "verify",
-                        "The re-export of " + scope.describe() + " failed: "
-                            + unreadable.get());
+                    failure = call.missing.isPresent() ? notVerified(call,
+                        MissingProtocol.Judgement.REEXPORT_FAILED, "the re-export failed: "
+                            + unreadable.get(), warnings)
+                        : new WriteOutcome.Failure(ErrorCode.VERIFY_MISMATCH, "verify",
+                            "The re-export of " + scope.describe() + " failed: "
+                                + unreadable.get());
                 }
             } else {
                 List<String> differences = verify(plan, current.files(), call.reason);
@@ -1410,15 +1435,20 @@ public final class ImportService {
                         warnings.add("StartCLI timed out, but the re-export shows the import;"
                             + " it was verified");
                     }
+                    call.missing.ifPresent(protocol -> call.protocolWarning(protocol.warning(
+                        MissingProtocol.Judgement.VERIFIED), warnings));
                     return success(call, node, plan, auditId, current, after, warnings);
                 }
                 if (failure == null) {
                     String report = report("verify-" + auditId + ".diff", differences);
                     reports.add(report);
-                    failure = new WriteOutcome.Failure(ErrorCode.VERIFY_MISMATCH, "verify",
-                        "The re-export differs from the intended state in "
-                            + differences.stream().filter(line -> line.startsWith("=== "))
-                                .count() + " file(s); see " + report);
+                    failure = call.missing.isPresent() ? notVerified(call,
+                        MissingProtocol.Judgement.DIFFERS, "the re-export differs from the sent"
+                            + " artifacts; see the verify report", warnings)
+                        : new WriteOutcome.Failure(ErrorCode.VERIFY_MISMATCH, "verify",
+                            "The re-export differs from the intended state in "
+                                + differences.stream().filter(line -> line.startsWith("=== "))
+                                    .count() + " file(s); see " + report);
                 }
             }
         }
@@ -1428,6 +1458,20 @@ public final class ImportService {
         Rollback rollback = rollback(call, node, plan, auditId, current, after, account);
         return failed(call, node, plan, auditId, failure, rollback, current, after, reports,
             warnings);
+    }
+
+    /**
+     * Research D-5 steps 3, 5, 6: an import without a readable protocol whose re-export failed or
+     * differs is {@code IMPORT_FAILED} at {@code import} with the message of contracts §2; the
+     * "not verified" warning names the raw-output file.
+     */
+    private WriteOutcome.Failure notVerified(Call call, MissingProtocol.Judgement judgement,
+        String reExport, List<String> warnings) {
+        MissingProtocol protocol = call.missing.orElseThrow();
+        call.protocolWarning(protocol.warning(judgement), warnings);
+        return new WriteOutcome.Failure(ErrorCode.IMPORT_FAILED, "import",
+            "StartCLI printed no readable import protocol (" + protocol.reason() + ") and "
+                + reExport);
     }
 
     /**
@@ -1462,9 +1506,17 @@ public final class ImportService {
             after = Optional.of(new RepositoryStep.Reread(new TreeMap<>(), Map.of(),
                 Optional.of("INTERNAL: " + again.getClass().getSimpleName())));
         }
+        // research D-5 step 6 (T010 review): the raw-output file is named in every result. The
+        // protocol warnings recorded so far belong to a result that was not produced (a VERIFIED
+        // one if success(...) failed); this FAILED call is not verified, which contracts §1
+        // writes alike for every failed judgement of the import call.
+        List<String> warnings = new ArrayList<>();
+        call.protocolWarnings.clear();
+        call.missing.ifPresent(protocol -> call.protocolWarning(protocol.warning(
+            MissingProtocol.Judgement.REEXPORT_FAILED), warnings));
         Rollback rollback = rollback(call, node, plan, auditId, current, after, account);
         return failed(call, node, plan, auditId, failure, rollback, current, after,
-            new ArrayList<>(), new ArrayList<>());
+            new ArrayList<>(), warnings);
     }
 
     private Response success(Call call, NodeId node, Plan plan, UUID auditId,
@@ -1587,6 +1639,9 @@ public final class ImportService {
         Optional<RepositoryStep.Reread> after, List<String> reports, List<String> warnings) {
         ChangeSet changes = plan.changes();
         WriteOutcome.Rollback rollback = outcome.state();
+        // feature 028 (m3, contracts §1): the rollback re-import printed no readable protocol
+        outcome.missingProtocol().ifPresent(protocol -> call.protocolWarning(protocol.warning(
+            MissingProtocol.Judgement.DECIDED_BY_REEXPORT), warnings));
         // the repository state the call left, as the last re-export saw it
         Optional<RepositoryStep.Reread> seen = outcome.repository()
             .map(RepositoryStep.Rollback::seen).or(() -> after);
@@ -1663,7 +1718,9 @@ public final class ImportService {
 
     /**
      * Research D-10, D-25: the modified artifacts go back to the backup's state with the
-     * target's current secrets, if they changed; verified by another export.
+     * target's current secrets, if they changed; verified by another export. A re-import
+     * without a readable protocol keeps its raw output (feature 028, m3); the state is decided
+     * by the export all the same.
      */
     private Rollback rollbackArtifacts(Call call, NodeId node, Plan plan, UUID auditId,
         Exported current, Account account) {
@@ -1673,6 +1730,7 @@ public final class ImportService {
         if (existing.isEmpty()) {
             return Rollback.of(WriteOutcome.Rollback.NOT_NEEDED);
         }
+        Optional<MissingProtocol> missing = Optional.empty();
         try {
             ImportScope scope = changes.scope();
             List<byte[]> backup = artifactExports(auditId.toString());
@@ -1692,21 +1750,26 @@ public final class ImportService {
                         .toList(), List.of()), call, before, current.raw(),
                 "Rollback of " + plan.verb() + " " + auditId, account, Set.of()));
             try {
-                d.imports().apply(node).importArchive(archive.zip(), plan.rollbackMode(),
-                    call.owner, call.policy.permit());
+                if (d.imports().apply(node).importArchive(archive.zip(), plan.rollbackMode(),
+                    call.owner, call.policy.permit())
+                    instanceof ImportOutcome.ProtocolMissing protocolMissing) {
+                    missing = Optional.of(MissingProtocol.keep(d.rawOutput(), "cli-output-"
+                        + auditId + "-rollback.txt", MissingProtocol.rollbackCall(),
+                        node.value(), protocolMissing));
+                }
             } catch (ToolErrorException e) {
                 LOG.warn("The rollback import on {} failed: {}", node, e.error().code());
             }
             Exported after = export(node, changes);
             if (after.failure().isPresent()) {
-                return Rollback.of(WriteOutcome.Rollback.FAILED);
+                return Rollback.of(WriteOutcome.Rollback.FAILED, missing);
             }
             return new Rollback(sameState(existing, before, after.files())
                 ? WriteOutcome.Rollback.SUCCEEDED : WriteOutcome.Rollback.FAILED,
-                Optional.of(after.files()), Optional.empty());
+                Optional.of(after.files()), Optional.empty(), missing);
         } catch (RuntimeException e) {
             LOG.error("The rollback on {} failed", node, e);
-            return Rollback.of(WriteOutcome.Rollback.FAILED);
+            return Rollback.of(WriteOutcome.Rollback.FAILED, missing);
         }
     }
 
@@ -1755,6 +1818,21 @@ public final class ImportService {
                 "Create the module in the workspace (it is imported with the workflow) or fix"
                     + " the reference").withNode(node));
         }
+    }
+
+    /**
+     * The protocol of {@code outcome}; a missing protocol is thrown as the {@code IMPORT_FAILED}
+     * the 8.1 import adapter threw for it before feature 028 (T004, no behaviour change).
+     */
+    static ImportProtocol protocolOrFailure(ImportOutcome outcome, NodeId node) {
+        return switch (outcome) {
+            case ImportOutcome.Read read -> read.protocol();
+            case ImportOutcome.ProtocolMissing missing -> throw new ToolErrorException(
+                ToolError.of(ErrorCode.IMPORT_FAILED, missing.reason() + " (import on " + node
+                    + ")", "INUBIT refused the archive or StartCLI failed; part of it may have"
+                    + " been imported", "The development tools re-export the scope and roll back"
+                    + " from the backup").withNode(node));
+        };
     }
 
     /** The protocol must name exactly the workflows and modules of the change set (D-8). */
@@ -2080,11 +2158,12 @@ public final class ImportService {
         }
     }
 
+    /** The final record of the call, with its {@code protocolWarning.<n>} details (D-7). */
     private void appendFinal(Call call, NodeId node, UUID auditId, AuditOutcome outcome,
         String reason) {
         try {
             d.audit().append(call.record(auditId, AuditRecord.Step.EXECUTE, call.inputs(),
-                outcome, Optional.of(reason)));
+                outcome, Optional.of(reason), call.protocolDetails()));
         } catch (RuntimeException e) {
             LOG.error("The final audit record {} on {} could not be written ({})", auditId,
                 node, e.getClass().getSimpleName());
@@ -2352,6 +2431,13 @@ public final class ImportService {
         UUID sent;
         /** The step reached after sending: import, protocol, verify, commit, tag. */
         String step = "import";
+        /** Feature 028 (D-7): the warnings of import calls without a readable protocol. */
+        private final List<String> protocolWarnings = new ArrayList<>();
+        /**
+         * Feature 028 (research D-5): the import printed no readable protocol and is judged by
+         * re-export; kept here so that an unexpected failure still names the raw-output file.
+         */
+        Optional<MissingProtocol> missing = Optional.empty();
 
         Call(Operation operation, String node, String reason,
             Optional<String> confirmationCode, Optional<String> mcpClient) {
@@ -2444,11 +2530,32 @@ public final class ImportService {
 
         AuditRecord record(UUID auditId, AuditRecord.Step step, Map<String, String> inputs,
             AuditOutcome outcome, Optional<String> reason) {
+            return record(auditId, step, inputs, outcome, reason, Map.of());
+        }
+
+        AuditRecord record(UUID auditId, AuditRecord.Step step, Map<String, String> inputs,
+            AuditOutcome outcome, Optional<String> reason, Map<String, Object> details) {
             Optional<NodeId> node = node();
             return new AuditRecord(auditId, d.clock().instant(), d.profile(),
                 node.map(NodeId::value).orElse(bounded(this.node)), group(),
                 operation.toolName(), step, inputs, node.map(id -> d.accounts().apply(id)
-                    .user()), outcome, reason.map(Call::bounded), mcpClient);
+                    .user()), outcome, reason.map(Call::bounded), mcpClient, Optional.empty(),
+                details);
+        }
+
+        /** Adds a missing-protocol warning to the result's {@code warnings} and the audit. */
+        void protocolWarning(String warning, List<String> warnings) {
+            warnings.add(warning);
+            protocolWarnings.add(warning);
+        }
+
+        /** {@code protocolWarning.<n>} → warning, bounded like the inputs (D-7). */
+        Map<String, Object> protocolDetails() {
+            Map<String, Object> details = new LinkedHashMap<>();
+            for (int n = 0; n < protocolWarnings.size(); n++) {
+                details.put("protocolWarning." + (n + 1), bounded(protocolWarnings.get(n)));
+            }
+            return details;
         }
 
         void append(UUID auditId, AuditRecord.Step step, AuditOutcome outcome, String reason) {

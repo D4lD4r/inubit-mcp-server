@@ -217,7 +217,7 @@ public final class CliOutputClassifier {
                     + " and was cut (exit code " + result.exitCode() + ")",
                 "The command printed far more than expected, so its result cannot be trusted",
                 "Check the INUBIT system log for the time of the call")
-                .withExcerpt(masked(String.join("\n", output.outputLines()))));
+                .withExcerpt(mask(String.join("\n", output.outputLines()))));
         }
         if (result.exitCode() == 0 && !output.okMessages().isEmpty()
             && output.nokMessages().isEmpty()) {
@@ -325,7 +325,7 @@ public final class CliOutputClassifier {
                 "StartCLI printed text where a change prints none, so the change may not have been"
                     + " made",
                 "Reset with reset_temporary_log_level; report the INUBIT version")
-                .withExcerpt(masked(excerpt(output))));
+                .withExcerpt(mask(excerpt(output))));
         }
         CliOutcome outcome = classify(result);
         if (outcome instanceof CliOutcome.Success) {
@@ -437,7 +437,7 @@ public final class CliOutputClassifier {
             "Unrecognized StartCLI output (exit code " + result.exitCode() + ")",
             "StartCLI reported a result this MCP server does not know how to interpret",
             "See the excerpt; check the INUBIT system log for the time of the call")
-            .withExcerpt(masked(excerpt(output)));
+            .withExcerpt(mask(excerpt(output)));
     }
 
     /** The command's own output first, then the log records without stack frames. */
@@ -451,8 +451,11 @@ public final class CliOutputClassifier {
         return String.join("\n", relevant);
     }
 
-    /** {@code text} scrubbed of registered secrets, then with free-text secrets masked. */
-    private String masked(String text) {
+    /**
+     * {@code text} scrubbed of registered secrets, then with free-text secrets masked; also the raw
+     * output of a missing import protocol (feature 028, research D-3).
+     */
+    String mask(String text) {
         return SecretTextMasker.mask(scrubber.scrub(text));
     }
 

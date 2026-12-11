@@ -96,13 +96,15 @@ public final class NodeDeployer {
      * @param profile the profile every audit record carries
      * @param tagger   the group-scoped tag and its verification
      * @param packages the packages of package-only groups
+     * @param rawOutput keeps the raw output of an import call without a readable protocol
+     *                  (feature 028)
      */
     public record Dependencies(ReleasePlanner planner, ReleaseArchivePort releases,
         ImportArchivePort archives, ArchiveCodecPort codec, Function<NodeId, ImportPort> imports,
         Function<NodeId, TagPort> tags, Function<NodeId, ImportService.Account> accounts,
         BackupStore backups, DeploymentLedger ledger, AuditPort audit, String profile,
         Clock clock, Supplier<UUID> ids, Path root, DiagramGroupTagger tagger,
-        PackageWriter packages) {
+        PackageWriter packages, RawOutputReport rawOutput) {
         public Dependencies {
             Objects.requireNonNull(tagger, "tagger");
             Objects.requireNonNull(packages, "packages");
@@ -120,6 +122,7 @@ public final class NodeDeployer {
             Objects.requireNonNull(clock, "clock");
             Objects.requireNonNull(ids, "ids");
             Objects.requireNonNull(root, "root");
+            Objects.requireNonNull(rawOutput, "rawOutput");
         }
     }
 
@@ -396,8 +399,9 @@ public final class NodeDeployer {
             }
             ImportProtocol protocol;
             try {
-                protocol = port.importArchive(step.archive().zip(), step.archive().mode().get(),
-                    owner, permit);
+                protocol = ImportService.protocolOrFailure(port.importArchive(
+                    step.archive().zip(), step.archive().mode().get(), owner, permit),
+                    call.node());
             } catch (ToolErrorException e) {
                 throw new Failed(ErrorCode.IMPORT_FAILED, "import", e.error().code() + ": "
                     + e.error().message());
@@ -647,15 +651,17 @@ public final class NodeDeployer {
                 workflows.computeIfAbsent(w.group().orElseThrow(), g -> new ArrayList<>())
                     .add(w));
             if (!modules.isEmpty()) {
-                port.importArchive(d.archives().assemble(build(call, backup, now.raws(),
-                    Optional.empty(), List.of(), modules, reason, false)).zip(),
-                    ImportPort.Mode.MODULE, call.admitted().owner(), permit);
+                ImportService.protocolOrFailure(port.importArchive(d.archives().assemble(
+                    build(call, backup, now.raws(), Optional.empty(), List.of(), modules,
+                        reason, false)).zip(), ImportPort.Mode.MODULE, call.admitted().owner(),
+                    permit), node);
                 modules.forEach(module -> reimported.add(module.name()));
             }
             for (Map.Entry<String, List<PlannedArtifact>> group : workflows.entrySet()) {
-                port.importArchive(d.archives().assemble(build(call, backup, now.raws(),
-                    Optional.of(group.getKey()), group.getValue(), List.of(), reason, false))
-                    .zip(), ImportPort.Mode.WORKFLOW, call.admitted().owner(), permit);
+                ImportService.protocolOrFailure(port.importArchive(d.archives().assemble(
+                    build(call, backup, now.raws(), Optional.of(group.getKey()),
+                        group.getValue(), List.of(), reason, false)).zip(),
+                    ImportPort.Mode.WORKFLOW, call.admitted().owner(), permit), node);
                 group.getValue().forEach(workflow -> reimported.add(workflow.name()));
             }
             ReleasePlanner.NodeState restored = d.planner().nodeState(call.admitted(),

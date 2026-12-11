@@ -129,10 +129,13 @@ public final class DeployHarness {
     /**
      * Feature 017 (review of stage 5): the import and tag ports of the target nodes report an
      * unexpected response to {@link #versions} through the real stale wrapper, as in production;
-     * below it, an import protocol without Total line is reported as {@code UNEXPECTED_RESPONSE}
-     * ({@link de.dadecker.inubit.mcp.testing.UnreadableProtocolImports}).
+     * below it, the next import after {@link #unexpectedImportResponse} was set is reported as
+     * {@code UNEXPECTED_RESPONSE} ({@link de.dadecker.inubit.mcp.testing.UnreadableProtocolImports}).
      */
     public boolean staleReporting;
+    /** Feature 028 (research D-8): set by a test, the next import answers unexpectedly. */
+    public final java.util.concurrent.atomic.AtomicBoolean unexpectedImportResponse =
+        new java.util.concurrent.atomic.AtomicBoolean();
     /** Feature 009: the capability matrix of the gate of {@link #deployService}. */
     public CapabilityMatrix matrix = CapabilityMatrix.production();
     public final BackupStore backups;
@@ -269,7 +272,8 @@ public final class DeployHarness {
             credentials(node), guard(node), runner(node),
             new CliOutputClassifier(new SecretScrubber())), () -> { });
         return staleReporting ? de.dadecker.inubit.mcp.adapter.StaleReportingTestPorts.imports(
-            node, versions, new de.dadecker.inubit.mcp.testing.UnreadableProtocolImports(port))
+            node, versions, new de.dadecker.inubit.mcp.testing.UnreadableProtocolImports(port,
+                unexpectedImportResponse))
             : port;
     }
 
@@ -425,7 +429,7 @@ public final class DeployHarness {
             new de.dadecker.inubit.mcp.adapter.archive.v81.ArchiveCodec(), this::imports,
             this::tags, node -> new ImportService.Account(OWNER, node.name() + ".example.test"),
             backups, ledger, serviceAudit, "acme", clock, java.util.UUID::randomUUID, root,
-            new DiagramGroupTagger(root), packages()));
+            new DiagramGroupTagger(root), packages(), new RawOutputReport(root)));
     }
 
     /**
@@ -471,7 +475,7 @@ public final class DeployHarness {
             this::imports, this::tags, this::inventory, node -> Optional.of(OWNER),
             node -> new ImportService.Account(OWNER, node.name() + ".example.test"), challenges,
             backups, audit::add, clock, java.util.UUID::randomUUID,
-            Optional.of(deployer(audit::add))));
+            Optional.of(deployer(audit::add)), new RawOutputReport(root)));
     }
 
     /** The package writer below {@link #profileHome} ({@code packages}). */

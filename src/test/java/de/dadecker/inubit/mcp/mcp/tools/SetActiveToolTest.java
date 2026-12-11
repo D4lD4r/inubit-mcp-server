@@ -20,12 +20,17 @@ import tools.jackson.databind.JsonNode;
  * T020 (feature 004, contracts/mcp-tools-delta.md): {@code set_active} over MCP — destructive
  * annotations, the contract description and input schema, the challenge and the result as
  * structured content validated against the output schema.
+ *
+ * <p>T017 (feature 028, contracts/protocol-missing.md §6): the description says how an import
+ * without a readable StartCLI protocol is judged.
  */
 @Timeout(120)
 class SetActiveToolTest {
 
     private static final String DESCRIPTION = "[acme] Activate or deactivate ONE workflow on"
-        + " ONE development node (INUBIT creates a new version).";
+        + " ONE development node (INUBIT creates a new version). If StartCLI prints no readable"
+        + " import protocol, the import is judged by the verify re-export and reported with a"
+        + " warning that names the raw-output file.";
     private static final String VALUE = "^[A-Za-z0-9_.][A-Za-z0-9_.\\- ]{0,199}$";
 
     @TempDir

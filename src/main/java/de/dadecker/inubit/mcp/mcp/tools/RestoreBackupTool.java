@@ -25,7 +25,9 @@ public final class RestoreBackupTool implements ToolHandler {
     static final String DESCRIPTION = "Re-import the backup taken by an earlier development"
         + " call or deployment on ONE {node}, limited to the artifacts that call changed; same"
         + " checks, conflict detection, verification and rollback. A deployment backup is"
-        + " restored on its {node} of the target {group}, always after a preview with a code.";
+        + " restored on its {node} of the target {group}, always after a preview with a code."
+        + " If StartCLI prints no readable import protocol, the import is judged by the verify"
+        + " re-export and reported with a warning that names the raw-output file.";
 
     private final ImportService service;
 

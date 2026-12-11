@@ -16,6 +16,7 @@ import de.dadecker.inubit.mcp.config.NodeCredentials;
 import de.dadecker.inubit.mcp.config.SourcedValue;
 import de.dadecker.inubit.mcp.domain.model.Capability;
 import de.dadecker.inubit.mcp.domain.model.ErrorCode;
+import de.dadecker.inubit.mcp.domain.model.ImportOutcome;
 import de.dadecker.inubit.mcp.domain.model.NodeId;
 import de.dadecker.inubit.mcp.domain.model.ToolErrorException;
 import de.dadecker.inubit.mcp.domain.model.WritePermit;
@@ -79,10 +80,11 @@ class V81ImportAdapterTest {
         ScriptedProcessLauncher cli = new ScriptedProcessLauncher().expect("import ")
             .replying("import_modified");
 
-        var protocol = adapter(withCli(), cli).importArchive(new byte[] {1}, Mode.WORKFLOW,
-            "jdoe", PERMIT);
+        ImportOutcome outcome = adapter(withCli(), cli).importArchive(new byte[] {1},
+            Mode.WORKFLOW, "jdoe", PERMIT);
 
-        assertThat(protocol.modified()).hasSize(5);
+        assertThat(outcome).isInstanceOfSatisfying(ImportOutcome.Read.class, read ->
+            assertThat(read.protocol().modified()).hasSize(5));
         assertThat(calls).containsExactly("confirm", "startcli");
     }
 

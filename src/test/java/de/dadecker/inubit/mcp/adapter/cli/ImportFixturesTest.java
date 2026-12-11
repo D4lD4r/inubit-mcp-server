@@ -30,7 +30,8 @@ class ImportFixturesTest {
     @ParameterizedTest
     @ValueSource(strings = {"import_created", "import_modified", "import_created_and_modified",
         "import_module_only", "import_workflow_only", "import_nok", "import_protocol_mismatch",
-        "import_timeout", "tag_ok", "finger_user", "finger_not_registered"})
+        "import_timeout", "import_no_protocol", "import_no_total", "import_total_differs", "tag_ok",
+        "finger_user", "finger_not_registered"})
     void everyCaseHasStdoutStderrAndExitCode(String fixtureCase) {
         for (String suffix : List.of(".stdout", ".stderr", ".exit")) {
             assertThat(resource("/fixtures/v8_1/cli/" + fixtureCase + suffix))
