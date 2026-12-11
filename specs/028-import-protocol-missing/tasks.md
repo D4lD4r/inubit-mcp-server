@@ -200,7 +200,7 @@ re-export; every result carries the per-step warnings (FR-006).
 
 **Independent test**: quickstart V-7 … V-9.
 
-- [ ] T019 [US2] Tests first in new `application/DeployProtocolMissingTest.java` (two import steps,
+- [X] T019 [US2] Tests first in new `application/DeployProtocolMissingTest.java` (two import steps,
   the first replays `import_no_protocol`), then `NodeDeployer.send` (`:382-417`) and `deploy`
   (`:170-290`) per research D-6: raw-output file `<group>-<node>-step<k>`, no protocol check for that
   step, next step sent, verify re-export as usual; equal → success with one `Judgement.VERIFIED`

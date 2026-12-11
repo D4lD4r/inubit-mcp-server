@@ -1,0 +1,212 @@
+package de.dadecker.inubit.mcp.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.LoggerContext;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import de.dadecker.inubit.mcp.adapter.cli.FakeProcessLauncher;
+import de.dadecker.inubit.mcp.domain.model.DeploymentPreview;
+import de.dadecker.inubit.mcp.domain.model.DeploymentResult;
+import de.dadecker.inubit.mcp.domain.model.DeploymentResult.State;
+import de.dadecker.inubit.mcp.domain.model.ErrorCode;
+import de.dadecker.inubit.mcp.domain.model.NodeId;
+import de.dadecker.inubit.mcp.infra.SecretScrubber;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Optional;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.slf4j.LoggerFactory;
+
+/**
+ * Feature 028 T019 (US2 sc. 1, 2 and 4, FR-009, research D-6, contracts/protocol-missing.md §1,
+ * §3, §4): a deployment whose first protocol-bearing import step (the module step) printed no
+ * readable StartCLI protocol goes on with the next step and is decided by the verify re-export.
+ * Equal, it is a success with one warning that names the step and the raw-output file
+ * {@code .reports/cli-output-<auditId>-<group>-<node>-step<k>.txt}, and the log has one WARN line
+ * for the step and no stdout or stderr text. A readable protocol of another step is still
+ * checked.
+ */
+@Timeout(120)
+class DeployProtocolMissingTest extends DeployExecution {
+
+    private static final String REASON = "StartCLI printed no import protocol";
+    private static final String WORKFLOW_IMPORT = "--importWorkflow --importWorkflowInactive"
+        + " --importUser 'jdoe' --returnProtocol";
+
+    private final ListAppender<ILoggingEvent> logs = new ListAppender<>();
+    private Level previousLevel;
+
+    @BeforeEach
+    void captureLog() {
+        LoggerContext context = (LoggerContext) LoggerFactory.getILoggerFactory();
+        logs.setContext(context);
+        logs.start();
+        context.getLogger(Logger.ROOT_LOGGER_NAME).addAppender(logs);
+        Logger ours = context.getLogger("de.dadecker");
+        previousLevel = ours.getLevel();
+        ours.setLevel(Level.TRACE);
+    }
+
+    @AfterEach
+    void releaseLog() {
+        LoggerContext context = (LoggerContext) LoggerFactory.getILoggerFactory();
+        context.getLogger(Logger.ROOT_LOGGER_NAME).detachAppender(logs);
+        logs.stop();
+        context.getLogger("de.dadecker").setLevel(previousLevel);
+    }
+
+    /** A release with a changed workflow: repository file (step 1), module (2), workflow (3). */
+    private DeploymentPreview previewWithWorkflow() {
+        harness(false);
+        source(server -> server.publishWorkflow("Workflow-0001", xml -> xml.replace(
+            "<ConnectionId>5</ConnectionId>", "<ConnectionId>7</ConnectionId>")), true);
+        DeployHarness.TARGETS.forEach(this::nodeExports);
+        return harness.deployService(List.of()).deploy(request(Optional.empty())).preview()
+            .orElseThrow();
+    }
+
+    /** The calls of a node that takes the release; the module step may have no protocol. */
+    private void deployedWithWorkflow(NodeId node, boolean moduleStepWithoutProtocol) {
+        deployedWithWorkflow(node, moduleStepWithoutProtocol ? Optional.of(
+            FakeProcessLauncher.fixtureText("import_no_protocol.stdout")) : Optional.empty());
+    }
+
+    /** As above; the module step prints {@code moduleStdout}, which has no protocol. */
+    private void deployedWithWorkflow(NodeId node, Optional<String> moduleStdout) {
+        nodeExports(node); // re-check
+        harness.importRepositoryApplied(node);
+        if (moduleStdout.isPresent()) {
+            harness.importAppliedWithoutProtocol(node, MODULE_IMPORT, moduleStdout.get(),
+                FakeProcessLauncher.fixtureText("import_no_protocol.stderr"));
+        } else {
+            harness.importApplied(node, MODULE_IMPORT);
+        }
+        harness.importApplied(node, WORKFLOW_IMPORT);
+        nodeExports(node); // verification
+        harness.tagVerified(node, "GRP-01", TAG);
+    }
+
+    private static String file(DeploymentResult result, String node) {
+        return ".reports/cli-output-" + result.auditId() + "-" + node + "-step2.txt";
+    }
+
+    private static String warning(String file) {
+        return "The module step of modules printed no readable StartCLI protocol (" + REASON + "); it"
+            + " was verified by re-export; raw output in " + file;
+    }
+
+    @Test
+    void aModuleStepWithoutProtocolAndAnEqualReExportIsASuccessWithOneWarning()
+        throws IOException {
+        DeploymentPreview preview = previewWithWorkflow();
+        executeStart();
+        deployedWithWorkflow(DeployHarness.INT1, true);
+        deployedWithWorkflow(DeployHarness.INT2, false);
+        deployedWithWorkflow(DeployHarness.INT3, false);
+
+        DeploymentResult result = execute(preview);
+
+        assertThat(result.outcome()).isEqualTo(DeploymentResult.Outcome.EXECUTED);
+        assertThat(result.nodes()).extracting(n -> n.state()).containsOnly(State.DEPLOYED);
+        String file = file(result, "int-node1");
+        assertThat(result.warnings()).filteredOn(w -> w.contains("no readable StartCLI protocol"))
+            .containsExactly(warning(file));
+        assertThat(Files.readString(harness.root.resolve(file))).isEqualTo(
+            "StartCLI printed no readable import protocol: " + REASON + "\n--- stdout ---\n"
+                + FakeProcessLauncher.fixtureText("import_no_protocol.stdout")
+                + "--- stderr ---\n"
+                + FakeProcessLauncher.fixtureText("import_no_protocol.stderr"));
+        assertThat(loggedMissingProtocol()).containsExactly("StartCLI printed no readable import"
+            + " protocol on int/node1 (" + REASON + "); raw output in " + file);
+        assertNoOutputInLog();
+        assertThat(everythingKept(result)).noneMatch(text -> text.contains(
+            DeployHarness.PASSWORD));
+        harness.verifyComplete();
+    }
+
+    @Test
+    void aSecretEchoedByTheOutputIsMaskedInTheRawOutputFileAndNowhereElse() throws IOException {
+        DeploymentPreview preview = previewWithWorkflow();
+        executeStart();
+        deployedWithWorkflow(DeployHarness.INT1, Optional.of("importing as " + DeployHarness.PASSWORD
+            + "\n" + FakeProcessLauncher.fixtureText("import_no_protocol.stdout")));
+        deployedWithWorkflow(DeployHarness.INT2, false);
+        deployedWithWorkflow(DeployHarness.INT3, false);
+
+        DeploymentResult result = execute(preview);
+
+        assertThat(result.outcome()).isEqualTo(DeploymentResult.Outcome.EXECUTED);
+        assertThat(Files.readString(harness.root.resolve(file(result, "int-node1"))))
+            .contains("importing as " + SecretScrubber.MASK).doesNotContain(DeployHarness.PASSWORD);
+        assertThat(everythingKept(result)).noneMatch(text -> text.contains(DeployHarness.PASSWORD));
+        harness.verifyComplete();
+    }
+
+    @Test
+    void aReadableProtocolOfAnotherStepIsStillChecked() throws IOException {
+        DeploymentPreview preview = previewWithWorkflow();
+        executeStart();
+        nodeExports(DeployHarness.INT1); // re-check
+        harness.importRepositoryApplied(DeployHarness.INT1)
+            .importAppliedWithoutProtocol(DeployHarness.INT1, MODULE_IMPORT);
+        harness.cli.get(DeployHarness.INT1).expect("import ").replying("import_protocol_mismatch");
+        nodeExports(DeployHarness.INT1); // the state after the failure
+        harness.importApplied(DeployHarness.INT1, MODULE_IMPORT); // rollback from the backup
+        nodeExports(DeployHarness.INT1); // verification of the rollback
+
+        DeploymentResult result = execute(preview);
+
+        assertThat(result.outcome()).isEqualTo(DeploymentResult.Outcome.FAILED);
+        assertThat(result.nodes().get(0).failure()).get().satisfies(failure -> {
+            assertThat(failure.code()).isEqualTo(ErrorCode.IMPORT_FAILED);
+            assertThat(failure.step()).isEqualTo("protocol");
+        });
+        assertThat(result.nodes().get(1).state()).isEqualTo(State.NOT_STARTED);
+        assertThat(harness.root.resolve(file(result, "int-node1"))).exists();
+        assertThat(loggedMissingProtocol()).hasSize(1);
+        assertNoOutputInLog();
+        harness.verifyComplete();
+    }
+
+    private List<String> loggedMissingProtocol() {
+        List<ILoggingEvent> missing = logs.list.stream().filter(event -> event
+            .getFormattedMessage().contains("no readable import protocol")).toList();
+        assertThat(missing).extracting(ILoggingEvent::getLevel).containsOnly(Level.WARN);
+        return missing.stream().map(ILoggingEvent::getFormattedMessage).toList();
+    }
+
+    /** FR-009: no stdout or stderr line of the fixture reaches the log. */
+    private void assertNoOutputInLog() {
+        List<String> logged = logs.list.stream().map(ILoggingEvent::getFormattedMessage)
+            .toList();
+        Stream.of(FakeProcessLauncher.fixtureText("import_no_protocol.stdout"),
+                FakeProcessLauncher.fixtureText("import_no_protocol.stderr"))
+            .flatMap(text -> text.lines()).filter(line -> !line.isBlank())
+            .forEach(line -> assertThat(logged).as("log line with %s", line)
+                .noneMatch(text -> text.contains(line)));
+    }
+
+    /** The result text and every file the call left in the workspace and the profile. */
+    private List<String> everythingKept(DeploymentResult result) throws IOException {
+        List<String> texts = new java.util.ArrayList<>(List.of(result.toString()));
+        texts.addAll(logs.list.stream().map(ILoggingEvent::getFormattedMessage).toList());
+        for (Path dir : List.of(harness.root, harness.profileHome)) {
+            try (Stream<Path> files = Files.walk(dir)) {
+                for (Path path : files.filter(Files::isRegularFile)
+                    .filter(p -> !p.toString().contains(".git")).toList()) {
+                    texts.add(Files.readString(path, java.nio.charset.StandardCharsets.ISO_8859_1));
+                }
+            }
+        }
+        return texts;
+    }
+}

@@ -7,6 +7,7 @@ import de.dadecker.inubit.mcp.domain.model.DeploymentResult.NodeOutcome;
 import de.dadecker.inubit.mcp.domain.model.DeploymentResult.State;
 import de.dadecker.inubit.mcp.domain.model.ErrorCode;
 import de.dadecker.inubit.mcp.domain.model.GroupId;
+import de.dadecker.inubit.mcp.domain.model.ImportOutcome;
 import de.dadecker.inubit.mcp.domain.model.ImportProtocol;
 import de.dadecker.inubit.mcp.domain.model.NodeId;
 import de.dadecker.inubit.mcp.domain.model.NodePlan;
@@ -239,8 +240,9 @@ public final class NodeDeployer {
         List<String> warnings = new ArrayList<>();
         Optional<ReleasePlanner.NodeState> after = Optional.empty();
         WriteOutcome.Failure failure;
+        List<MissingProtocol> missing = new ArrayList<>();
         try {
-            send(call, deployed, before);
+            send(call, deployed, before, missing);
             try {
                 after = Optional.of(d.planner().nodeState(admitted, release, node));
             } catch (ToolErrorException e) {
@@ -255,6 +257,7 @@ public final class NodeDeployer {
                     + node + " differs from the release in " + differences.size()
                     + " artifact(s); see " + report);
             }
+            missing.forEach(m -> warnings.add(m.warning(MissingProtocol.Judgement.VERIFIED)));
             failure = null;
         } catch (Failed e) {
             failure = e.failure;
@@ -381,13 +384,19 @@ public final class NodeDeployer {
         return new Step(new PackageWriter.Archive(Optional.of(mode), diagramGroup, zip), sent);
     }
 
-    /** Sends the imports of {@link #steps} in order; a protocol must name the sent artifacts. */
+    /**
+     * Sends the imports of {@link #steps} in order; a readable protocol must name the sent
+     * artifacts. A step without a readable protocol is kept in {@code missing} and not checked:
+     * the verify re-export decides (feature 028, research D-6).
+     */
     private void send(Call call, List<PlannedArtifact> deployed,
-        ReleasePlanner.NodeState before) throws Failed {
+        ReleasePlanner.NodeState before, List<MissingProtocol> missing) throws Failed {
         String owner = call.admitted().owner();
         ImportPort port = d.imports().apply(call.node());
         WritePermit permit = call.admitted().permit(call.node());
-        for (Step step : steps(call, deployed, before)) {
+        List<Step> steps = steps(call, deployed, before);
+        for (int k = 1; k <= steps.size(); k++) {
+            Step step = steps.get(k - 1);
             if (step.archive().mode().isEmpty()) {
                 try {
                     port.importRepository(step.archive().zip(), owner, permit);
@@ -397,15 +406,19 @@ public final class NodeDeployer {
                 }
                 continue;
             }
-            ImportProtocol protocol;
+            ImportOutcome outcome;
             try {
-                protocol = ImportService.protocolOrFailure(port.importArchive(
-                    step.archive().zip(), step.archive().mode().get(), owner, permit),
-                    call.node());
+                outcome = port.importArchive(step.archive().zip(), step.archive().mode().get(),
+                    owner, permit);
             } catch (ToolErrorException e) {
                 throw new Failed(ErrorCode.IMPORT_FAILED, "import", e.error().code() + ": "
                     + e.error().message());
             }
+            if (outcome instanceof ImportOutcome.ProtocolMissing noProtocol) {
+                missing.add(keepMissingProtocol(call, step, k, noProtocol));
+                continue;
+            }
+            ImportProtocol protocol = ((ImportOutcome.Read) outcome).protocol();
             Set<String> created = new TreeSet<>();
             Set<String> modified = new TreeSet<>();
             step.sent().forEach(a -> (a.artifactClass() == ArtifactClass.NEW ? created
@@ -418,6 +431,17 @@ public final class NodeDeployer {
                     + ", modified " + protocol.modified() + ")");
             }
         }
+    }
+
+    /** Keeps the raw output of step {@code k}, which printed no readable protocol. */
+    private MissingProtocol keepMissingProtocol(Call call, Step step, int k,
+        ImportOutcome.ProtocolMissing outcome) {
+        NodeId node = call.node();
+        String group = step.archive().diagramGroup().orElse("modules");
+        String fileName = "cli-output-" + call.auditId() + "-" + node.group() + "-" + node.name()
+            + "-step" + k + ".txt";
+        return MissingProtocol.keep(d.rawOutput(), fileName, MissingProtocol.deployStep(
+            step.archive().mode().orElseThrow(), group), node.value(), outcome);
     }
 
     // --- package-only (T025) -------------------------------------------------------------------

@@ -32,7 +32,6 @@ import de.dadecker.inubit.mcp.domain.port.ArtifactPort;
 import de.dadecker.inubit.mcp.domain.port.ImportPort;
 import de.dadecker.inubit.mcp.domain.port.InventoryPort;
 import de.dadecker.inubit.mcp.domain.port.TagPort;
-import de.dadecker.inubit.mcp.infra.Secret;
 import de.dadecker.inubit.mcp.infra.SecretScrubber;
 import de.dadecker.inubit.mcp.testing.FakeStartCli;
 import de.dadecker.inubit.mcp.testing.FakeVersionDetection;
@@ -97,6 +96,8 @@ public final class DeployHarness {
     static final String REPOSITORY_OK = "JAVA_HOME is set\nPassword: \n"
         + "1-OK: Repository path exported successfully.\n";
 
+    /** The CLI adapters' scrubber; {@link #PASSWORD} is registered, as in production (028). */
+    private final SecretScrubber scrubber = new SecretScrubber();
     public final Path root;
     public final Path cliHome;
     /** Stand-in for {@code ~/.inubit-mcp/<profile>} (backups, deployments, packages). */
@@ -239,7 +240,7 @@ public final class DeployHarness {
     private NodeCredentials credentials(NodeId node) {
         return new NodeCredentials(node,
             Optional.of(new SourcedValue<>(OWNER, "HARNESS_USERNAME")),
-            Optional.of(new SourcedValue<>(Secret.of(PASSWORD), "HARNESS_PASSWORD")),
+            Optional.of(new SourcedValue<>(scrubber.register(PASSWORD), "HARNESS_PASSWORD")),
             Optional.empty(), Optional.empty());
     }
 
@@ -258,7 +259,7 @@ public final class DeployHarness {
 
     private CliExportRunner exports(NodeId node) {
         return new CliExportRunner(server(node), credentials(node), guard(node), runner(node),
-            new CliOutputClassifier(new SecretScrubber()));
+            new CliOutputClassifier(scrubber));
     }
 
     /** The artifact port of {@code node}. */
@@ -270,7 +271,7 @@ public final class DeployHarness {
     public ImportPort imports(NodeId node) {
         ImportPort port = new V81ImportAdapter(new CliImportRunner(server(node),
             credentials(node), guard(node), runner(node),
-            new CliOutputClassifier(new SecretScrubber())), () -> { });
+            new CliOutputClassifier(scrubber)), () -> { });
         return staleReporting ? de.dadecker.inubit.mcp.adapter.StaleReportingTestPorts.imports(
             node, versions, new de.dadecker.inubit.mcp.testing.UnreadableProtocolImports(port,
                 unexpectedImportResponse))
@@ -281,7 +282,7 @@ public final class DeployHarness {
     public TagPort tags(NodeId node) {
         TagPort port = new V81TagAdapter(node, exports(node), new CliTagRunner(server(node),
             credentials(node), guard(node), runner(node),
-            new CliOutputClassifier(new SecretScrubber())), () -> { });
+            new CliOutputClassifier(scrubber)), () -> { });
         return staleReporting ? de.dadecker.inubit.mcp.adapter.StaleReportingTestPorts.tags(node,
             versions, port) : port;
     }
@@ -577,6 +578,28 @@ public final class DeployHarness {
             .capturingImportFile()
             .replyingWith(spec -> server.importArchive(ImportHarness.read(
                 ScriptedProcessLauncher.importFile(spec)), active));
+        return this;
+    }
+
+    /**
+     * As {@link #importApplied}, but StartCLI prints no readable protocol
+     * ({@code import_no_protocol}): the server applies the import all the same.
+     */
+    public DeployHarness importAppliedWithoutProtocol(NodeId node, String options) {
+        return importAppliedWithoutProtocol(node, options,
+            FakeProcessLauncher.fixtureText("import_no_protocol.stdout"),
+            FakeProcessLauncher.fixtureText("import_no_protocol.stderr"));
+    }
+
+    /** As above, with the given stdout and stderr (for output that echoes a secret). */
+    public DeployHarness importAppliedWithoutProtocol(NodeId node, String options, String stdout,
+        String stderr) {
+        FakeServer server = servers.get(node);
+        cli.get(node).expect(Pattern.compile("^import --importFile '[^']+' "
+                + Pattern.quote(options) + "$"))
+            .then(spec -> server.importArchive(ImportHarness.read(
+                ScriptedProcessLauncher.importFile(spec)), null))
+            .replying(stdout, stderr, 0);
         return this;
     }
 
