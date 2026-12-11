@@ -186,6 +186,13 @@ public final class BackupStore {
                 objectKind, warnings);
         }
 
+        /** This manifest with the warnings of the deployment that wrote it (feature 028). */
+        public Manifest withWarnings(List<String> newWarnings) {
+            return new Manifest(auditId, node, owner, scope, changeSet, created, intendedState,
+                outcome, takenAt, zips, kind, groups, repositoryPaths, tag, source, objectKind,
+                newWarnings);
+        }
+
         private Manifest withZips(List<String> files) {
             return new Manifest(auditId, node, owner, scope, changeSet, created, intendedState,
                 outcome, takenAt, files, kind, groups, repositoryPaths, tag, source, objectKind,

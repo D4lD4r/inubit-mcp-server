@@ -220,7 +220,7 @@ re-export; every result carries the per-step warnings (FR-006).
   the old components (empty warnings) so existing construction sites stay unchanged, JSON key
   written only when not empty, absent key reads empty. Tests first in
   `application/BackupStoreTest.java` (round trip, old manifest without the key).
-- [ ] T022 [US2] Tests first, then `NodeDeployer.updateManifest` writes the warnings of T019/T020 to
+- [X] T022 [US2] Tests first, then `NodeDeployer.updateManifest` writes the warnings of T019/T020 to
   the deployment manifest, and `NodeDeployer.audit` writes `protocolWarning.<n>` into `details`
   (data-model.md `AuditRecord.details`) for success and failure; `application/DeployService.java`
   passes them through unchanged into `DeploymentResult.warnings` (assert in

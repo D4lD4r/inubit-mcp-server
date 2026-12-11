@@ -85,6 +85,7 @@ public final class NodeDeployer {
     private static final Logger LOG = LoggerFactory.getLogger(NodeDeployer.class);
     private static final String REPORTS = ".reports";
     private static final int MAX_AUDITED_NAMES = 20;
+    private static final int MAX_AUDITED_TEXT = 500;
     /** Stage 3 review m3: how a rollback is checked. */
     static final String ROLLBACK_NOTE = "The rollback is checked by re-export, not by INUBIT's"
         + " import protocol: every re-imported workflow and module must equal its backup"
@@ -280,7 +281,9 @@ public final class NodeDeployer {
         }
         Reimported rolledBack = rollback(call, deployed, before, after, reports);
         State state = rolledBack.state();
-        updateManifest(manifest.with(state.name(), Map.of()), warnings);
+        List<String> protocolWarnings = List.copyOf(warnings);
+        updateManifest(manifest.with(state.name(), Map.of()).withWarnings(protocolWarnings),
+            warnings);
         if (state == State.ROLLBACK_FAILED) {
             warnings.add(rolledBack.refusal().map(refused -> "The rollback of " + node
                 + (rolledBack.reimported().isEmpty() ? " was not sent because INUBIT "
@@ -294,7 +297,7 @@ public final class NodeDeployer {
                     + " is in the backup " + backupRef + " (restore_backup)"));
         }
         audit(call, withRollback(inputs, state), AuditOutcome.FAILED, failure.code() + " at "
-            + failure.step() + ": " + failure.message() + "; " + state);
+            + failure.step() + ": " + failure.message() + "; " + state, protocolWarnings);
         LOG.info("deploy_release on {}: FAILED at {} ({})", node, failure.step(), state);
         return new Deployed(new NodeOutcome(node, state, Optional.of(backupRef), names, created,
             Optional.empty(), Optional.of(failure), Optional.empty()), Optional.empty(), reports,
@@ -1041,6 +1044,7 @@ public final class NodeDeployer {
         BackupStore.Manifest manifest, ReleasePlanner.NodeState after, List<String> names,
         List<String> created, Map<String, String> inputs, List<String> warnings) {
         NodeId node = call.node();
+        List<String> protocolWarnings = List.copyOf(warnings); // only those so far
         Map<String, String> states = Map.of();
         try {
             states = d.planner().artifactStates(call.admitted(), call.release(), deployed,
@@ -1048,7 +1052,8 @@ public final class NodeDeployer {
         } catch (RuntimeException e) {
             LOG.error("The verified state of {} could not be fingerprinted", node, e);
         }
-        updateManifest(manifest.with("EXECUTED", states), warnings);
+        updateManifest(manifest.with("EXECUTED", states).withWarnings(protocolWarnings),
+            warnings);
         WriteOutcome.TagResult tag = tag(call, warnings);
         Map<String, DeploymentLedger.Entry> entries = new TreeMap<>();
         states.forEach((key, fingerprint) -> entries.put(key, new DeploymentLedger.Entry(
@@ -1070,7 +1075,7 @@ public final class NodeDeployer {
         finalInputs.put("tagApplied", String.valueOf(tag.applied()));
         audit(call, finalInputs, AuditOutcome.EXECUTED, "Deployed and verified " + names.size()
             + " artifact(s) on " + node + (tag.applied() ? "; tagged " + call.admitted().tag()
-                : "; the tag was not applied"));
+                : "; the tag was not applied"), protocolWarnings);
         LOG.info("deploy_release on {}: DEPLOYED", node);
         return new Deployed(new NodeOutcome(node, State.DEPLOYED,
             Optional.of(manifest.auditId()), names, created, Optional.of(tag), Optional.empty(),
@@ -1177,13 +1182,26 @@ public final class NodeDeployer {
      */
     private void audit(Call call, Map<String, String> inputs, AuditOutcome outcome,
         String reason) {
+        audit(call, inputs, outcome, reason, List.of());
+    }
+
+    /** As above; {@code protocolWarnings} become {@code protocolWarning.<n>} details (D-7). */
+    private void audit(Call call, Map<String, String> inputs, AuditOutcome outcome,
+        String reason, List<String> protocolWarnings) {
         NodeId node = call.node();
+        Map<String, Object> details = new LinkedHashMap<>();
+        for (int n = 0; n < protocolWarnings.size(); n++) {
+            String warning = protocolWarnings.get(n);
+            details.put("protocolWarning." + (n + 1), warning.length() <= MAX_AUDITED_TEXT
+                ? warning : warning.substring(0, MAX_AUDITED_TEXT));
+        }
         try {
             d.audit().append(new AuditRecord(call.auditId(), d.clock().instant(), d.profile(),
                 node.value(), Optional.of(node.group().value()), DeployGuard.CAPABILITY,
                 AuditRecord.Step.EXECUTE, inputs, Optional.of(d.accounts().apply(node).user()),
-                outcome, Optional.of(reason.length() <= 500 ? reason : reason.substring(0, 500)),
-                call.mcpClient()));
+                outcome, Optional.of(reason.length() <= MAX_AUDITED_TEXT ? reason
+                    : reason.substring(0, MAX_AUDITED_TEXT)),
+                call.mcpClient(), Optional.empty(), details));
         } catch (RuntimeException e) {
             LOG.error("The {} audit record of {} could not be written ({})", outcome, node,
                 e.getClass().getSimpleName());

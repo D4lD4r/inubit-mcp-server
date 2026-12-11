@@ -8,6 +8,8 @@ import ch.qos.logback.classic.LoggerContext;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.dadecker.inubit.mcp.adapter.cli.FakeProcessLauncher;
+import de.dadecker.inubit.mcp.domain.model.AuditOutcome;
+import de.dadecker.inubit.mcp.domain.model.AuditRecord;
 import de.dadecker.inubit.mcp.domain.model.DeploymentPreview;
 import de.dadecker.inubit.mcp.domain.model.DeploymentResult;
 import de.dadecker.inubit.mcp.domain.model.DeploymentResult.State;
@@ -18,6 +20,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
@@ -143,6 +146,57 @@ class DeployProtocolMissingTest extends DeployExecution {
         assertThat(everythingKept(result)).noneMatch(text -> text.contains(
             DeployHarness.PASSWORD));
         harness.verifyComplete();
+    }
+
+    @Test
+    void theWarningOfASuccessIsInTheManifestAndTheAuditDetailsOfItsNode() {
+        DeploymentPreview preview = previewWithWorkflow();
+        executeStart();
+        deployedWithWorkflow(DeployHarness.INT1, true);
+        deployedWithWorkflow(DeployHarness.INT2, false);
+        deployedWithWorkflow(DeployHarness.INT3, false);
+
+        DeploymentResult result = execute(preview);
+
+        String expected = warning(file(result, "int-node1"));
+        assertThat(manifestWarnings(result, 0)).containsExactly(expected);
+        assertThat(manifestWarnings(result, 1)).isEmpty();
+        assertThat(nodeRecord(DeployHarness.INT1, AuditOutcome.EXECUTED).details())
+            .containsExactly(Map.entry("protocolWarning.1", expected));
+        assertThat(nodeRecord(DeployHarness.INT2, AuditOutcome.EXECUTED).details()).isEmpty();
+        harness.verifyComplete();
+    }
+
+    @Test
+    void theWarningOfAFailureIsInTheManifestAndTheAuditDetailsOfItsNode() {
+        DeploymentPreview preview = previewWithWorkflow();
+        executeStart();
+        nodeExports(DeployHarness.INT1); // re-check
+        harness.importRepositoryApplied(DeployHarness.INT1)
+            .importAppliedWithoutProtocol(DeployHarness.INT1, MODULE_IMPORT)
+            .importRefused(DeployHarness.INT1);
+        nodeExports(DeployHarness.INT1); // the state after the failure
+        harness.importApplied(DeployHarness.INT1, MODULE_IMPORT); // rollback from the backup
+        nodeExports(DeployHarness.INT1);
+
+        DeploymentResult result = execute(preview);
+
+        String expected = warning("it was not judged: the deployment stopped at a later step",
+            stepFile(result, 2));
+        assertThat(manifestWarnings(result, 0)).containsExactly(expected);
+        assertThat(nodeRecord(DeployHarness.INT1, AuditOutcome.FAILED).details())
+            .containsExactly(Map.entry("protocolWarning.1", expected));
+        harness.verifyComplete();
+    }
+
+    private List<String> manifestWarnings(DeploymentResult result, int node) {
+        return harness.backups.find(result.nodes().get(node).backupRef().orElseThrow())
+            .orElseThrow().warnings();
+    }
+
+    private AuditRecord nodeRecord(NodeId node, AuditOutcome outcome) {
+        return audit().stream().filter(r -> r.node().equals(node.value())
+            && r.outcome() == outcome).findFirst().orElseThrow();
     }
 
     @Test
