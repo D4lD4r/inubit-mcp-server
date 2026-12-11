@@ -366,6 +366,77 @@ class DeployProtocolMissingTest extends DeployExecution {
         nodeExports(node);
     }
 
+    /**
+     * Asserts that the log has exactly one line about the missing protocol of {@code call}, the
+     * WARN line of contracts §4 in its FR-010 form, and no output text; returns its {@code <why>}.
+     */
+    private String loggedNotKept(String call) {
+        String head = "The raw StartCLI output of " + call + " on int/node1 could not be kept: ";
+        List<ILoggingEvent> lines = logs.list.stream().filter(event -> event.getFormattedMessage()
+            .contains("no readable import protocol") || event.getFormattedMessage()
+            .contains("could not be kept")).toList();
+        assertThat(lines).singleElement().satisfies(event -> {
+            assertThat(event.getLevel()).isEqualTo(Level.WARN);
+            assertThat(event.getFormattedMessage()).startsWith(head);
+        });
+        assertNoOutputInLog();
+        String why = lines.getFirst().getFormattedMessage().substring(head.length());
+        assertThat(why).isNotBlank();
+        return why;
+    }
+
+    private static String notKeptWarning(String call, String verdict, String why) {
+        return "The " + call + " printed no readable StartCLI protocol (" + REASON + "); "
+            + verdict + "; the raw StartCLI output could not be kept (" + why + ")";
+    }
+
+    @Test
+    void aModuleStepWhoseRawOutputCannotBeKeptIsStillASuccessWithTheFr010Warning()
+        throws IOException {
+        DeploymentPreview preview = previewWithWorkflow();
+        harness.rawOutputCannotBeKept();
+        executeStart();
+        deployedWithWorkflow(DeployHarness.INT1, true);
+        deployedWithWorkflow(DeployHarness.INT2, false);
+        deployedWithWorkflow(DeployHarness.INT3, false);
+
+        DeploymentResult result = execute(preview);
+
+        String why = loggedNotKept("module step of modules");
+        assertThat(result.outcome()).isEqualTo(DeploymentResult.Outcome.EXECUTED);
+        assertThat(result.nodes()).extracting(n -> n.state()).containsOnly(State.DEPLOYED);
+        assertThat(result.warnings()).filteredOn(w -> w.contains("no readable StartCLI protocol"))
+            .containsExactly(notKeptWarning("module step of modules",
+                "it was verified by re-export", why));
+        assertThat(harness.root.resolve(file(result, "int-node1"))).doesNotExist();
+        assertThat(nodeRecord(DeployHarness.INT1, AuditOutcome.EXECUTED).details())
+            .containsExactly(Map.entry("protocolWarning.1", notKeptWarning(
+                "module step of modules", "it was verified by re-export", why)));
+        harness.verifyComplete();
+    }
+
+    @Test
+    void aRollbackReImportWhoseRawOutputCannotBeKeptIsStillDecidedByReExport()
+        throws IOException {
+        DeploymentPreview preview = previewWithWorkflow();
+        harness.rawOutputCannotBeKept();
+        executeStart();
+        failingVerificationOf(DeployHarness.INT1);
+        harness.importAppliedWithoutProtocol(DeployHarness.INT1, MODULE_IMPORT)
+            .importApplied(DeployHarness.INT1, ROLLBACK_WORKFLOW_IMPORT);
+        nodeExports(DeployHarness.INT1);
+
+        DeploymentResult result = execute(preview);
+
+        String why = loggedNotKept("rollback re-import 1 (modules)");
+        assertFailedAtVerify(result);
+        assertThat(result.warnings()).filteredOn(w -> w.contains("no readable StartCLI protocol"))
+            .containsExactly(notKeptWarning("rollback re-import 1 (modules)",
+                "the rollback was decided by re-export", why));
+        assertThat(harness.root.resolve(rollbackFile(result, 1))).doesNotExist();
+        harness.verifyComplete();
+    }
+
     @Test
     void aRollbackModuleReImportWithoutProtocolIsKeptAndTheRollbackIsDecidedByReExport()
         throws IOException {

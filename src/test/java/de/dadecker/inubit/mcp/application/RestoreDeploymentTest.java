@@ -280,6 +280,53 @@ class RestoreDeploymentTest extends DeployExecution {
     }
 
     @Test
+    void aRestoreReImportWhoseRawOutputCannotBeKeptIsStillDecidedByReExport()
+        throws java.io.IOException {
+        // feature 028, FR-010 (m8): the restore through ImportService.restoreDeployment
+        harness(false);
+        harness.rawOutputCannotBeKept();
+        String backupRef = deploy(true).nodes().get(0).backupRef().orElseThrow();
+        nodeExports(DeployHarness.INT1);
+        WritePreview preview = ((ImportService.Response.WriteChallenge) harness.importService()
+            .restore(restore(backupRef, Optional.empty()))).preview();
+        nodeExports(DeployHarness.INT1);
+        harness.importRepositoryApplied(DeployHarness.INT1)
+            .importAppliedWithoutProtocol(DeployHarness.INT1, MODULE_IMPORT)
+            .importApplied(DeployHarness.INT1, WORKFLOW);
+        nodeExports(DeployHarness.INT1);
+
+        WriteOutcome outcome = ((ImportService.Response.Completed) harness.importService()
+            .restore(restore(backupRef, Optional.of(preview.confirmationCode())))).outcome();
+
+        String head = "The raw StartCLI output of restore re-import 2 (modules) on int/node1"
+            + " could not be kept: ";
+        List<ILoggingEvent> lines = logs.list.stream().filter(event -> event.getFormattedMessage()
+            .contains("no readable import protocol") || event.getFormattedMessage()
+            .contains("could not be kept")).toList();
+        assertThat(lines).singleElement().satisfies(event -> {
+            assertThat(event.getLevel()).isEqualTo(Level.WARN);
+            assertThat(event.getFormattedMessage()).startsWith(head);
+        });
+        String why = lines.getFirst().getFormattedMessage().substring(head.length());
+        assertThat(why).isNotBlank();
+        FakeProcessLauncher.fixtureText("import_no_protocol.stdout").lines()
+            .filter(line -> !line.isBlank()).forEach(line -> assertThat(logs.list)
+                .noneMatch(event -> event.getFormattedMessage().contains(line)));
+        String warning = "The restore re-import 2 (modules) printed no readable StartCLI"
+            + " protocol (StartCLI printed no import protocol); the restore was decided by"
+            + " re-export; the raw StartCLI output could not be kept (" + why + ")";
+        assertThat(outcome.outcome()).as(outcome.toString())
+            .isEqualTo(WriteOutcome.Outcome.EXECUTED);
+        assertThat(outcome.warnings()).filteredOn(w -> w.contains("no readable StartCLI protocol"))
+            .containsExactly(warning);
+        assertThat(harness.backups.find(outcome.backupRef().orElseThrow()).orElseThrow()
+            .warnings()).containsExactly(warning);
+        assertThat(restoreAudit()).last().satisfies(record -> assertThat(record.details())
+            .containsExactly(java.util.Map.entry("protocolWarning.1", warning)));
+        harness.verifyComplete();
+    }
+
+    @Test
     void anIncompleteRestoreKeepsItsOwnWarningOutOfTheManifestAndTheProtocolWarnings() {
         harness(false);
 

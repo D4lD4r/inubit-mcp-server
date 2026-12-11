@@ -273,7 +273,7 @@ deployment backup (FR-007, SC-003).
   3–5, `:4607-4617`) and the deployment-backup part of `restore_backup`; `CHANGELOG.md` entry
   extended to `deploy_release` and deployment backups. Tests first:
   `mcp/tools/DeployReleaseToolTest.java`, `mcp/tools/DevelopmentToolsReferenceTest.java`.
-- [ ] T028 [P] FR-010 for the deployment path: tests first (reports folder not writable during a
+- [X] T028 [P] FR-010 for the deployment path: tests first (reports folder not writable during a
   deployment step, its rollback re-import, and the restore of a deployment backup through
   `ImportService.restoreDeployment`, m8), then the warnings use the FR-010 form, the results are
   unchanged otherwise, one WARN log line in the FR-010 form per missing protocol.

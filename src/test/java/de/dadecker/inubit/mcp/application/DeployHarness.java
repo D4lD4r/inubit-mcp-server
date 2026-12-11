@@ -99,6 +99,7 @@ public final class DeployHarness {
     /** The CLI adapters' scrubber; {@link #PASSWORD} is registered, as in production (028). */
     private final SecretScrubber scrubber = new SecretScrubber();
     public final Path root;
+    private RawOutputReport rawOutput;
     public final Path cliHome;
     /** Stand-in for {@code ~/.inubit-mcp/<profile>} (backups, deployments, packages). */
     public final Path profileHome;
@@ -180,6 +181,7 @@ public final class DeployHarness {
         this.root = Files.createDirectories(temp.resolve("workspace"));
         this.cliHome = Files.createDirectories(temp.resolve("client"));
         this.profileHome = Files.createDirectories(temp.resolve("profile"));
+        this.rawOutput = new RawOutputReport(root);
         FakeStartCli.install(cliHome);
         this.backups = new BackupStore(profileHome.resolve("backups"), clock,
             PrivateFiles.forHost());
@@ -430,7 +432,15 @@ public final class DeployHarness {
             new de.dadecker.inubit.mcp.adapter.archive.v81.ArchiveCodec(), this::imports,
             this::tags, node -> new ImportService.Account(OWNER, node.name() + ".example.test"),
             backups, ledger, serviceAudit, "acme", clock, java.util.UUID::randomUUID, root,
-            new DiagramGroupTagger(root), packages(), new RawOutputReport(root)));
+            new DiagramGroupTagger(root), packages(), rawOutput));
+    }
+
+    /**
+     * From now on the raw output of an import call without a protocol cannot be kept (FR-010): its
+     * report root is a file, so {@code .reports} cannot be created. Other reports are unaffected.
+     */
+    public void rawOutputCannotBeKept() throws IOException {
+        rawOutput = new RawOutputReport(Files.writeString(profileHome.resolve("not-a-folder"), ""));
     }
 
     /**
@@ -476,7 +486,7 @@ public final class DeployHarness {
             this::imports, this::tags, this::inventory, node -> Optional.of(OWNER),
             node -> new ImportService.Account(OWNER, node.name() + ".example.test"), challenges,
             backups, audit::add, clock, java.util.UUID::randomUUID,
-            Optional.of(deployer(audit::add)), new RawOutputReport(root)));
+            Optional.of(deployer(audit::add)), rawOutput));
     }
 
     /** The package writer below {@link #profileHome} ({@code packages}). */
