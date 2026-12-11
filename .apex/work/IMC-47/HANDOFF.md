@@ -1,60 +1,39 @@
-# Handoff — IMC-47 · Executing → Verifying (M4) · 2026-12-11 · execution run 1
+# Handoff — IMC-47 · Verifying → Awaiting approval (M6) · 2026-12-11 · verification run 1
 
 ## Status
-Mandate B of feature 028 (Intent IMC-34) implemented: tasks T019–T029 in
-`specs/028-import-protocol-missing/tasks.md` all checked. PR #128 (https://github.com/D4lD4r/inubit-mcp-server/pull/128),
-branch `claude/028-imc-47-mandate-b` from main `902eee25` (mandate A, PR #127). Code head `0d13372c`
-(this handoff commit on top). Spec `specs/028-import-protocol-missing/spec.md` at main `294e30d7`; plan, research, data model and
-contracts unchanged since the pinned commit `ea47ed43`.
-
-**Long step running:** CI of PR #128 (build, CodeQL, Windows check), started 13:05 CET, expected about 30 min; M4 follows when it is green.
+Verification of mandate B of feature 028 (Intent IMC-34) approved in round 1:
+`specs/028-import-protocol-missing/reviews/verification-b-r1.md`. PR #128
+(https://github.com/D4lD4r/inubit-mcp-server/pull/128), branch `claude/028-imc-47-mandate-b`,
+verified head `9456959b` (code `0d13372c`), base main `902eee25`. Spec at `294e30d7`. Card moves to
+`Awaiting approval` (M6, risk class medium); not merged.
 
 ## Done since last handoff
-- Claim (read back), plan comment, M3.
-- T019–T029 through the duo loop: implementer, independent task reviewer, one commit per task.
-  Rounds: T019 2, T020 2, T023 2, T029 2, all others 1; 23 minor findings, most fixed in T029.
-- Gate on the T029 tree: `mvn -B clean verify` exit 0, 11815 tests (surefire 11793, 62 skipped;
-  serial-tests 18; failsafe 4), 0 failures; baseline after mandate A 11794. Python 441 OK.
-  Phase-5 full build at `6b6d39fb` also green.
-- Mapping FR-001–FR-012, SC-001–SC-005 and quickstart V-7–V-14: `specs/028-import-protocol-missing/reviews/implementation.md`
-  ("T029 – Mandate B gate").
+- Own worktree: `mvn -B clean verify` exit 0, 11815 tests, 0 failures; Python 441 OK; CI green on `9456959b`.
+- Three mutations of `NodeDeployer` (step fails, re-import stops, judgement always verified): each caught
+  by 6–7 tests; reverted.
+- Spec items US2, US3, US5 sc. 3, FR-006–FR-012, SC-001–SC-005 checked; 4 minor findings logged.
 
 ## Next step
-Verification run (APEX Verifier) checks PR #128 against the spec in its own worktree and takes
-M6/M7 or M5.
+Product Engineer (Daniel Decker) decides M8 (accept the evidence package → `Integrating`) or M9
+(reject with reason → `Executing`). After M8 the integration run merges PR #128.
 
 ## Open questions
 - None.
 
 ## Decisions received
-- Earlier (IMC-34, in session): mandates A and B ship in one release (T017 r2, contracts §6);
-  IMC-34's mandates before IMC-15's on the shared test files (`DeploySecretLeakTest`).
+- Mandates A and B ship in one release (IMC-34, contracts §6).
 
 ## Tried and discarded
-- Making `.reports` read-only for the FR-010 tests of the deployment path (as the import path does):
-  it also breaks the other deploy reports. T028 uses `DeployHarness.rawOutputCannotBeKept()` instead.
+- None.
 
 ## Assumptions, risks, gotchas
-- Open minor outside the touch set: `domain/model/AuditRecord.java` Javadoc of `details` names
-  `protocolWarning.<n>` only for the import tools; `deploy_release` and the deployment-backup restore
-  now write it too (T022 r1). Not changed (touch set).
-- T029 changed record signatures inside the touch set: `NodeDeployer.Restored` carries
-  `List<String> protocolWarnings` (built once by `Reimported.protocolWarnings()`).
-- `ImportService.protocolOrFailure` has no callers after T019/T023; left in place (ImportService is in
-  the touch set for `restoreDeployment` only).
-- US5 sc. 3 is tested with the repository re-import counted as k=1, so the first missing protocol of
-  the restore test is "restore re-import 2" (T024 notes).
-- Not tested: a ledger-write failure in the restore warning separation (no harness hook, T025 r1 minor);
-  a timeout of a later deployment step (same path as NOK, T020 r1).
-- Subagents run Maven through the context-mode tool `ctx_execute` (the hook refuses plain `mvn` in
-  Bash); the safety check flagged two implementer runs without a reason; their actions were reviewed
-  (reads, edits in the touch set, targeted Maven runs) and nothing outside the worktree changed.
-- No release, tag or version: Daniel decides; A and B go out together.
+- Release coupling: main has mandate A only; cut no version before PR #128 is merged.
+- Minor 1 of the verdict (rollback/restore warning says "decided by re-export" when a later re-import
+  fails or is refused) is a candidate for a follow-up, not a blocker.
 - Repo is public: no customer or artifact names.
 
 ## Claims for verification
-- Evidence: `reviews/implementation.md` (T029 section), task reviews `reviews/T019-r1.md` … `T029-r2.md`,
-  gate logs of the execution run (local, not committed).
+- Verdict file above; nothing claimed beyond it.
 
 ## Budget
-Execution run 1, 2026-12-11 11:43–13:05 CET plus CI wait; 2 full local builds, 24 subagent runs.
+Verification run 1, 2026-12-11 13:28–13:50 CET; 1 full local build, 5 targeted builds.
