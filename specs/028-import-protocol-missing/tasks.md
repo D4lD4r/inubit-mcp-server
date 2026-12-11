@@ -254,7 +254,7 @@ deployment backup (FR-007, SC-003).
   one WARN line, asserted), executed or incomplete by re-export as today; `Restored` carries them in
   its own list `missingProtocol` (data-model.md "NodeDeployer", m2), apart from the other
   `Restored.warnings`; their rendered warnings reach the result.
-- [ ] T025 [US5] Tests first, then the restore of a deployment backup writes the warnings rendered
+- [X] T025 [US5] Tests first, then the restore of a deployment backup writes the warnings rendered
   from `Restored.missingProtocol` (and only those) to its manifest (`Manifest.warnings`, m4) and as
   `protocolWarning.<n>` into the final audit record of `restoreDeployment` (research D-7); assert that
   an "incomplete" or ledger warning of the same restore does not become a `protocolWarning`.

@@ -996,8 +996,10 @@ public final class NodeDeployer {
             warnings.add("The restore of " + node + " is incomplete; its state before the"
                 + " restore is in the backup " + backupRef + " (restore_backup)");
         }
+        List<String> protocolWarnings = result.missingProtocol().stream().map(missing ->
+            missing.warning(MissingProtocol.Judgement.DECIDED_BY_REEXPORT)).toList();
         updateManifest(manifest.with(result.state() == State.ROLLED_BACK ? "EXECUTED"
-            : "FAILED", states), warnings);
+            : "FAILED", states).withWarnings(protocolWarnings), warnings);
         if (!states.isEmpty()) {
             // final review m2: the restored state is this server's own, not outside the chain
             Map<String, DeploymentLedger.Entry> entries = new TreeMap<>();

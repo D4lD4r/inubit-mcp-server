@@ -229,6 +229,78 @@ class RestoreDeploymentTest extends DeployExecution {
         harness.verifyComplete();
     }
 
+    /**
+     * The confirmed restore of the deployment backup whose module re-import (the second call)
+     * printed no protocol; with {@code moduleBack} false the module does not come back.
+     */
+    private WriteOutcome restoreWithModuleImportWithoutProtocol(boolean moduleBack) {
+        String backupRef = deploy(true).nodes().get(0).backupRef().orElseThrow();
+        nodeExports(DeployHarness.INT1);
+        WritePreview preview = ((ImportService.Response.WriteChallenge) harness.importService()
+            .restore(restore(backupRef, Optional.empty()))).preview();
+        nodeExports(DeployHarness.INT1);
+        harness.importRepositoryApplied(DeployHarness.INT1);
+        if (!moduleBack) {
+            harness.cli.get(DeployHarness.INT1).then(spec -> harness.servers.get(
+                DeployHarness.INT1).tamperNextImport = new String[] {"xslt_mode",
+                    "xslt_mode_X"});
+        }
+        harness.importAppliedWithoutProtocol(DeployHarness.INT1, MODULE_IMPORT)
+            .importApplied(DeployHarness.INT1, WORKFLOW);
+        nodeExports(DeployHarness.INT1);
+        return ((ImportService.Response.Completed) harness.importService()
+            .restore(restore(backupRef, Optional.of(preview.confirmationCode())))).outcome();
+    }
+
+    private static String restoreWarning(String file) {
+        return "The restore re-import 2 (modules) printed no readable StartCLI protocol"
+            + " (StartCLI printed no import protocol); the restore was decided by re-export;"
+            + " raw output in " + file;
+    }
+
+    @Test
+    void theWarningOfARestoreReImportWithoutProtocolIsInItsManifestAndItsFinalAuditRecord() {
+        // feature 028, US5 (research D-7, m4)
+        harness(false);
+
+        WriteOutcome outcome = restoreWithModuleImportWithoutProtocol(true);
+
+        String warning = restoreWarning(".reports/cli-output-" + outcome.auditId()
+            + "-int-node1-restore2.txt");
+        assertThat(outcome.outcome()).as(outcome.toString())
+            .isEqualTo(WriteOutcome.Outcome.EXECUTED);
+        assertThat(harness.backups.find(outcome.backupRef().orElseThrow()).orElseThrow()
+            .warnings()).containsExactly(warning);
+        assertThat(restoreAudit()).last().satisfies(record -> {
+            assertThat(record.outcome()).isEqualTo(AuditOutcome.EXECUTED);
+            assertThat(record.details()).containsExactly(
+                java.util.Map.entry("protocolWarning.1", warning));
+        });
+        harness.verifyComplete();
+    }
+
+    @Test
+    void anIncompleteRestoreKeepsItsOwnWarningOutOfTheManifestAndTheProtocolWarnings() {
+        harness(false);
+
+        WriteOutcome outcome = restoreWithModuleImportWithoutProtocol(false);
+
+        String warning = restoreWarning(".reports/cli-output-" + outcome.auditId()
+            + "-int-node1-restore2.txt");
+        assertThat(outcome.outcome()).as(outcome.toString())
+            .isEqualTo(WriteOutcome.Outcome.FAILED);
+        assertThat(outcome.warnings()).anyMatch(w -> w.contains("The restore of int/node1 is"
+            + " incomplete"));
+        assertThat(harness.backups.find(outcome.backupRef().orElseThrow()).orElseThrow()
+            .warnings()).containsExactly(warning);
+        assertThat(restoreAudit()).last().satisfies(record -> {
+            assertThat(record.outcome()).isEqualTo(AuditOutcome.FAILED);
+            assertThat(record.details()).containsExactly(
+                java.util.Map.entry("protocolWarning.1", warning));
+        });
+        harness.verifyComplete();
+    }
+
     @Test
     void theRestoreOfADeploymentIsHandedOffWithTheDeploymentPermitOfItsNode() {
         // feature 017 (T045, FR-018, research D-24): restore_backup of a deployment backup
