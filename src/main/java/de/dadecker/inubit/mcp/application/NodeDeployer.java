@@ -820,15 +820,20 @@ public final class NodeDeployer {
         }
     }
 
-    /** What a restore did; {@code backupRef} is the restore's own backup. */
+    /**
+     * What a restore did; {@code backupRef} is the restore's own backup. {@code missingProtocol}
+     * are the re-imports that printed no readable protocol (feature 028), apart from the other
+     * {@code warnings}.
+     */
     public record Restored(State state, String backupRef, List<String> restored,
-        List<String> reports, List<String> warnings) {
+        List<String> reports, List<String> warnings, List<MissingProtocol> missingProtocol) {
         public Restored {
             Objects.requireNonNull(state, "state");
             Objects.requireNonNull(backupRef, "backupRef");
             restored = List.copyOf(restored);
             reports = List.copyOf(reports);
             warnings = List.copyOf(warnings);
+            missingProtocol = List.copyOf(missingProtocol);
         }
     }
 
@@ -1009,7 +1014,8 @@ public final class NodeDeployer {
                     + " restored artifacts as changed outside the chain");
             }
         }
-        return new Restored(result.state(), backupRef, plan.restored, reports, warnings);
+        return new Restored(result.state(), backupRef, plan.restored, reports, warnings,
+            result.missingProtocol());
     }
 
     /** The planned artifact of an intended-state key ({@link NodePlan#key}). */

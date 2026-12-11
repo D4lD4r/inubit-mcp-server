@@ -2,6 +2,12 @@ package de.dadecker.inubit.mcp.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.LoggerContext;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import de.dadecker.inubit.mcp.adapter.cli.FakeProcessLauncher;
 import de.dadecker.inubit.mcp.adapter.archive.v81.ArtifactFixtures;
 import de.dadecker.inubit.mcp.domain.model.AuditOutcome;
 import de.dadecker.inubit.mcp.domain.model.AuditRecord;
@@ -26,7 +32,10 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 
 /**
  * T026 (feature 005, US3, FR-019, research D-13): {@code restore_backup} of a deployment backup
@@ -44,6 +53,28 @@ class RestoreDeploymentTest extends DeployExecution {
     private static final String WORKFLOW = "--importWorkflow --importUser 'jdoe'"
         + " --returnProtocol";
     private static final String OLD_XSL = DeployHarness.RELEASE_XSL_V1.replace("'v1'", "'v0'");
+
+    private final ListAppender<ILoggingEvent> logs = new ListAppender<>();
+    private Level previousLevel;
+
+    @BeforeEach
+    void captureLog() {
+        LoggerContext context = (LoggerContext) LoggerFactory.getILoggerFactory();
+        logs.setContext(context);
+        logs.start();
+        context.getLogger(Logger.ROOT_LOGGER_NAME).addAppender(logs);
+        Logger ours = context.getLogger("de.dadecker");
+        previousLevel = ours.getLevel();
+        ours.setLevel(Level.TRACE);
+    }
+
+    @AfterEach
+    void releaseLog() {
+        LoggerContext context = (LoggerContext) LoggerFactory.getILoggerFactory();
+        context.getLogger(Logger.ROOT_LOGGER_NAME).detachAppender(logs);
+        logs.stop();
+        context.getLogger("de.dadecker").setLevel(previousLevel);
+    }
 
     /** The connection ids of the workflows of {@code GRP-01} on {@code node}, in order. */
     private List<String> connections(NodeId node) {
@@ -156,6 +187,45 @@ class RestoreDeploymentTest extends DeployExecution {
         assertThat(restoreAudit()).allMatch(r -> r.node().equals("int/node1"));
         assertThat(harness.backups.find(outcome.backupRef().get())).get().satisfies(own ->
             assertThat(own.outcome()).isEqualTo("EXECUTED"));
+        harness.verifyComplete();
+    }
+
+    @Test
+    void aRestoreReImportWithoutProtocolIsKeptAndTheOtherReImportIsStillSent() {
+        // feature 028, US5 sc. 3: the module re-import (second call, after the repository file)
+        // printed no protocol; the workflow re-import follows
+        harness(false);
+        String backupRef = deploy(true).nodes().get(0).backupRef().orElseThrow();
+        nodeExports(DeployHarness.INT1);
+        WritePreview preview = ((ImportService.Response.WriteChallenge) harness.importService()
+            .restore(restore(backupRef, Optional.empty()))).preview();
+        nodeExports(DeployHarness.INT1);
+        harness.importRepositoryApplied(DeployHarness.INT1)
+            .importAppliedWithoutProtocol(DeployHarness.INT1, MODULE_IMPORT)
+            .importApplied(DeployHarness.INT1, WORKFLOW);
+        nodeExports(DeployHarness.INT1);
+
+        WriteOutcome outcome = ((ImportService.Response.Completed) harness.importService()
+            .restore(restore(backupRef, Optional.of(preview.confirmationCode())))).outcome();
+
+        assertThat(outcome.outcome()).as(outcome.toString())
+            .isEqualTo(WriteOutcome.Outcome.EXECUTED);
+        assertThat(outcome.modified()).containsExactlyInAnyOrder("Workflow-0001", "Module-0005",
+            DeployHarness.RELEASE_XSL);
+        String file = ".reports/cli-output-" + outcome.auditId() + "-int-node1-restore2.txt";
+        assertThat(outcome.warnings()).filteredOn(w -> w.contains("no readable StartCLI protocol"))
+            .containsExactly("The restore re-import 2 (modules) printed no readable StartCLI"
+                + " protocol (StartCLI printed no import protocol); the restore was decided by"
+                + " re-export; raw output in " + file);
+        assertThat(harness.root.resolve(file)).exists();
+        List<String> logged = logs.list.stream().filter(event -> event.getFormattedMessage()
+            .contains("no readable import protocol")).peek(event -> assertThat(event.getLevel())
+                .isEqualTo(Level.WARN)).map(ILoggingEvent::getFormattedMessage).toList();
+        assertThat(logged).containsExactly("StartCLI printed no readable import protocol on"
+            + " int/node1 (StartCLI printed no import protocol); raw output in " + file);
+        FakeProcessLauncher.fixtureText("import_no_protocol.stdout").lines()
+            .filter(line -> !line.isBlank()).forEach(line -> assertThat(logs.list)
+                .noneMatch(event -> event.getFormattedMessage().contains(line)));
         harness.verifyComplete();
     }
 

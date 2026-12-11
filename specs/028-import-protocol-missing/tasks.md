@@ -247,7 +247,7 @@ deployment backup (FR-007, SC-003).
   rollback/restore row) in the result. A real failure (NOK) still returns `ROLLBACK_FAILED` at once
   (assert the existing `DeployFailureTest` failing-rollback case unchanged). Revert the mechanical
   T004 behaviour in `reimport`.
-- [ ] T024 [US5] Tests first in `application/RestoreDeploymentTest.java` (US5 sc. 3: two re-imports,
+- [X] T024 [US5] Tests first in `application/RestoreDeploymentTest.java` (US5 sc. 3: two re-imports,
   the first without protocol), then `NodeDeployer.restore` (`:873-929`) and
   `ImportService.restoreDeployment` (`:874-951`): both re-imports sent, each missing protocol kept
   with `MissingProtocol.keep` (file `<group>-<node>-restore<k>`, call `restore re-import <k> (<label>)`;
