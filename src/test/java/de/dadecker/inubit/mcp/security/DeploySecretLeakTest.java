@@ -9,12 +9,14 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.classic.spi.ThrowableProxyUtil;
 import ch.qos.logback.core.read.ListAppender;
 import de.dadecker.inubit.mcp.adapter.archive.v81.ArtifactFixtures;
+import de.dadecker.inubit.mcp.adapter.cli.FakeProcessLauncher;
 import de.dadecker.inubit.mcp.application.DeployGuard;
 import de.dadecker.inubit.mcp.application.DeployHarness;
 import de.dadecker.inubit.mcp.application.FakeServer;
 import de.dadecker.inubit.mcp.domain.model.DeploymentPreview;
 import de.dadecker.inubit.mcp.domain.model.DeploymentResult;
 import de.dadecker.inubit.mcp.domain.model.NodeId;
+import de.dadecker.inubit.mcp.infra.SecretScrubber;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -28,6 +30,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.api.Timeout;
@@ -280,8 +283,75 @@ class DeploySecretLeakTest {
         harness.verifyComplete();
     }
 
+    /**
+     * Feature 028 T026 (SC-004): a deployment step and its rollback re-import print no protocol
+     * and echo the registered password. The raw output is kept masked; the password is nowhere
+     * else.
+     */
+    @Test
+    void aStepAndARollbackReImportWithoutProtocolEchoingThePasswordLeaveItNowhere()
+        throws IOException {
+        harness = new DeployHarness(temp);
+        DeployHarness.SOURCES.forEach(node -> harness.servers.get(node).publishWorkflow(
+            "Workflow-0001", xml -> xml.replace("<ConnectionId>5</ConnectionId>",
+                "<ConnectionId>7</ConnectionId>")));
+        harness.tagged(DeployHarness.GROUP, TAG);
+        intReads();
+        DeploymentPreview preview = harness.deployService(List.of()).deploy(request("int",
+            Optional.empty())).preview().orElseThrow();
+        intReads();
+        NodeId node = DeployHarness.INT1;
+        String workflowImport = "--importWorkflow --importWorkflowInactive --importUser 'jdoe'"
+            + " --returnProtocol";
+        harness.exportGroup(node).exportRepository(node, DeployHarness.RELEASE_XSL);
+        harness.importRepositoryApplied(node);
+        echoingNoProtocol(node, MODULE_IMPORT);
+        harness.importApplied(node, workflowImport);
+        harness.cli.get(node).then(spec -> harness.servers.get(node).tamperNextImport =
+            new String[] {"<ConnectionId>7<", "<ConnectionId>9<"}); // verification fails
+        harness.exportGroup(node).exportRepository(node, DeployHarness.RELEASE_XSL);
+        echoingNoProtocol(node, MODULE_IMPORT); // rollback re-import
+        harness.importApplied(node, "--importWorkflow --importUser 'jdoe' --returnProtocol");
+        harness.exportGroup(node).exportRepository(node, DeployHarness.RELEASE_XSL);
+
+        DeploymentResult result = harness.deployService(List.of()).deploy(request("int",
+            preview.confirmationCode())).result().orElseThrow();
+
+        harness.verifyComplete();
+        assertThat(result.nodes().get(0).state()).isEqualTo(DeploymentResult.State.ROLLED_BACK);
+        for (String call : List.of("step2", "rollback1")) {
+            Path file = harness.root.resolve(".reports/cli-output-" + result.auditId()
+                + "-int-node1-" + call + ".txt");
+            assertThat(Files.readString(file)).as(call).contains("importing as "
+                + SecretScrubber.MASK);
+        }
+        assertThat(result.warnings()).filteredOn(w -> w.contains("no readable StartCLI protocol"))
+            .hasSize(2);
+        assertNoPasswordAnywhere(preview.toString() + result);
+    }
+
+    private void echoingNoProtocol(NodeId node, String options) {
+        harness.importAppliedWithoutProtocol(node, options, "importing as " + DeployHarness.PASSWORD
+            + "\n" + FakeProcessLauncher.fixtureText("import_no_protocol.stdout"),
+            "echo " + DeployHarness.PASSWORD + "\n"
+                + FakeProcessLauncher.fixtureText("import_no_protocol.stderr"));
+    }
+
+    private void assertNoPasswordAnywhere(String answers) throws IOException {
+        places(answers, List.of()).forEach((place, text) ->
+            assertThat(text).as(place).doesNotContain(DeployHarness.PASSWORD));
+    }
+
     /** No value outside the import archives (and the given package directories). */
     void assertNoLeak(String answers, List<Path> allowed) throws IOException {
+        List<String> values = new ArrayList<>(values());
+        values.add(DeployHarness.PASSWORD);
+        places(answers, allowed).forEach((place, text) -> values.forEach(value ->
+            assertThat(text).as(place).doesNotContain(value)));
+    }
+
+    /** Every place a secret must not reach, by name. */
+    private Map<String, String> places(String answers, List<Path> allowed) throws IOException {
         Map<String, String> places = new LinkedHashMap<>();
         places.put("results", answers);
         places.put("workspace and reports", text(harness.root, path -> !path.startsWith(
@@ -294,10 +364,7 @@ class DeploySecretLeakTest {
             .stream().noneMatch(path::startsWith)));
         places.put("audit", harness.audit.toString());
         places.put("logs", logText());
-        List<String> values = new ArrayList<>(values());
-        values.add(DeployHarness.PASSWORD);
-        places.forEach((place, text) -> values.forEach(value ->
-            assertThat(text).as(place).doesNotContain(value)));
+        return places;
     }
 
     static String archiveText(byte[] zip) {

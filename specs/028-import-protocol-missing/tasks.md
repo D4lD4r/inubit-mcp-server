@@ -265,7 +265,7 @@ deployment backup (FR-007, SC-003).
 
 ## Phase 7: Polish & cross-cutting (mandate B)
 
-- [ ] T026 [P] `security/DeploySecretLeakTest.java`: a deployment step and a rollback re-import
+- [X] T026 [P] `security/DeploySecretLeakTest.java`: a deployment step and a rollback re-import
   without protocol whose output echoes the registered password: no clear-text password in result,
   log, `.reports/cli-output-*`, the deploy reports and the manifest (SC-004).
 - [ ] T027 Descriptions and docs for the deployment path (research D-10, contracts §6): sentence in
