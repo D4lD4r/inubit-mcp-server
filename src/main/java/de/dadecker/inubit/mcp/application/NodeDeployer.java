@@ -241,23 +241,26 @@ public final class NodeDeployer {
         Optional<ReleasePlanner.NodeState> after = Optional.empty();
         WriteOutcome.Failure failure;
         List<MissingProtocol> missing = new ArrayList<>();
+        MissingProtocol.Judgement judgement = MissingProtocol.Judgement.NOT_JUDGED;
         try {
             send(call, deployed, before, missing);
             try {
                 after = Optional.of(d.planner().nodeState(admitted, release, node));
             } catch (ToolErrorException e) {
+                judgement = MissingProtocol.Judgement.REEXPORT_FAILED;
                 throw new Failed(ErrorCode.VERIFY_MISMATCH, "verify", "The re-export of " + node
                     + " failed: " + e.error().code() + ": " + e.error().message());
             }
             List<String> differences = verify(call, deployed, after.get());
             if (!differences.isEmpty()) {
+                judgement = MissingProtocol.Judgement.DIFFERS;
                 String report = report(call, "verify", differences);
                 reports.add(report);
                 throw new Failed(ErrorCode.VERIFY_MISMATCH, "verify", "The re-export of "
                     + node + " differs from the release in " + differences.size()
                     + " artifact(s); see " + report);
             }
-            missing.forEach(m -> warnings.add(m.warning(MissingProtocol.Judgement.VERIFIED)));
+            judgement = MissingProtocol.Judgement.VERIFIED;
             failure = null;
         } catch (Failed e) {
             failure = e.failure;
@@ -266,6 +269,9 @@ public final class NodeDeployer {
             failure = new WriteOutcome.Failure(ErrorCode.IMPORT_FAILED, "import", "INTERNAL: an"
                 + " unexpected failure (" + e.getClass().getSimpleName() + ") after the import"
                 + " was started");
+        }
+        for (MissingProtocol m : missing) {
+            warnings.add(m.warning(judgement));
         }
         if (failure == null) {
             // stage 3 review M1: verified; nothing after this point rolls the node back

@@ -100,8 +100,20 @@ class DeployProtocolMissingTest extends DeployExecution {
     }
 
     private static String warning(String file) {
-        return "The module step of modules printed no readable StartCLI protocol (" + REASON + "); it"
-            + " was verified by re-export; raw output in " + file;
+        return warning("it was verified by re-export", file);
+    }
+
+    private static String warning(String verdict, String file) {
+        return warning("module step of modules", verdict, file);
+    }
+
+    private static String warning(String step, String verdict, String file) {
+        return "The " + step + " printed no readable StartCLI protocol (" + REASON + "); "
+            + verdict + "; raw output in " + file;
+    }
+
+    private static String stepFile(DeploymentResult result, int step) {
+        return ".reports/cli-output-" + result.auditId() + "-int-node1-step" + step + ".txt";
     }
 
     @Test
@@ -172,9 +184,126 @@ class DeployProtocolMissingTest extends DeployExecution {
         });
         assertThat(result.nodes().get(1).state()).isEqualTo(State.NOT_STARTED);
         assertThat(harness.root.resolve(file(result, "int-node1"))).exists();
+        assertThat(result.warnings()).filteredOn(w -> w.contains("no readable StartCLI protocol"))
+            .containsExactly(warning("it was not judged: the deployment stopped at a later step",
+                file(result, "int-node1")));
         assertThat(loggedMissingProtocol()).hasSize(1);
         assertNoOutputInLog();
         harness.verifyComplete();
+    }
+
+    @Test
+    void aDifferingReExportKeepsTheWarningAsDiffers() {
+        DeploymentPreview preview = previewWithWorkflow();
+        executeStart();
+        nodeExports(DeployHarness.INT1); // re-check
+        harness.importRepositoryApplied(DeployHarness.INT1)
+            .importAppliedWithoutProtocol(DeployHarness.INT1, MODULE_IMPORT)
+            .importApplied(DeployHarness.INT1, WORKFLOW_IMPORT);
+        harness.cli.get(DeployHarness.INT1).then(spec -> harness.servers.get(
+            DeployHarness.INT1).tamperNextImport = new String[] {"<ConnectionId>7<",
+                "<ConnectionId>9<"}); // a real difference: verification fails
+        nodeExports(DeployHarness.INT1);
+        rolledBack(DeployHarness.INT1);
+
+        DeploymentResult result = execute(preview);
+
+        assertFailedAtVerify(result);
+        assertThat(result.warnings()).filteredOn(w -> w.contains("no readable StartCLI protocol"))
+            .containsExactly(warning("the re-export differs (see the verify report)",
+                file(result, "int-node1")));
+        harness.verifyComplete();
+    }
+
+    @Test
+    void severalStepsWithoutProtocolGiveOneWarningEachInStepOrder() {
+        DeploymentPreview preview = previewWithWorkflow();
+        executeStart();
+        nodeExports(DeployHarness.INT1); // re-check
+        harness.importRepositoryApplied(DeployHarness.INT1)
+            .importAppliedWithoutProtocol(DeployHarness.INT1, MODULE_IMPORT);
+        harness.cli.get(DeployHarness.INT1).then(spec -> harness.servers.get(
+            DeployHarness.INT1).tamperNextImport = new String[] {"<ConnectionId>7<",
+                "<ConnectionId>9<"}); // the workflow import stores a difference
+        harness.importAppliedWithoutProtocol(DeployHarness.INT1, WORKFLOW_IMPORT);
+        nodeExports(DeployHarness.INT1);
+        rolledBack(DeployHarness.INT1);
+
+        DeploymentResult result = execute(preview);
+
+        assertFailedAtVerify(result);
+        assertThat(result.warnings()).filteredOn(w -> w.contains("no readable StartCLI protocol"))
+            .containsExactly(
+                warning("module step of modules", "the re-export differs (see the verify report)",
+                    stepFile(result, 2)),
+                warning("inactive workflow step of GRP-01",
+                    "the re-export differs (see the verify report)", stepFile(result, 3)));
+        harness.verifyComplete();
+    }
+
+    @Test
+    void aRefusedLaterStepKeepsTheWarningAsNotJudged() {
+        DeploymentPreview preview = previewWithWorkflow();
+        executeStart();
+        nodeExports(DeployHarness.INT1); // re-check
+        harness.importRepositoryApplied(DeployHarness.INT1)
+            .importAppliedWithoutProtocol(DeployHarness.INT1, MODULE_IMPORT)
+            .importRefused(DeployHarness.INT1);
+        nodeExports(DeployHarness.INT1); // the state after the failure
+        harness.importApplied(DeployHarness.INT1, MODULE_IMPORT); // rollback from the backup
+        nodeExports(DeployHarness.INT1);
+
+        DeploymentResult result = execute(preview);
+
+        assertThat(result.outcome()).isEqualTo(DeploymentResult.Outcome.FAILED);
+        assertThat(result.nodes().get(0).state()).isEqualTo(State.ROLLED_BACK);
+        assertThat(result.nodes().get(0).failure()).get().satisfies(failure -> {
+            assertThat(failure.code()).isEqualTo(ErrorCode.IMPORT_FAILED);
+            assertThat(failure.step()).isEqualTo("import");
+        });
+        assertThat(result.nodes().get(1).state()).isEqualTo(State.NOT_STARTED);
+        assertThat(result.warnings()).filteredOn(w -> w.contains("no readable StartCLI protocol"))
+            .containsExactly(warning("it was not judged: the deployment stopped at a later step",
+                stepFile(result, 2)));
+        harness.verifyComplete();
+    }
+
+    @Test
+    void aFailedReExportKeepsTheWarningAsReExportFailed() {
+        DeploymentPreview preview = previewWithWorkflow();
+        executeStart();
+        nodeExports(DeployHarness.INT1); // re-check
+        harness.importRepositoryApplied(DeployHarness.INT1)
+            .importAppliedWithoutProtocol(DeployHarness.INT1, MODULE_IMPORT)
+            .importApplied(DeployHarness.INT1, WORKFLOW_IMPORT);
+        harness.exportFails(DeployHarness.INT1); // the verification cannot read the node
+        nodeExports(DeployHarness.INT1); // the rollback reads it again
+        rolledBack(DeployHarness.INT1);
+
+        DeploymentResult result = execute(preview);
+
+        assertFailedAtVerify(result);
+        assertThat(result.warnings()).filteredOn(w -> w.contains("no readable StartCLI protocol"))
+            .containsExactly(warning("it could not be verified: the re-export failed",
+                file(result, "int-node1")));
+        harness.verifyComplete();
+    }
+
+    /** The rollback of a node from its backup, then the check that it is back. */
+    private void rolledBack(NodeId node) {
+        harness.importApplied(node, MODULE_IMPORT)
+            .importApplied(node, "--importWorkflow --importUser 'jdoe' --returnProtocol");
+        nodeExports(node);
+    }
+
+    private static void assertFailedAtVerify(DeploymentResult result) {
+        assertThat(result.outcome()).isEqualTo(DeploymentResult.Outcome.FAILED);
+        assertThat(result.nodes().get(0).state()).isEqualTo(State.ROLLED_BACK);
+        assertThat(result.nodes().get(0).failure()).get().satisfies(failure -> {
+            assertThat(failure.code()).isEqualTo(ErrorCode.VERIFY_MISMATCH);
+            assertThat(failure.step()).isEqualTo("verify");
+        });
+        assertThat(result.nodes().get(1).state()).isEqualTo(State.NOT_STARTED);
     }
 
     private List<String> loggedMissingProtocol() {

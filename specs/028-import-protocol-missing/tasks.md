@@ -209,7 +209,7 @@ re-export; every result carries the per-step warnings (FR-006).
   The step's raw output is kept with `MissingProtocol.keep` (call `<mode> step of <group>`); assert
   one WARN line per such step with node, reason and file, and no stdout or stderr text in the log
   (FR-009). Revert the mechanical T004 behaviour in `send`. Leak check.
-- [ ] T020 [US2] Tests first, then every failure return of `deploy` carries the warnings with their
+- [X] T020 [US2] Tests first, then every failure return of `deploy` carries the warnings with their
   judgement (m1, contracts §1): `VERIFY_MISMATCH` with differences → `DIFFERS`; re-export failed
   (`:241-246`) → `REEXPORT_FAILED`; a later step fails (NOK, timeout, protocol mismatch) →
   `NOT_JUDGED`. Failure code and step unchanged (`VERIFY_MISMATCH` at `verify`, `IMPORT_FAILED` at
