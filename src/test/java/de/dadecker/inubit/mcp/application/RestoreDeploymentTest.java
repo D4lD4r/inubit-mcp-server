@@ -7,9 +7,10 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.LoggerContext;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-import de.dadecker.inubit.mcp.adapter.cli.FakeProcessLauncher;
 import de.dadecker.inubit.mcp.adapter.archive.v81.ArtifactFixtures;
+import de.dadecker.inubit.mcp.adapter.cli.FakeProcessLauncher;
 import de.dadecker.inubit.mcp.domain.model.AuditOutcome;
+import de.dadecker.inubit.mcp.domain.model.ArtifactClass;
 import de.dadecker.inubit.mcp.domain.model.AuditRecord;
 import de.dadecker.inubit.mcp.domain.model.Capability;
 import de.dadecker.inubit.mcp.domain.model.ClientKey;
@@ -19,19 +20,27 @@ import de.dadecker.inubit.mcp.domain.model.DeploymentResult;
 import de.dadecker.inubit.mcp.domain.model.ErrorCode;
 import de.dadecker.inubit.mcp.domain.model.InubitVersion;
 import de.dadecker.inubit.mcp.domain.model.NodeId;
+import de.dadecker.inubit.mcp.domain.model.NodePlan;
 import de.dadecker.inubit.mcp.domain.model.ProbedClient;
 import de.dadecker.inubit.mcp.domain.model.ToolError;
 import de.dadecker.inubit.mcp.domain.model.ToolErrorException;
 import de.dadecker.inubit.mcp.domain.model.VersionSetting;
 import de.dadecker.inubit.mcp.domain.model.WriteOutcome;
 import de.dadecker.inubit.mcp.domain.model.WritePreview;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -191,7 +200,8 @@ class RestoreDeploymentTest extends DeployExecution {
     }
 
     @Test
-    void aRestoreReImportWithoutProtocolIsKeptAndTheOtherReImportIsStillSent() {
+    void aRestoreReImportWithoutProtocolIsKeptAndTheOtherReImportIsStillSent()
+        throws IOException {
         // feature 028, US5 sc. 3: the module re-import (second call, after the repository file)
         // printed no protocol; the workflow re-import follows
         harness(false);
@@ -218,6 +228,8 @@ class RestoreDeploymentTest extends DeployExecution {
                 + " protocol (StartCLI printed no import protocol); the restore was decided by"
                 + " re-export; raw output in " + file);
         assertThat(harness.root.resolve(file)).exists();
+        assertThat(reportTexts()).anyMatch(text -> text.contains("Restore of int/node1")
+            && text.contains("re-imported without protocol: modules, raw output: " + file));
         List<String> logged = logs.list.stream().filter(event -> event.getFormattedMessage()
             .contains("no readable import protocol")).peek(event -> assertThat(event.getLevel())
                 .isEqualTo(Level.WARN)).map(ILoggingEvent::getFormattedMessage).toList();
@@ -227,6 +239,16 @@ class RestoreDeploymentTest extends DeployExecution {
             .filter(line -> !line.isBlank()).forEach(line -> assertThat(logs.list)
                 .noneMatch(event -> event.getFormattedMessage().contains(line)));
         harness.verifyComplete();
+    }
+
+    private List<String> reportTexts() throws IOException {
+        try (Stream<Path> files = Files.walk(harness.root.resolve(".reports"))) {
+            List<String> texts = new ArrayList<>();
+            for (Path path : files.filter(Files::isRegularFile).toList()) {
+                texts.add(Files.readString(path));
+            }
+            return texts;
+        }
     }
 
     /**
@@ -274,14 +296,14 @@ class RestoreDeploymentTest extends DeployExecution {
         assertThat(restoreAudit()).last().satisfies(record -> {
             assertThat(record.outcome()).isEqualTo(AuditOutcome.EXECUTED);
             assertThat(record.details()).containsExactly(
-                java.util.Map.entry("protocolWarning.1", warning));
+                Map.entry("protocolWarning.1", warning));
         });
         harness.verifyComplete();
     }
 
     @Test
     void aRestoreReImportWhoseRawOutputCannotBeKeptIsStillDecidedByReExport()
-        throws java.io.IOException {
+        throws IOException {
         // feature 028, FR-010 (m8): the restore through ImportService.restoreDeployment
         harness(false);
         harness.rawOutputCannotBeKept();
@@ -322,7 +344,7 @@ class RestoreDeploymentTest extends DeployExecution {
         assertThat(harness.backups.find(outcome.backupRef().orElseThrow()).orElseThrow()
             .warnings()).containsExactly(warning);
         assertThat(restoreAudit()).last().satisfies(record -> assertThat(record.details())
-            .containsExactly(java.util.Map.entry("protocolWarning.1", warning)));
+            .containsExactly(Map.entry("protocolWarning.1", warning)));
         harness.verifyComplete();
     }
 
@@ -343,7 +365,7 @@ class RestoreDeploymentTest extends DeployExecution {
         assertThat(restoreAudit()).last().satisfies(record -> {
             assertThat(record.outcome()).isEqualTo(AuditOutcome.FAILED);
             assertThat(record.details()).containsExactly(
-                java.util.Map.entry("protocolWarning.1", warning));
+                Map.entry("protocolWarning.1", warning));
         });
         harness.verifyComplete();
     }
@@ -527,9 +549,9 @@ class RestoreDeploymentTest extends DeployExecution {
 
         assertThat(again.plans().get(0).node()).isEqualTo(DeployHarness.INT1);
         assertThat(again.plans().get(0).counts())
-            .containsEntry(de.dadecker.inubit.mcp.domain.model.ArtifactClass.CHANGED, 2);
+            .containsEntry(ArtifactClass.CHANGED, 2);
         assertThat(again.plans().get(0).warnings()).noneMatch(warning -> warning.kind()
-            == de.dadecker.inubit.mcp.domain.model.NodePlan.WarningKind.OUTSIDE_CHAIN);
+            == NodePlan.WarningKind.OUTSIDE_CHAIN);
         assertThat(harness.ledger.entries(DeployHarness.INT1).get(
             "module:XSLT Converter/Module-0005").auditId())
             .isEqualTo(restored.auditId().toString());
@@ -612,7 +634,7 @@ class RestoreDeploymentTest extends DeployExecution {
         // Module-0002 lists 4/9 before 3/6: the legacy value is not today's
         assertThat(manifest.intendedState().get(WORKFLOW_KEY)).isEqualTo(harness.workflowState(
             DeployHarness.INT1, "Workflow-0001", false)).isNotEqualTo(legacy);
-        java.util.Map<String, String> states = new java.util.TreeMap<>(
+        Map<String, String> states = new TreeMap<>(
             manifest.intendedState());
         states.put(WORKFLOW_KEY, legacy);
         harness.backups.update(manifest.with(manifest.outcome(), states));

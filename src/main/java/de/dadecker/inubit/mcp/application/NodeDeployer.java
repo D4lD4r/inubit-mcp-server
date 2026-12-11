@@ -85,6 +85,8 @@ public final class NodeDeployer {
 
     private static final Logger LOG = LoggerFactory.getLogger(NodeDeployer.class);
     private static final String REPORTS = ".reports";
+    /** The label of the module re-import (no diagram group) in file names and reports. */
+    private static final String MODULES = "modules";
     private static final int MAX_AUDITED_NAMES = 20;
     private static final int MAX_AUDITED_TEXT = 500;
     /** Stage 3 review m3: how a rollback is checked. */
@@ -282,8 +284,7 @@ public final class NodeDeployer {
         }
         Reimported rolledBack = rollback(call, deployed, before, after, reports);
         State state = rolledBack.state();
-        rolledBack.missingProtocol().forEach(m -> warnings.add(m.warning(
-            MissingProtocol.Judgement.DECIDED_BY_REEXPORT)));
+        warnings.addAll(rolledBack.protocolWarnings());
         List<String> protocolWarnings = List.copyOf(warnings);
         updateManifest(manifest.with(state.name(), Map.of()).withWarnings(protocolWarnings),
             warnings);
@@ -426,11 +427,14 @@ public final class NodeDeployer {
                 throw new Failed(ErrorCode.IMPORT_FAILED, "import", e.error().code() + ": "
                     + e.error().message());
             }
-            if (outcome instanceof ImportOutcome.ProtocolMissing noProtocol) {
-                missing.add(keepMissingProtocol(call, step, k, noProtocol));
-                continue;
+            ImportProtocol protocol;
+            switch (outcome) {
+                case ImportOutcome.ProtocolMissing noProtocol -> {
+                    missing.add(keepMissingProtocol(call, step, k, noProtocol));
+                    continue;
+                }
+                case ImportOutcome.Read read -> protocol = read.protocol();
             }
-            ImportProtocol protocol = ((ImportOutcome.Read) outcome).protocol();
             Set<String> created = new TreeSet<>();
             Set<String> modified = new TreeSet<>();
             step.sent().forEach(a -> (a.artifactClass() == ArtifactClass.NEW ? created
@@ -449,7 +453,7 @@ public final class NodeDeployer {
     private MissingProtocol keepMissingProtocol(Call call, Step step, int k,
         ImportOutcome.ProtocolMissing outcome) {
         NodeId node = call.node();
-        String group = step.archive().diagramGroup().orElse("modules");
+        String group = step.archive().diagramGroup().orElse(MODULES);
         String fileName = "cli-output-" + call.auditId() + "-" + node.group() + "-" + node.name()
             + "-step" + k + ".txt";
         return MissingProtocol.keep(d.rawOutput(), fileName, MissingProtocol.deployStep(
@@ -630,8 +634,9 @@ public final class NodeDeployer {
         ReleasePlanner.NodeState before, Optional<ReleasePlanner.NodeState> afterImport,
         List<String> reports) {
         return reimport(call, deployed, before, afterImport, reports,
-            MissingProtocol.Operation.ROLLBACK, "rollback of deploy " + call.admitted().tag() + " " + call.auditId(), "Rollback of "
-                + call.node() + " from the backup of the re-check:");
+            MissingProtocol.Operation.ROLLBACK, "rollback of deploy " + call.admitted().tag()
+                + " " + call.auditId(), "Rollback of " + call.node()
+                + " from the backup of the re-check:");
     }
 
     /**
@@ -652,6 +657,12 @@ public final class NodeDeployer {
         Reimported(State state, Optional<ReleasePlanner.NodeState> verified) {
             this(state, verified, Optional.empty(), List.of(), List.of());
         }
+
+        /** The warnings of the re-imports without protocol, for the result, manifest and audit. */
+        List<String> protocolWarnings() {
+            return missingProtocol.stream().map(m -> m.warning(
+                MissingProtocol.Judgement.DECIDED_BY_REEXPORT)).toList();
+        }
     }
 
     /**
@@ -669,6 +680,7 @@ public final class NodeDeployer {
         String kind = operation.name().toLowerCase(Locale.ROOT);
         List<String> reimported = new ArrayList<>();
         List<MissingProtocol> missing = new ArrayList<>();
+        List<String> withoutProtocol = new ArrayList<>();
         int position = 0;
         try {
             ReleasePlanner.NodeState now = afterImport.isPresent() ? afterImport.get()
@@ -697,10 +709,10 @@ public final class NodeDeployer {
                 workflows.computeIfAbsent(w.group().orElseThrow(), g -> new ArrayList<>())
                     .add(w));
             if (!modules.isEmpty()) {
-                keepIfMissing(call, operation, ++position, "modules", port.importArchive(
+                keepIfMissing(call, operation, ++position, MODULES, port.importArchive(
                     d.archives().assemble(build(call, backup, now.raws(), Optional.empty(),
                         List.of(), modules, reason, false)).zip(), ImportPort.Mode.MODULE,
-                    call.admitted().owner(), permit), missing);
+                    call.admitted().owner(), permit), missing, withoutProtocol);
                 modules.forEach(module -> reimported.add(module.name()));
             }
             for (Map.Entry<String, List<PlannedArtifact>> group : workflows.entrySet()) {
@@ -708,7 +720,7 @@ public final class NodeDeployer {
                     d.archives().assemble(build(call, backup, now.raws(),
                         Optional.of(group.getKey()), group.getValue(), List.of(), reason,
                         false)).zip(), ImportPort.Mode.WORKFLOW, call.admitted().owner(),
-                    permit), missing);
+                    permit), missing, withoutProtocol);
                 group.getValue().forEach(workflow -> reimported.add(workflow.name()));
             }
             ReleasePlanner.NodeState restored = d.planner().nodeState(call.admitted(),
@@ -718,8 +730,7 @@ public final class NodeDeployer {
             List<String> lines = new ArrayList<>();
             lines.add(heading);
             changed.forEach(a -> lines.add("re-imported: " + a.name()));
-            missing.forEach(m -> lines.add("re-imported without protocol: " + label(m)
-                + ", raw output: " + rawOutput(m)));
+            lines.addAll(withoutProtocol);
             lines.addAll(differences);
             lines.add(ROLLBACK_NOTE);
             reports.add(report(call, kind, lines));
@@ -741,30 +752,23 @@ public final class NodeDeployer {
         }
     }
 
-    /** Keeps the raw output of re-import {@code k} if it printed no readable protocol. */
+    /**
+     * Keeps the raw output of re-import {@code k} if it printed no readable protocol, and adds
+     * its report line to {@code reportLines}.
+     */
     private void keepIfMissing(Call call, MissingProtocol.Operation operation, int k,
-        String label, ImportOutcome outcome, List<MissingProtocol> missing) {
+        String label, ImportOutcome outcome, List<MissingProtocol> missing,
+        List<String> reportLines) {
         if (outcome instanceof ImportOutcome.ProtocolMissing noProtocol) {
             NodeId node = call.node();
             String fileName = "cli-output-" + call.auditId() + "-" + node.group() + "-"
                 + node.name() + "-" + operation.name().toLowerCase(Locale.ROOT) + k + ".txt";
-            missing.add(MissingProtocol.keep(d.rawOutput(), fileName, MissingProtocol.reimport(
-                operation, k, label), node.value(), noProtocol));
+            MissingProtocol kept = MissingProtocol.keep(d.rawOutput(), fileName,
+                MissingProtocol.reimport(operation, k, label), node.value(), noProtocol);
+            missing.add(kept);
+            reportLines.add("re-imported without protocol: " + label + ", raw output: "
+                + kept.rawOutputText());
         }
-    }
-
-    /** The {@code <label>} of a re-import call {@code <operation> re-import <k> (<label>)}. */
-    private static String label(MissingProtocol missing) {
-        String call = missing.call();
-        return call.substring(call.indexOf('(') + 1, call.length() - 1);
-    }
-
-    private static String rawOutput(MissingProtocol missing) {
-        return switch (missing.file()) {
-            case RawOutputReport.Written.Kept kept -> kept.relativePath();
-            case RawOutputReport.Written.NotKept notKept -> "the raw StartCLI output could not"
-                + " be kept (" + notKept.why() + ")";
-        };
     }
 
     // --- restore of a deployment backup (T026) -------------------------------------------------
@@ -822,18 +826,18 @@ public final class NodeDeployer {
 
     /**
      * What a restore did; {@code backupRef} is the restore's own backup. {@code missingProtocol}
-     * are the re-imports that printed no readable protocol (feature 028), apart from the other
-     * {@code warnings}.
+     * are the warnings of the re-imports that printed no readable protocol (feature 028), apart
+     * from the other {@code warnings}.
      */
     public record Restored(State state, String backupRef, List<String> restored,
-        List<String> reports, List<String> warnings, List<MissingProtocol> missingProtocol) {
+        List<String> reports, List<String> warnings, List<String> protocolWarnings) {
         public Restored {
             Objects.requireNonNull(state, "state");
             Objects.requireNonNull(backupRef, "backupRef");
             restored = List.copyOf(restored);
             reports = List.copyOf(reports);
             warnings = List.copyOf(warnings);
-            missingProtocol = List.copyOf(missingProtocol);
+            protocolWarnings = List.copyOf(protocolWarnings);
         }
     }
 
@@ -982,8 +986,8 @@ public final class NodeDeployer {
         }
         List<String> reports = new ArrayList<>();
         Reimported result = reimport(call, plan.artifacts, plan.before, Optional.of(plan.now),
-            reports, MissingProtocol.Operation.RESTORE, call.reason(), "Restore of " + node + " from the backup "
-                + plan.manifest.auditId() + " (before the deployment):");
+            reports, MissingProtocol.Operation.RESTORE, call.reason(), "Restore of " + node
+                + " from the backup " + plan.manifest.auditId() + " (before the deployment):");
         Map<String, String> states = Map.of();
         if (result.state() == State.ROLLED_BACK && result.verified().isPresent()) {
             try {
@@ -996,8 +1000,7 @@ public final class NodeDeployer {
             warnings.add("The restore of " + node + " is incomplete; its state before the"
                 + " restore is in the backup " + backupRef + " (restore_backup)");
         }
-        List<String> protocolWarnings = result.missingProtocol().stream().map(missing ->
-            missing.warning(MissingProtocol.Judgement.DECIDED_BY_REEXPORT)).toList();
+        List<String> protocolWarnings = result.protocolWarnings();
         updateManifest(manifest.with(result.state() == State.ROLLED_BACK ? "EXECUTED"
             : "FAILED", states).withWarnings(protocolWarnings), warnings);
         if (!states.isEmpty()) {
@@ -1017,7 +1020,7 @@ public final class NodeDeployer {
             }
         }
         return new Restored(result.state(), backupRef, plan.restored, reports, warnings,
-            result.missingProtocol());
+            protocolWarnings);
     }
 
     /** The planned artifact of an intended-state key ({@link NodePlan#key}). */

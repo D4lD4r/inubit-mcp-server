@@ -114,3 +114,54 @@ classifier. `CliImportRunnerTest` has no truncated import case, though, at `892a
 Not run: the optional manual check of quickstart.md ("Manual check (optional, operator)") needs a
 StartCLI client and a live non-production node; it is not part of this feature's evidence and was
 not run.
+
+## T029 – Mandate B gate (IMC-47, T019–T029)
+
+Mandate B (IMC-47) adds the deployment path on top of mandate A: `deploy_release` steps, the
+`deploy_release` rollback and `restore_backup` of a deployment backup. Everything ran offline: no
+INUBIT node and no StartCLI was contacted (Constitution III). The full gate build ran on this tree.
+
+| Check | Command | Result |
+|---|---|---|
+| Java build | `mvn -B clean verify` | exit 0, BUILD SUCCESS: 11815 tests (surefire default-test 11793 (62 skipped) + serial-tests 18, failsafe 4), 0 failures, 0 errors; baseline after mandate A 11794 (IMC-45 verification); log of the orchestrator run 2026-12-11 12:38–12:58 CET |
+| Python tools | `python3 -I -m unittest discover -s tools/tests` | exit 0, 441 tests OK |
+| Targeted run (this task) | `mvn -B -q test -Dtest='DeployProtocolMissingTest,RestoreDeploymentTest,DeployFailureTest,BackupStoreTest,DeploySecretLeakTest,MissingProtocolTest,DeployReleaseToolTest,DevelopmentToolsReferenceTest,RestoreServiceTest,ImportProtocolMissingTest'` | green (exit 0, 0 failures, 0 errors) |
+
+Baseline after mandate A: 11794 tests (T018). Full-build test count of mandate B:
+11815 = 11793 + 18 + 4, which is +21 over 11794.
+
+### Quickstart scenarios V-7 … V-14
+
+Counts are from `target/surefire-reports` of the targeted run (0 failures, 0 errors).
+
+| # | Tests (class: tests) | Evidence | Status |
+|---|---|---|---|
+| V-7 | `DeployProtocolMissingTest`: 13 | `aModuleStepWithoutProtocolAndAnEqualReExportIsASuccessWithOneWarning` (both steps sent, success, one warning naming the step and `cli-output-<auditId>-int-node1-step<k>.txt`, one WARN line, no output text in the log); `theWarningOfASuccessIsInTheManifestAndTheAuditDetailsOfItsNode`; `severalStepsWithoutProtocolGiveOneWarningEachInStepOrder` | targeted run green |
+| V-8 | `DeployProtocolMissingTest` | `aDifferingReExportKeepsTheWarningAsDiffers` and `theWarningOfAFailureIsInTheManifestAndTheAuditDetailsOfItsNode` (`VERIFY_MISMATCH` at `verify`, rollback); `aFailedReExportKeepsTheWarningAsReExportFailed`; `aRefusedLaterStepKeepsTheWarningAsNotJudged` | targeted run green |
+| V-9 | `DeployProtocolMissingTest`, `DeployFailureTest`: 9 | `aReadableProtocolOfAnotherStepIsStillChecked` (`IMPORT_FAILED` at `protocol` after a step without protocol); `DeployFailureTest` unchanged and green | targeted run green |
+| V-10 | `DeployProtocolMissingTest` | `aRollbackModuleReImportWithoutProtocolIsKeptAndTheRollbackIsDecidedByReExport` (every re-import sent, `ROLLED_BACK`, warning, manifest, audit and report line name `cli-output-<auditId>-int-node1-rollback<k>.txt`); `aRollbackThatIsNotBackToItsStateAfterAReImportWithoutProtocolIsRollbackFailed` (`ROLLBACK_FAILED` by re-export) | targeted run green |
+| V-11 | `RestoreDeploymentTest`: 17 | `aRestoreReImportWithoutProtocolIsKeptAndTheOtherReImportIsStillSent` (report line `re-imported without protocol: modules, raw output: <file>`); `theWarningOfARestoreReImportWithoutProtocolIsInItsManifestAndItsFinalAuditRecord`; `anIncompleteRestoreKeepsItsOwnWarningOutOfTheManifestAndTheProtocolWarnings` (`FAILED` by re-export) | targeted run green |
+| V-12 | `DeploySecretLeakTest`: 29, `DeployProtocolMissingTest` | `aStepAndARollbackReImportWithoutProtocolEchoingThePasswordLeaveItNowhere`; `aSecretEchoedByTheOutputIsMaskedInTheRawOutputFileAndNowhereElse`; the import part is `ImportSecretLeakTest` (mandate A) | targeted run green |
+| V-13 | `DevelopmentToolsReferenceTest`: 15, `DeployReleaseToolTest`: 7 | `aMissingImportProtocolOnTheDeploymentPathIsDescribed`; `theToolIsDestructiveWithTheContractDescriptionAndSchema` pins the sentence of contract §6; `docs/tools.md` quotes it | targeted run green |
+| V-14 | full suite | every existing test green (the targeted classes above ran green) | full suite green: 11815 tests, 0 failures, 0 errors |
+
+### FR-001 … FR-012 and SC-001 … SC-005
+
+Mandate A rows refer to the mapping of T018 above.
+
+| Item | Tests |
+|---|---|
+| FR-001, FR-002 | mandate A (V-1, V-2): `CliImportRunnerTest`, `ImportOutcomeTest`, `ImportFixturesTest` |
+| FR-003, FR-004, FR-005 | mandate A (V-3 … V-5): `ImportProtocolMissingTest`, `SetActiveTest`, `RestoreServiceTest` |
+| FR-006 | `DeployProtocolMissingTest`: `aModuleStepWithoutProtocolAndAnEqualReExportIsASuccessWithOneWarning`, `aDifferingReExportKeepsTheWarningAsDiffers`, `aFailedReExportKeepsTheWarningAsReExportFailed`, `aRefusedLaterStepKeepsTheWarningAsNotJudged`, `severalStepsWithoutProtocolGiveOneWarningEachInStepOrder`, `theWarningOfASuccessIsInTheManifestAndTheAuditDetailsOfItsNode`, `theWarningOfAFailureIsInTheManifestAndTheAuditDetailsOfItsNode`; `BackupStoreTest.theWarningsOfAManifestRoundTripAndAreWrittenOnlyWhenPresent`, `aManifestWithoutTheWarningsKeyReadsEmptyAndUpdateKeepsTheWarnings` |
+| FR-007 | `DeployProtocolMissingTest`: `aRollbackModuleReImportWithoutProtocolIsKeptAndTheRollbackIsDecidedByReExport`, `aRollbackThatIsNotBackToItsStateAfterAReImportWithoutProtocolIsRollbackFailed`; `RestoreDeploymentTest`: `aRestoreReImportWithoutProtocolIsKeptAndTheOtherReImportIsStillSent`, `anIncompleteRestoreKeepsItsOwnWarningOutOfTheManifestAndTheProtocolWarnings` |
+| FR-008 | `DeployProtocolMissingTest`.`aReadableProtocolOfAnotherStepIsStillChecked`; `DeployFailureTest` (9 tests, unchanged); mandate A tests for the import path |
+| FR-009 | `DeployProtocolMissingTest`.`aSecretEchoedByTheOutputIsMaskedInTheRawOutputFileAndNowhereElse`, the rollback test above (file content, one WARN line, no output in the log); `DeploySecretLeakTest`; mandate A: `RawOutputReportTest`, `ImportSecretLeakTest` |
+| FR-010 | `DeployProtocolMissingTest`: `aModuleStepWhoseRawOutputCannotBeKeptIsStillASuccessWithTheFr010Warning`, `aRollbackReImportWhoseRawOutputCannotBeKeptIsStillDecidedByReExport` (warning, report line, manifest, audit); `RestoreDeploymentTest`.`aRestoreReImportWhoseRawOutputCannotBeKeptIsStillDecidedByReExport` |
+| FR-011 | `DevelopmentToolsReferenceTest`: `aMissingImportProtocolIsDescribed`, `aMissingImportProtocolOnTheDeploymentPathIsDescribed`; `DeployReleaseToolTest.theToolIsDestructiveWithTheContractDescriptionAndSchema`; `docs/tools.md` |
+| FR-012 | Import path (`import_artifacts`, `set_active`, `restore_backup` of an import backup, all three fixtures): mandate A, `ImportProtocolMissingTest` and the adapter tests. Deployment path: the deployment tests use the fixture `import_no_protocol` only. The classification of all three fixtures (no table, no `Total`, `Total` mismatch) sits in the adapter (T006, T010), so every tool above it sees the same `ProtocolMissing` (m9); a second and third fixture in the deployment tests would repeat the same input to the deployer. Covered: `DeployProtocolMissingTest` (success, differing and failed re-export, rollback), `RestoreDeploymentTest` (restore), raw-output file (`DeploySecretLeakTest`, mandate A `RawOutputReportTest`). |
+| SC-001 | `DeployProtocolMissingTest`.`aModuleStepWithoutProtocolAndAnEqualReExportIsASuccessWithOneWarning` (no rollback); `RestoreDeploymentTest`.`aRestoreReImportWithoutProtocolIsKeptAndTheOtherReImportIsStillSent` (restore executed); mandate A for the import path |
+| SC-002 | `DeployProtocolMissingTest`: `aDifferingReExportKeepsTheWarningAsDiffers`, `aFailedReExportKeepsTheWarningAsReExportFailed`, `aReadableProtocolOfAnotherStepIsStillChecked`; mandate A for the import path |
+| SC-003 | `DeployProtocolMissingTest`.`aRollbackModuleReImportWithoutProtocolIsKeptAndTheRollbackIsDecidedByReExport`; `RestoreDeploymentTest`.`aRestoreReImportWithoutProtocolIsKeptAndTheOtherReImportIsStillSent` (the re-import after the one without protocol is sent) |
+| SC-004 | `DeploySecretLeakTest.aStepAndARollbackReImportWithoutProtocolEchoingThePasswordLeaveItNowhere`, `DeployProtocolMissingTest`.`aSecretEchoedByTheOutputIsMaskedInTheRawOutputFileAndNowhereElse`; mandate A: `ImportSecretLeakTest`, `RawOutputReportTest` |
+| SC-005 | `DeployFailureTest`, `DeployExecuteTest`, `DeployRobustnessTest`, `RepositoryStepTest` unchanged and green in the gate build (11, 8 and 15 tests); the full suite is green (11815 tests, 0 failures, 0 errors) |

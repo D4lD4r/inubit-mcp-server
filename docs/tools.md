@@ -4083,8 +4083,9 @@ cannot be written, the outcome stays the same and the warning says
 record carries each warning as `protocolWarning.<n>`, and the server log has one `WARN` line per
 import without protocol; neither the result nor the log contains the output. A readable protocol
 is checked as before; a failed import (exit code, NOK message, truncated output) and a timeout
-behave as before. `deploy_release` and the restore of a deployment backup judge it the same way (see
-[`deploy_release`](#deploy_release)).
+behave as before. `deploy_release` and the restore of a deployment backup also judge it by the
+verify re-export (see [`deploy_release`](#deploy_release)); the deployment path fails with
+`VERIFY_MISMATCH` at `verify`.
 
 **Rollback semantics.** After any failure the scope is exported again; if a modified artifact
 changed, the backup is re-imported (with the target's current secrets) and verified:

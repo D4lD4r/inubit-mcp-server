@@ -49,6 +49,10 @@ import org.slf4j.LoggerFactory;
 class DeploySecretLeakTest {
 
     static final String TAG = "TAG-01";
+    private static final String WORKFLOW_IMPORT = "--importWorkflow --importWorkflowInactive"
+        + " --importUser 'jdoe' --returnProtocol";
+    private static final String WORKFLOW_REIMPORT =
+        "--importWorkflow --importUser 'jdoe' --returnProtocol";
     /** Who holds a value: the source group or one target node. */
     static final String SOURCE = "source";
 
@@ -301,17 +305,15 @@ class DeploySecretLeakTest {
             Optional.empty())).preview().orElseThrow();
         intReads();
         NodeId node = DeployHarness.INT1;
-        String workflowImport = "--importWorkflow --importWorkflowInactive --importUser 'jdoe'"
-            + " --returnProtocol";
         harness.exportGroup(node).exportRepository(node, DeployHarness.RELEASE_XSL);
         harness.importRepositoryApplied(node);
         echoingNoProtocol(node, MODULE_IMPORT);
-        harness.importApplied(node, workflowImport);
+        harness.importApplied(node, WORKFLOW_IMPORT);
         harness.cli.get(node).then(spec -> harness.servers.get(node).tamperNextImport =
             new String[] {"<ConnectionId>7<", "<ConnectionId>9<"}); // verification fails
         harness.exportGroup(node).exportRepository(node, DeployHarness.RELEASE_XSL);
         echoingNoProtocol(node, MODULE_IMPORT); // rollback re-import
-        harness.importApplied(node, "--importWorkflow --importUser 'jdoe' --returnProtocol");
+        harness.importApplied(node, WORKFLOW_REIMPORT);
         harness.exportGroup(node).exportRepository(node, DeployHarness.RELEASE_XSL);
 
         DeploymentResult result = harness.deployService(List.of()).deploy(request("int",

@@ -17,8 +17,10 @@ import de.dadecker.inubit.mcp.domain.model.ErrorCode;
 import de.dadecker.inubit.mcp.domain.model.NodeId;
 import de.dadecker.inubit.mcp.infra.SecretScrubber;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -30,10 +32,11 @@ import org.junit.jupiter.api.Timeout;
 import org.slf4j.LoggerFactory;
 
 /**
- * Feature 028 T019 (US2 sc. 1, 2 and 4, FR-009, research D-6, contracts/protocol-missing.md §1,
- * §3, §4): a deployment whose first protocol-bearing import step (the module step) printed no
- * readable StartCLI protocol goes on with the next step and is decided by the verify re-export.
- * Equal, it is a success with one warning that names the step and the raw-output file
+ * Feature 028 T019 and T020 (US2 sc. 1 to 4, FR-009, research D-6,
+ * contracts/protocol-missing.md §1, §3, §4): a deployment whose first protocol-bearing import
+ * step (the module step) printed no readable StartCLI protocol goes on with the next step and
+ * is decided by the verify re-export. Equal, it is a success with one warning that names the
+ * step and the raw-output file
  * {@code .reports/cli-output-<auditId>-<group>-<node>-step<k>.txt}, and the log has one WARN line
  * for the step and no stdout or stderr text. A readable protocol of another step is still
  * checked.
@@ -203,8 +206,9 @@ class DeployProtocolMissingTest extends DeployExecution {
     void aSecretEchoedByTheOutputIsMaskedInTheRawOutputFileAndNowhereElse() throws IOException {
         DeploymentPreview preview = previewWithWorkflow();
         executeStart();
-        deployedWithWorkflow(DeployHarness.INT1, Optional.of("importing as " + DeployHarness.PASSWORD
-            + "\n" + FakeProcessLauncher.fixtureText("import_no_protocol.stdout")));
+        deployedWithWorkflow(DeployHarness.INT1, Optional.of("importing as "
+            + DeployHarness.PASSWORD + "\n"
+            + FakeProcessLauncher.fixtureText("import_no_protocol.stdout")));
         deployedWithWorkflow(DeployHarness.INT2, false);
         deployedWithWorkflow(DeployHarness.INT3, false);
 
@@ -434,6 +438,14 @@ class DeployProtocolMissingTest extends DeployExecution {
             .containsExactly(notKeptWarning("rollback re-import 1 (modules)",
                 "the rollback was decided by re-export", why));
         assertThat(harness.root.resolve(rollbackFile(result, 1))).doesNotExist();
+        String warning = notKeptWarning("rollback re-import 1 (modules)",
+            "the rollback was decided by re-export", why);
+        assertThat(manifestWarnings(result, 0)).containsExactly(warning);
+        assertThat(nodeRecord(DeployHarness.INT1, AuditOutcome.FAILED).details())
+            .containsEntry("protocolWarning.1", warning);
+        assertThat(reportTexts()).anyMatch(text -> text.contains("Rollback of int/node1")
+            && text.contains("re-imported without protocol: modules, raw output: "
+                + "the raw StartCLI output could not be kept (" + why + ")"));
         harness.verifyComplete();
     }
 
@@ -453,7 +465,8 @@ class DeployProtocolMissingTest extends DeployExecution {
         String file = rollbackFile(result, 1);
         assertThat(result.warnings()).filteredOn(w -> w.contains("no readable StartCLI protocol"))
             .containsExactly(rollbackWarning(1, "modules", file));
-        assertThat(manifestWarnings(result, 0)).containsExactly(rollbackWarning(1, "modules", file));
+        assertThat(manifestWarnings(result, 0))
+            .containsExactly(rollbackWarning(1, "modules", file));
         assertThat(nodeRecord(DeployHarness.INT1, AuditOutcome.FAILED).details())
             .containsEntry("protocolWarning.1", rollbackWarning(1, "modules", file));
         assertThat(Files.readString(harness.root.resolve(file))).isEqualTo(
@@ -491,7 +504,7 @@ class DeployProtocolMissingTest extends DeployExecution {
 
     private List<String> reportTexts() throws IOException {
         try (Stream<Path> files = Files.walk(harness.root.resolve(".reports"))) {
-            List<String> texts = new java.util.ArrayList<>();
+            List<String> texts = new ArrayList<>();
             for (Path path : files.filter(Files::isRegularFile).toList()) {
                 texts.add(Files.readString(path));
             }
@@ -536,13 +549,13 @@ class DeployProtocolMissingTest extends DeployExecution {
 
     /** The result text and every file the call left in the workspace and the profile. */
     private List<String> everythingKept(DeploymentResult result) throws IOException {
-        List<String> texts = new java.util.ArrayList<>(List.of(result.toString()));
+        List<String> texts = new ArrayList<>(List.of(result.toString()));
         texts.addAll(logs.list.stream().map(ILoggingEvent::getFormattedMessage).toList());
         for (Path dir : List.of(harness.root, harness.profileHome)) {
             try (Stream<Path> files = Files.walk(dir)) {
                 for (Path path : files.filter(Files::isRegularFile)
                     .filter(p -> !p.toString().contains(".git")).toList()) {
-                    texts.add(Files.readString(path, java.nio.charset.StandardCharsets.ISO_8859_1));
+                    texts.add(Files.readString(path, StandardCharsets.ISO_8859_1));
                 }
             }
         }

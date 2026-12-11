@@ -277,7 +277,7 @@ deployment backup (FR-007, SC-003).
   deployment step, its rollback re-import, and the restore of a deployment backup through
   `ImportService.restoreDeployment`, m8), then the warnings use the FR-010 form, the results are
   unchanged otherwise, one WARN log line in the FR-010 form per missing protocol.
-- [ ] T029 Mandate B gate: `mvn -B clean verify` and the Python tests green; quickstart V-7 … V-14
+- [X] T029 Mandate B gate: `mvn -B clean verify` and the Python tests green; quickstart V-7 … V-14
   run and recorded in `reviews/implementation.md`; spec FR-001 … FR-012 and SC-001 … SC-005 each
   mapped to their tests in the same file. The FR-012 row states why the deployment-path tests use
   `import_no_protocol` only: the classification of all three fixtures sits in the adapter (T006,

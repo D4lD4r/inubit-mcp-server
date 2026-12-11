@@ -115,11 +115,17 @@ record MissingProtocol(String call, String reason, Written file) {
             case NOT_JUDGED -> "it was not judged: the deployment stopped at a later step";
             case DECIDED_BY_REEXPORT -> "the " + call.split(" ", 2)[0] + " was decided by re-export";
         };
-        String where = switch (file) {
-            case Written.Kept kept -> "raw output in " + kept.relativePath();
+        String where = file instanceof Written.Kept
+            ? "raw output in " + rawOutputText() : rawOutputText();
+        return head + verdict + "; " + where;
+    }
+
+    /** The kept file's relative path, or the sentence that says why it could not be kept. */
+    String rawOutputText() {
+        return switch (file) {
+            case Written.Kept kept -> kept.relativePath();
             case Written.NotKept notKept -> "the raw StartCLI output could not be kept ("
                 + notKept.why() + ")";
         };
-        return head + verdict + "; " + where;
     }
 }

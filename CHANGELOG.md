@@ -9,9 +9,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
-- `import_artifacts`, `set_active`, `restore_backup`, `deploy_release` and deployment backups no longer fail
-  with `IMPORT_FAILED` when StartCLI imports the archive but prints no readable import protocol
-  (exit code 0, but no protocol table, no `Total` line, or a `Total` that differs from the number
+- `import_artifacts`, `set_active`, `restore_backup`, `deploy_release` and the restore of a
+  deployment backup no longer fail with `IMPORT_FAILED` when StartCLI imports the archive but prints no readable
+  import protocol (exit code 0, but no protocol table, no `Total` line, or a `Total` that differs from the number
   of rows; reported with client 8.1.16 against an 8.1.7 server, IMC-34). The call is now judged by
   its verify re-export: an equal re-export is a success with a warning, a differing or failed one
   is `IMPORT_FAILED` at step `import` with the usual rollback. The raw StartCLI output of such an
