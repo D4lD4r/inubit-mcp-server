@@ -1,7 +1,9 @@
 # Handoff — IMC-47 · Executing · 2026-12-11 · execution run 1
 
 ## Status
-Claimed (assignee APEX Executor, read back), plan posted, M3 Mandate ready → Executing.
+Executing. Phase 5 (T019–T022) done and pushed; head `6b6d39fb`. Phase 6 (T023–T025) in progress.
+
+**Long step running:** full `mvn -B clean verify` plus Python tests for the phase-5 head `6b6d39fb` in a separate worktree (`../inubit-mcp-server-wt/imc-47-phase5`), started 12:07 CET, expected about 20 min.
 
 Mandate B of feature 028 (Intent IMC-34): tasks T019–T029 in `specs/028-import-protocol-missing/tasks.md` (phases 5–7).
 Branch `claude/028-imc-47-mandate-b` from main `902eee25` (Mandate A, PR #127, merged).
@@ -10,10 +12,11 @@ the pinned commit `ea47ed43` (only the T001–T018 checkboxes differ). Plan revi
 APPROVED.
 
 ## Done since last handoff
-- Claim and plan comment on IMC-47; worktree and branch created.
+- Claim, plan comment, M3.
+- T019, T020, T021, T022 approved by the task reviewer (`reviews/T019-r1..r2`, `T020-r1..r2`, `T021-r1`, `T022-r1`), one commit each.
 
 ## Next step
-T019 (tests first in `application/DeployProtocolMissingTest.java`, then `NodeDeployer.send`/`deploy`) through the duo loop (`d4ld4r-speckit-duo:implement`), with T021 alongside.
+T023 (rollback re-import without protocol in `NodeDeployer.reimport`), then T024, T025.
 
 ## Open questions
 - None.
@@ -37,6 +40,7 @@ T019 (tests first in `application/DeployProtocolMissingTest.java`, then `NodeDep
 - Full `mvn -B clean verify` takes about 15 min; it runs from the orchestrator, never in subagents.
 - Offline tests only; no INUBIT node, no StartCLI (autonomy level of the card).
 - No customer or artifact names in code, fixtures, commits or PR text.
+- Open minor (T022 r1): `domain/model/AuditRecord.java` Javadoc of `details` names `protocolWarning.<n>` only for import tools; the file is outside the touch set, left as a finding for the verifier.
 
 ## Claims for verification
 - None yet.
