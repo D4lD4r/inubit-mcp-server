@@ -39,7 +39,9 @@ public final class DeployReleaseTool implements ToolHandler {
         + " confirmation code; the call with the code backs up, imports only what changed with"
         + " the own secrets of each {node}, verifies, rolls back a failing {node} and stops"
         + " there, and tags the deployed groups. For a package-only target the call with the code writes"
-        + " import packages instead of importing.";
+        + " import packages instead of importing. If StartCLI prints no readable import protocol,"
+        + " the import is judged by the verify re-export and reported with a warning that names"
+        + " the raw-output file.";
 
     private final DeployService service;
     private final int maxItems;
