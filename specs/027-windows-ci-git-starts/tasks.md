@@ -134,7 +134,7 @@ failures (FR-008, FR-010 – FR-013; research D-10 – D-12; data-model "Read of
   D-10 assumes and that `--ignore-missing` exists with the meaning D-11 uses; record the result
   in one line each under D-10 and D-11 in `FEATURE/research.md`. If either is missing in 2.32:
   stop, raise a Question (minimum git version is Principle V).
-- [ ] T014 [US5] Write the characterization tests in `test/adapter/git/GitCliStartsTest.java`
+- [X] T014 [US5] Write the characterization tests in `test/adapter/git/GitCliStartsTest.java`
   against real git and observe them **pass on the unchanged `GitCli`** (FR-013): for `show`,
   `lastServerState` and `localChanges`, every state of Story 5 scenario 1 — repository without
   any commit, file present, file missing, path is a directory, commit unknown, commit removed after
