@@ -204,6 +204,9 @@ the full build with the same test counts.
 - [ ] T021 [US1] Implement `test/testsupport/GitTemplates.java` (research D-5): directory
   `target/git-templates/<pid>-<random>/<name>/`, preparation through `GitStarts.template(name, …)`
   with real git, `copy(name, target)` with `Files.walk`/`Files.copy` without `COPY_ATTRIBUTES`,
+  clearing the read-only flag explicitly on every copied file and on the template's files before
+  the shutdown hook deletes them (plan review r2 minor 2: on Windows `Files.copy` keeps
+  `FILE_ATTRIBUTE_READONLY`, so D-5's "become ordinary writable files" does not hold),
   shutdown hook that deletes the JVM's directory (FR-009). T020 passes.
 - [ ] T022 [US1] Before changing the harness, on `main` after IMC-45 is merged (it changes the
   constructor), list in `FEATURE/validation.md` section C every effect
