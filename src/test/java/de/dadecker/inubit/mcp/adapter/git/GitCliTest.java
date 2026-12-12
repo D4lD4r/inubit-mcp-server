@@ -36,6 +36,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Stream;
+import de.dadecker.inubit.mcp.testsupport.GitStarts;
+import de.dadecker.inubit.mcp.testsupport.TestGit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
@@ -70,10 +72,10 @@ class GitCliTest {
             "HOME", root.toString(), "INUBIT_ACME_DEV_PASSWORD", "must-not-reach-git",
             "GIT_DIR", "/tmp/elsewhere"));
         SystemProcessLauncher system = new SystemProcessLauncher();
-        git = new GitCli(root, "acme", spec -> {
+        git = new GitCli(root, "acme", GitStarts.counting(spec -> {
             launches.add(spec);
             return system.launch(spec);
-        }, parentEnvironment, FILES);
+        }), parentEnvironment, FILES);
     }
 
     private void write(String path, String content) throws IOException {
@@ -84,17 +86,7 @@ class GitCliTest {
 
     /** Runs plain git (outside the class under test) to inspect the repository. */
     private String inspect(String... arguments) throws IOException, InterruptedException {
-        List<String> command = new ArrayList<>(List.of("git", "-C", root.toString()));
-        command.addAll(List.of(arguments));
-        ProcessBuilder builder = new ProcessBuilder(command).redirectErrorStream(true);
-        builder.environment().put("GIT_CONFIG_NOSYSTEM", "1");
-        builder.environment().put("GIT_CONFIG_GLOBAL", "/dev/null");
-        Process process = builder.start();
-        String output = new String(process.getInputStream().readAllBytes(),
-            StandardCharsets.UTF_8);
-        assertThat(process.waitFor()).as("git %s: %s", String.join(" ", arguments), output)
-            .isZero();
-        return output;
+        return TestGit.run(root, arguments);
     }
 
     @Test

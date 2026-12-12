@@ -41,9 +41,7 @@ import de.dadecker.inubit.mcp.testing.MutableClock;
 import de.dadecker.inubit.mcp.testing.Platform;
 import de.dadecker.inubit.mcp.testing.PrivateFiles;
 import de.dadecker.inubit.mcp.testing.TestCliRunners;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -58,6 +56,8 @@ import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import de.dadecker.inubit.mcp.testsupport.GitStarts;
+import de.dadecker.inubit.mcp.testsupport.TestGit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -136,7 +136,7 @@ class SecretLeakTest {
                 new MutableClock(Instant.parse("2026-10-06T08:00:00Z"))),
             runner, new CliOutputClassifier(new SecretScrubber())), () -> { });
         WorkspaceService service = new WorkspaceService(workspace, new GitCli(workspace, "acme",
-            new SystemProcessLauncher(), Map.of("PATH",
+            GitStarts.counting(new SystemProcessLauncher()), Map.of("PATH",
                 System.getenv().getOrDefault("PATH", "/usr/bin")), PrivateFiles.forHost()),
             new ArchiveCodec(), node -> artifacts, node -> {
                 throw new AssertionError("every module names its plugin type");
@@ -269,14 +269,10 @@ class SecretLeakTest {
 
     /** The content of every object of the history ({@code git cat-file --batch-all-objects}). */
     private String gitObjects() throws IOException, InterruptedException {
-        Process git = new ProcessBuilder("git", "-C", workspace.toString(), "cat-file",
-            "--batch-all-objects", "--batch").redirectErrorStream(true).start();
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        try (InputStream in = git.getInputStream()) {
-            in.transferTo(out);
-        }
-        assertThat(git.waitFor()).isZero();
-        return out.toString(StandardCharsets.ISO_8859_1);
+        TestGit.Result objects = TestGit.runBytes(workspace, "cat-file", "--batch-all-objects",
+            "--batch");
+        assertThat(objects.exitCode()).isZero();
+        return objects.output();
     }
 
     private String logText() {

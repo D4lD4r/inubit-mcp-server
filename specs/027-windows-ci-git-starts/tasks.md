@@ -94,7 +94,7 @@ Paths below: `test/` = `src/test/java/de/dadecker/inubit/mcp/`, `main/` =
   `test/application/ExportHarness.java`: its `GitCli` gets `GitStarts.counting(system::launch)`
   (lines 71 – 74) and its `git()` helper runs through `TestGit` (lines 207 – 226). `ImportHarness`
   and `DeployHarness` inherit both; no assertion changes.
-- [ ] T010 [P] [US4] Route the remaining `ProcessBuilder` git calls through `TestGit` and hand
+- [X] T010 [P] [US4] Route the remaining `ProcessBuilder` git calls through `TestGit` and hand
   directly built `GitCli` instances a counted launcher, with the same arguments and no assertion
   change: `test/adapter/git/GitCliTest.java` (line 87 and its `GitCli` at line 73),
   `test/isolation/TwoProfilesTest.java` (line 377), `test/security/ArchiveExportSecretLeakTest.java`
