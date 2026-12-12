@@ -171,7 +171,7 @@ failures (FR-008, FR-010 – FR-013; research D-10 – D-12; data-model "Read of
   research D-11 describes (fallback `rev-parse --verify -q HEAD` only after a non-zero exit;
   otherwise today's failure unchanged; a timeout thrown at once). Writes, `status` and
   `changedPaths` are not touched. T014 and T015 pass completely.
-- [ ] T018 [US5] Run the full build: `GitCliTest` keeps all its assertions and passes; the callers'
+- [X] T018 [US5] Run the full build: `GitCliTest` keeps all its assertions and passes; the callers'
   tests (`ChangeSetBuilderTest`, `ConflictDetectorTest`, `RepositoryStepTest`, the `Repository*`,
   `Import*`, `Restore*`, `SetActive*` and `Workspace*` tests) pass unchanged (Story 5 scenario 4);
   `git diff main -- src/main` shows changes in `GitCli.java` only (FR-008).
