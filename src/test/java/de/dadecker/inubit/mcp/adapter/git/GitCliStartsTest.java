@@ -51,6 +51,8 @@ class GitCliStartsTest {
     private static final String UNKNOWN_COMMIT = "0123456789abcdef0123456789abcdef01234567";
     private static final String COMMIT_ID = "89abcdef0123456789abcdef0123456789abcdef";
     private static final String NOT_IN_HISTORY = "The commit is not in the workspace history";
+    private static final String COMMIT_HEADER = COMMIT_ID + " commit 3\n";
+    private static final String BLOB_HEADER = "0123456789abcdef0123456789abcdef01234567 blob 6\n";
     private static final String SPACED = "dev/with space/üä ß.xml";
 
     @TempDir
@@ -478,18 +480,89 @@ class GitCliStartsTest {
 
     @Test
     void aBlobReadThatExitsNonZeroAfterTheCommitAndTypeWereFoundIsAPreconditionFailure() {
-        ProcessLauncher blobFails = spec -> switch (gitSubcommand(spec)) {
-            case "cat-file" -> spec.command().contains("blob")
-                ? FakeProcessLauncher.of("", "fatal: unable to read blob", 128).launch(spec)
-                : FakeProcessLauncher.of(spec.command().contains("-t") ? "blob\n" : "", "", 0)
-                    .launch(spec);
-            default -> throw new AssertionError("unexpected git " + spec.command());
-        };
-        GitCli git = gitWith(blobFails, Duration.ofSeconds(30));
+        GitCli git = batchAnswering(COMMIT_HEADER + "abc\n" + BLOB_HEADER + "hello\n",
+            "fatal: unable to read blob", 128);
 
         assertThatThrownBy(() -> git.show(COMMIT_ID, "dev/a.xml"))
             .isInstanceOfSatisfying(ToolErrorException.class,
                 e -> assertGitFailed(e, "git cat-file", "fatal: unable to read blob"));
+    }
+
+    @Test
+    void aBlobShorterThanItsHeaderAnnouncesIsAPreconditionFailure() {
+        GitCli git = batchAnswering(COMMIT_HEADER + "abc\n" + BLOB_HEADER + "he", "", 0);
+
+        assertThatThrownBy(() -> git.show(COMMIT_ID, "dev/a.xml"))
+            .isInstanceOfSatisfying(ToolErrorException.class,
+                e -> {
+                    assertThat(e.error().code()).isEqualTo(ErrorCode.PRECONDITION_FAILED);
+                    assertThat(e.error().message()).isEqualTo("git cat-file failed in the"
+                        + " workspace " + root + " (exit 0)");
+                });
+    }
+
+    @Test
+    void aBatchThatExitsNonZeroBeforeTheFileHeaderFindsTheFileEmpty() {
+        assertThat(batchAnswering(COMMIT_HEADER + "abc\n", "fatal: broken", 128)
+            .show(COMMIT_ID, "dev/a.xml")).isEmpty();
+        assertThat(batchAnswering(COMMIT_HEADER + "abc\n" + COMMIT_ID + ":dev/a.xml missing\n",
+            "", 0).show(COMMIT_ID, "dev/a.xml")).isEmpty();
+    }
+
+    @Test
+    void aBatchThatExitsNonZeroBeforeTheCommitAnswerRefusesTheCommit() {
+        GitCli git = batchAnswering("", "fatal: broken", 128);
+
+        assertThatIllegalArgumentException().isThrownBy(() -> git.show(COMMIT_ID, "dev/a.xml"))
+            .withMessage(NOT_IN_HISTORY);
+    }
+
+    @Test
+    void aPathWithALineFeedOrCarriageReturnKeepsTheThreeStarts() throws IOException {
+        for (String name : List.of("dev/a\nb.xml", "dev/a\rb.xml")) {
+            if (!canCreate(name)) {
+                continue;
+            }
+            GitCli git = gitIn(root);
+            git.init();
+            writeIn(root, name, "odd");
+            String commit = fullId(root, git.commitAll("local changes: 1 file").orElseThrow()
+                .commit());
+            AtomicInteger starts = new AtomicInteger();
+
+            Optional<byte[]> content = countedIn(root, starts).show(commit, name);
+
+            assertThat(content).map(bytes -> new String(bytes, StandardCharsets.UTF_8))
+                .contains("odd");
+            assertThat(starts).as(name).hasValue(3);
+            deleteContents(root);
+        }
+    }
+
+    private boolean canCreate(String name) {
+        try {
+            Files.createDirectories(root.resolve("probe"));
+            Files.writeString(root.resolve("probe").resolve(name.substring(4)), "x");
+            return true;
+        } catch (IOException | java.nio.file.InvalidPathException e) {
+            return false;
+        } finally {
+            try {
+                deleteContents(root);
+            } catch (IOException e) {
+                // the next write fails visibly
+            }
+        }
+    }
+
+    /** One git start answering whatever is written to it, as {@code cat-file --batch} would. */
+    private GitCli batchAnswering(String stdout, String stderr, int exitCode) {
+        return gitWith(spec -> {
+            if (!spec.command().contains("--batch")) {
+                throw new AssertionError("unexpected git " + spec.command());
+            }
+            return FakeProcessLauncher.of(stdout, stderr, exitCode).launch(spec);
+        }, Duration.ofSeconds(30));
     }
 
     // --- helpers --------------------------------------------------------------------------

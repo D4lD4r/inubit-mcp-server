@@ -158,7 +158,7 @@ failures (FR-008, FR-010 – FR-013; research D-10 – D-12; data-model "Read of
   `status`, `changedPaths` 1 start (unchanged); `init`, `commitAll`, `restore`
   the same count as before (writes unchanged, FR-010). Record the "before" counts per read in
   `FEATURE/validation.md` section B.
-- [ ] T016 [US5] Implement `show` with one `git cat-file --batch` start in
+- [X] T016 [US5] Implement `show` with one `git cat-file --batch` start in
   `main/adapter/git/GitCli.java` as research D-10 describes: an internal variant of `execute` that
   writes given bytes to standard input before closing it, keeping every `-c` option, the
   environment, the empty hooks directory, the timeout and the stopping of a process unchanged;

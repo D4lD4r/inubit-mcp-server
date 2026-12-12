@@ -281,6 +281,7 @@ decision table is in `plan.md`.
   starts instead of one).
 - **Confirmed for git 2.32 (T013)**: `Documentation/git-cat-file.txt` and `builtin/cat-file.c` at tag v2.32.0 document and print `<object> SP missing LF` and `<object> SP ambiguous LF` for `--batch`.
 - **Start-count test (T015)**: `GitCliStartsTest.showTakesOneGitStart` pins `show` at 1 start; before T017 it counts 3.
+- **Implemented (T016)**: exit stage maps as: before the line-1 answer → `IllegalArgumentException`; before the line-2 header → `Optional.empty()`; exit or short content after a blob header → `ToolErrorException`. The 64 MiB `Drain` limit also counts the commit object and headers, so the largest readable blob is a few hundred bytes smaller than before (documented in the Javadoc of `show`).
 
 ## D-11 `lastServerState` and `localChanges` in one git start
 

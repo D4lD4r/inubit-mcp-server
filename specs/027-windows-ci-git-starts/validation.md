@@ -2476,6 +2476,8 @@ T016 and T017.
 | `commitAll` | with changes / nothing to commit | 4 / 2 | 4 / 2 | passes |
 | `restore` | tracked / untracked subtree | 4 / 4 | 4 / 4 | passes |
 
+After T016: `showTakesOneGitStart` passes (3 -> 1); a path with a line feed or carriage return keeps 3 starts (`aPathWithALineFeedOrCarriageReturnKeepsTheThreeStarts`). The two `lastServerState`/`localChanges` rows still fail until T017.
+
 ## Template copies (C)
 
 Owner: Mandate C.
