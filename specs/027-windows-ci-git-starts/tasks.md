@@ -44,7 +44,7 @@ Paths below: `test/` = `src/test/java/de/dadecker/inubit/mcp/`, `main/` =
 
 ## Phase 1: Setup (Mandate A)
 
-- [ ] T001 Create `FEATURE/validation.md` with four sections, each owned by one mandate: "Baseline
+- [X] T001 Create `FEATURE/validation.md` with four sections, each owned by one mandate: "Baseline
   before any change (A)", "Git adapter reads (B, Story 5, SC-006)", "Template copies (C)", "After,
   success criteria and fork order (D)"; each later mandate writes only its own section (shared
   hotspot, P2-18).
