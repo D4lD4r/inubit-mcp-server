@@ -83,7 +83,7 @@ Paths below: `test/` = `src/test/java/de/dadecker/inubit/mcp/`, `main/` =
   0 and makes it current; a closeable resource in the root store rewrites the whole report from the
   JVM-wide `GitStarts` state at every close of the root context — with `reuseForks` surefire may
   close it after every class — and never appends or resets). T005 passes.
-- [ ] T007 [US4] Register the extension for every test class:
+- [X] T007 [US4] Register the extension for every test class:
   `src/test/resources/META-INF/services/org.junit.jupiter.api.extension.Extension` and
   `junit.jupiter.extensions.autodetection.enabled=true` in
   `src/test/resources/junit-platform.properties` (keep its existing timeout settings).
