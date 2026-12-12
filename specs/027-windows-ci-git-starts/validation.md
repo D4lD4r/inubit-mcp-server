@@ -2481,6 +2481,141 @@ Taken on `main` at `d8df8380` (after IMC-45, which changed the constructor; `Imp
 
 Consequences for the template (T023): the template carries effects 1 and 2 (the copy has the same files, `git log` subjects, bodies and trailers, and `git status`). The copy has to give the harness effects 3 and 4 again in memory (calls entry, fixture under its name); effects 5, 7 and 8 need nothing; effect 6 is the saving. A seed callback may change effects 1 and 2 only and ends at the commit `export dev/jdoe: repository` (uncommitted edits stay in the tests); one shared constant per seed (`ImportHarness.IMPORT_SEED`, `RESTORE_SEED`, `STEP_SEED`, `CHANGE_SET_SEED`, added by T023) is used by this test and the T024 `@BeforeEach`, so one template name never holds two callbacks; the seed runs once into the template, so any effect of a seed beyond the workspace and its history would be missing from the copies and fails `ImportHarnessTemplateTest` (it has a test per kind of leak). `grpAThroughTheLaunch` is not templated; the test checks that each call still starts git.
 
+### After the conversion (T026)
+
+Measured on Mandate C's pull request #132. Local: the orchestrator's `mvn -B -ntp clean verify` at `f184820d` (T025, exit 0). CI: run 49039849545 at head `5b3f0622`, conclusion success. `git diff f184820d 5b3f0622 --stat` shows only `.apex/work/IMC-43/HANDOFF.md`, so CI ran the code of `f184820d`. Both jobs green: Linux `build` (job 150843371435, 13m44s) and `windows` (job 150843371165, 16m21s). "Before" is section A (branch `4439471f`). Git starts below are per test class as in section A (launchers created in test code only, FR-006); template preparation is reported on separate `template:<name>` lines and added to the totals.
+
+#### Tests run and skipped (SC-004)
+
+| Run (unit / serial unit / integration) | Before (A, 4439471f) | After (f184820d / 5b3f0622) | Difference |
+|---|---|---|---|
+| Linux CI tests run | 11821 / 18 / 4 | 11848 / 18 / 4 | +27 / 0 / 0 |
+| Linux CI skipped | 61 | 61 | 0 |
+| Windows CI tests run | 11983 / 18 / 4 | 12010 / 18 / 4 | +27 / 0 / 0 |
+| Windows CI skipped | 160 | 160 | 0 |
+| Local macOS tests run | 11821 / 18 / 4 | 11848 / 18 / 4 | +27 / 0 / 0 |
+| Local macOS skipped | 62 | 62 | 0 |
+
+The +27 unit tests are the new Mandate C classes `GitTemplatesTest` and `ImportHarnessTemplateTest` (the latter shows 19 tests in the Windows surefire line). No existing test was removed or skipped. Failures and errors: 0 in every run.
+
+#### Maven time and slowest Windows class
+
+| Run | Before (A, 4439471f) | After (5b3f0622 / f184820d) | main at 7e037078 (CI, A) |
+|---|---|---|---|
+| Windows CI Maven `Total time` | 18:20 min | 15:56 min | 22:12 min |
+| Linux CI Maven `Total time` | 08:29 min | 10:49 min | 09:22 min |
+| Local macOS `Total time` | 13:45 min | 13:32 min | – |
+| Windows CI slowest class | application.RepositoryImportTest 412.4 s | application.RepositoryImportTest 319.4 s | – |
+
+Reading (early sign, research D-13): Windows `Total time` is 2:24 min below Mandate A's 18:20 (branch 4439471f); a drop smaller than the 3:52 min spread of unchanged code in section A (18:20, 20:12, 22:12), so not conclusive. The Linux run (10:49) is 2:20 min above Mandate A's 08:29. That is larger than the roughly 1 min Linux spread in section A (08:29 to 09:28), and it is 1 s under the 10:50 limit of SC-003. This mandate's own CI run cannot tell the cause, because the Windows-only drop and the Linux rise point in opposite directions. Mandate D (T028, T030) must explain it with the per-class `Time elapsed`. The slowest Windows class is still `RepositoryImportTest` at 319.4 s, above the 3 min limit of SC-002. **The time goal is not reached by this mandate alone**; the ordering of forks and groups belongs to Mandate D.
+
+Windows classes of section A's ten slowest list (CI "Time elapsed", seconds):
+
+| Class (`de.dadecker.inubit.mcp.`) | Before (A) | After |
+|---|---|---|
+| application.RepositoryImportTest | 412.4 | 319.4 |
+| application.RepositoryImportFailureTest | 153 | 97.12 |
+| application.RepositoryChangeSetTest | 143.2 | 71.19 |
+| adapter.cli.WindowsProcessTreeTest | 128.1 | 127.8 |
+| application.ImportRecoveryTest | 97.79 | 83.13 |
+| application.RepositoryRestoreTest | 84.65 | 76.17 |
+| application.RestoreServiceTest | 82.01 | 85.91 |
+| application.ImportRollbackTest | 70.73 | 54.59 |
+| application.DevelopmentAuditTest | 65.4 | 49.04 |
+| domain.model.SecretTextMaskerTest | 54.58 | 55.3 |
+
+New in the Windows top ten after: `application.ImportHarnessTemplateTest` 57.58 s (19 tests) and `application.RestoreDeploymentTest` 84.32 s (17 tests, not in A's list; not converted by this mandate).
+
+#### Git starts per class, local macOS (before from A, after from T025)
+
+The 29 classes marked "template copy" in plan.md plus `ImportProtocolMissingTest` (not in that list; converted through `ImportHarness` by T023 with no code change of its own, like the 24 classes). Counts per class are identical on Linux CI, Windows CI and local, except `ImportProtocolMissingTest` which has 1193 before on Linux and local and 989 on Windows (912 after on Windows, 1116 on the other two). Every other class not in the table has the same count before and after.
+
+| Class (`de.dadecker.inubit.mcp.`) | Before | After | Difference |
+|---|---|---|---|
+| application.DevelopmentAuditTest | 1544 | 1502 | -42 |
+| application.FakeServerTest | 7 | 0 | -7 |
+| mcp.tools.ImportArtifactsToolTest | 772 | 674 | -98 |
+| application.ImportConfirmationTest | 1282 | 1226 | -56 |
+| application.ImportInubitNormalizationTest | 329 | 308 | -21 |
+| application.ImportPlainSecretPathTest | 68 | 54 | -14 |
+| application.ImportRecoveryTest | 2212 | 2135 | -77 |
+| application.ImportRollbackTest | 1446 | 1348 | -98 |
+| security.ImportSecretLeakTest | 761 | 719 | -42 |
+| application.ImportServiceRefusalTest | 845 | 747 | -98 |
+| application.ImportServiceTest | 2454 | 2363 | -91 |
+| application.ImportServiceVersionTest | 643 | 538 | -105 |
+| application.ImportTagTest | 687 | 631 | -56 |
+| application.ImportTransformerRewriteTest | 68 | 54 | -14 |
+| application.NodeDeployerWriteLockTest | 111 | 104 | -7 |
+| application.OwnStaleMarkTest | 321 | 300 | -21 |
+| application.RepositoryChangeSetTest | 1973 | 1709 | -264 |
+| application.RepositoryImportFailureTest | 2864 | 2732 | -132 |
+| application.RepositoryImportTest | 7635 | 7118 | -517 |
+| application.RepositoryImportTimingTest | 217 | 210 | -7 |
+| application.RepositoryRestoreTest | 1398 | 1222 | -176 |
+| application.RepositoryStepTest | 639 | 474 | -165 |
+| mcp.tools.RestoreBackupToolTest | 131 | 110 | -21 |
+| application.RestoreServiceTest | 1538 | 1419 | -119 |
+| application.SetActiveTest | 357 | 231 | -126 |
+| mcp.tools.SetActiveToolTest | 36 | 22 | -14 |
+| application.UserGroupOwnerTest | 483 | 462 | -21 |
+| WiringAuditTest | 77 | 0 | -77 |
+| application.WriteRaceToolsTest | 242 | 214 | -28 |
+| application.ImportProtocolMissingTest | 1193 | 1116 | -77 |
+| **Sum of these 30 classes** | **32333** | **29742** | **-2591** |
+
+`FakeServerTest` and `WiringAuditTest` drop to 0: all their git work was the export in the harness constructor. The other classes keep most of their starts, because those come from the test bodies and from the repository setup of the tests themselves, not from the constructor's export.
+
+#### Git starts per run, totals
+
+Class starts plus `template:` starts. The two new classes `GitTemplatesTest` (18) and `ImportHarnessTemplateTest` (259) are included in the after totals (277 starts, not present before).
+
+| Run | Before (A) | After: class starts | After: template starts | After: total | Difference |
+|---|---|---|---|---|---|
+| Local macOS | 35044 | 32730 | 229 | 32959 | -2085 |
+| Linux CI | 35043 | 32729 | 229 | 32958 | -2085 |
+| Windows CI | 34843 | 32529 | 290 | 32819 | -2024 |
+
+Per JVM, after (class starts / template starts):
+
+| Run | JVM report file | Classes | Class starts | Templates | Template starts |
+|---|---|---|---|---|---|
+| Local macOS | unit-17110.txt | 689 | 31075 | 29 | 215 |
+| Local macOS | serial-60619.txt | 11 | 1655 | 2 | 14 |
+| Local macOS | integration-62540.txt | 3 | 0 | 0 | 0 |
+| Linux CI | unit-2618.txt | 689 | 31074 | 29 | 215 |
+| Linux CI | serial-48682.txt | 11 | 1655 | 2 | 14 |
+| Linux CI | integration-50699.txt | 3 | 0 | 0 | 0 |
+| Windows CI | unit-3404.txt | 111 | 12532 | 2 | 18 |
+| Windows CI | unit-4288.txt | 363 | 10790 | 16 | 88 |
+| Windows CI | unit-7024.txt | 214 | 7552 | 18 | 170 |
+| Windows CI | serial-2768.txt | 11 | 1655 | 2 | 14 |
+| Windows CI | integration-11356 / 15676 / 16324.txt | 1 each | 0 | 0 | 0 |
+
+#### Templates prepared per JVM
+
+Each `import-*` template costs 7 git starts (unseeded: group or module export) or 11 (seeded: the export plus the seed callback's git calls); each `test-<uuid>` template costs 3; a template is prepared once per JVM and name (`template:import-<hash>[-<seed or test label>]`). Each Windows unit JVM prepares its own copies, so the Windows total is higher than on Linux and macOS.
+
+Production templates (names used by the converted classes; plain = unseeded, seeded = `-repository-import`, `-repository-step`, `-repository-change-set`, `-repository-restore`):
+
+| Run | JVM | Unseeded (count / starts) | Seeded (count / starts) |
+|---|---|---|---|
+| Linux CI, local macOS | unit | 8 / 56 | 4 / 44 |
+| Linux CI, local macOS | serial | 2 / 14 | 0 |
+| Windows CI | unit-3404 | 1 / 7 | 1 / 11 |
+| Windows CI | unit-4288 | 6 / 42 | 2 / 22 |
+| Windows CI | unit-7024 | 5 / 35 | 4 / 44 |
+| Windows CI | serial-2768 | 2 / 14 | 0 |
+
+Test-only templates (T020 review minor 5), only in the unit JVM that runs the test classes `ImportHarnessTemplateTest` and `GitTemplatesTest`:
+
+| Source | Names | Count | Starts | In JVM |
+|---|---|---|---|---|
+| `ImportHarnessTemplateTest` | `import-<hash>-Leak-*` (confirmation, stray-file, clock, version-lines, stale-switches, scripted-launch, detected-version) and `import-<hash>-a_b` (two) | 9 | 91 | Linux, macOS unit; Windows unit-7024 |
+| `GitTemplatesTest` | `test-<uuid>` | 8 | 24 | Linux, macOS unit; Windows unit-4288 |
+
+Production templates therefore cost 114 starts on Linux and macOS (12 unit + 2 serial templates, 100 + 14); the test-only templates add 115 (229 in all). Windows prepares 19 production templates in its unit JVMs (161 starts, 12 unseeded and 7 seeded) and 2 in the serial JVM (14), 175 in all, plus the same 115 test-only starts (290 in all).
+
 ## After, success criteria and fork order (D)
 
 Owner: Mandate D.

@@ -244,7 +244,7 @@ the full build with the same test counts.
   serial `RepositoryImportTimingTest` measures its step with real git as before); tests run and
   skipped per run equal Mandate A's baseline (SC-004); nothing is written outside `target/` and the
   JUnit temp directories (FR-009, feature 023 tests green).
-- [ ] T026 [US2] Record in `FEATURE/validation.md` section C the local git starts per class after
+- [X] T026 [US2] Record in `FEATURE/validation.md` section C the local git starts per class after
   the conversion next to Mandate A's local "before" numbers, the templates prepared per JVM, and
   the green Linux and Windows CI runs of Mandate C's pull request, with that run's Windows Maven
   `Total time` and slowest Windows class next to Mandate A's (early sign of a miss, research D-13).
