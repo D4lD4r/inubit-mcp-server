@@ -40,7 +40,8 @@ import org.junit.jupiter.api.Test;
  * {@code module_management} and its state per version as the production matrix declares it.
  * Feature 028 (T017, FR-011): the descriptions of {@code import_artifacts}, {@code set_active} and
  * {@code restore_backup} are quoted with the missing-protocol sentence, and docs/tools.md says how
- * an import without a readable StartCLI protocol is judged.
+ * an import without a readable StartCLI protocol is judged. T027 (FR-011): the same for
+ * {@code deploy_release} and the restore of a deployment backup, and the changelog says so.
  */
 class DevelopmentToolsReferenceTest {
 
@@ -358,6 +359,28 @@ class DevelopmentToolsReferenceTest {
             assertThat(section(reference, "## `" + tool + "`")).as(tool)
                 .contains("**No readable import protocol** (feature 028)");
         }
+    }
+
+    @Test
+    void aMissingImportProtocolOnTheDeploymentPathIsDescribed() throws IOException {
+        String reference = folded(TOOLS);
+
+        assertThat(section(reference, "## `deploy_release`")).contains(
+            "**No readable import protocol** (feature 028)",
+            "`.reports/cli-output-<auditId>-<group>-<node>-step<k>.txt`",
+            "`.reports/cli-output-<auditId>-<group>-<node>-rollback<k>.txt`",
+            "`The <mode> step of <group> printed no readable StartCLI protocol (<reason>); it was"
+                + " verified by re-export; raw output in <file>`",
+            "it was not judged: the deployment stopped at a later step",
+            "`VERIFY_MISMATCH` at `verify`");
+        assertThat(section(reference, "## `restore_backup`")).contains(
+            "`.reports/cli-output-<auditId>-<group>-<node>-restore<k>.txt`",
+            "`The restore re-import <k> (<label>) printed no readable StartCLI protocol (<reason>);"
+                + " the restore was decided by re-export; raw output in <file>`");
+        assertThat(reference).doesNotContain("still treat an import without a readable protocol",
+            "still treats a re-import without a readable protocol");
+        assertThat(Files.readString(Path.of("CHANGELOG.md")).replaceAll("\\s+", " "))
+            .contains("`deploy_release` and the restore of a deployment backup");
     }
 
     @Test

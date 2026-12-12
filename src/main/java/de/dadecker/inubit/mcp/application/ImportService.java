@@ -938,6 +938,7 @@ public final class ImportService {
             call.sent = auditId;
         });
         warnings.addAll(restored.warnings());
+        restored.protocolWarnings().forEach(warning -> call.protocolWarning(warning, warnings));
         warnings.add("The workspace was not changed; the next export of " + node + " records"
             + " the restored state");
         boolean ok = restored.state() == de.dadecker.inubit.mcp.domain.model.DeploymentResult

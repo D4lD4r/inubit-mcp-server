@@ -200,7 +200,7 @@ re-export; every result carries the per-step warnings (FR-006).
 
 **Independent test**: quickstart V-7 … V-9.
 
-- [ ] T019 [US2] Tests first in new `application/DeployProtocolMissingTest.java` (two import steps,
+- [X] T019 [US2] Tests first in new `application/DeployProtocolMissingTest.java` (two import steps,
   the first replays `import_no_protocol`), then `NodeDeployer.send` (`:382-417`) and `deploy`
   (`:170-290`) per research D-6: raw-output file `<group>-<node>-step<k>`, no protocol check for that
   step, next step sent, verify re-export as usual; equal → success with one `Judgement.VERIFIED`
@@ -209,18 +209,18 @@ re-export; every result carries the per-step warnings (FR-006).
   The step's raw output is kept with `MissingProtocol.keep` (call `<mode> step of <group>`); assert
   one WARN line per such step with node, reason and file, and no stdout or stderr text in the log
   (FR-009). Revert the mechanical T004 behaviour in `send`. Leak check.
-- [ ] T020 [US2] Tests first, then every failure return of `deploy` carries the warnings with their
+- [X] T020 [US2] Tests first, then every failure return of `deploy` carries the warnings with their
   judgement (m1, contracts §1): `VERIFY_MISMATCH` with differences → `DIFFERS`; re-export failed
   (`:241-246`) → `REEXPORT_FAILED`; a later step fails (NOK, timeout, protocol mismatch) →
   `NOT_JUDGED`. Failure code and step unchanged (`VERIFY_MISMATCH` at `verify`, `IMPORT_FAILED` at
   `import`/`protocol`); rollback as today (US2 sc. 3, edge cases "several steps", "a later step
   fails").
-- [ ] T021 [P] [US2] `application/BackupStore.java` `Manifest.warnings` per data-model.md
+- [X] T021 [P] [US2] `application/BackupStore.java` `Manifest.warnings` per data-model.md
   `BackupStore.Manifest.warnings` (research D-7): new last component, a secondary constructor with
   the old components (empty warnings) so existing construction sites stay unchanged, JSON key
   written only when not empty, absent key reads empty. Tests first in
   `application/BackupStoreTest.java` (round trip, old manifest without the key).
-- [ ] T022 [US2] Tests first, then `NodeDeployer.updateManifest` writes the warnings of T019/T020 to
+- [X] T022 [US2] Tests first, then `NodeDeployer.updateManifest` writes the warnings of T019/T020 to
   the deployment manifest, and `NodeDeployer.audit` writes `protocolWarning.<n>` into `details`
   (data-model.md `AuditRecord.details`) for success and failure; `application/DeployService.java`
   passes them through unchanged into `DeploymentResult.warnings` (assert in
@@ -237,7 +237,7 @@ deployment backup (FR-007, SC-003).
 
 **Independent test**: quickstart V-10, V-11.
 
-- [ ] T023 [US3] Tests first in `application/DeployProtocolMissingTest.java` (a deployment that fails
+- [X] T023 [US3] Tests first in `application/DeployProtocolMissingTest.java` (a deployment that fails
   verification; its rollback has a module re-import replaying `import_no_protocol` and a workflow
   re-import), then `NodeDeployer.reimport` (`:619-684`, research D-6): a `ProtocolMissing` is kept
   with `MissingProtocol.keep` (file `<group>-<node>-rollback<k>`, call `rollback re-import <k>
@@ -247,14 +247,14 @@ deployment backup (FR-007, SC-003).
   rollback/restore row) in the result. A real failure (NOK) still returns `ROLLBACK_FAILED` at once
   (assert the existing `DeployFailureTest` failing-rollback case unchanged). Revert the mechanical
   T004 behaviour in `reimport`.
-- [ ] T024 [US5] Tests first in `application/RestoreDeploymentTest.java` (US5 sc. 3: two re-imports,
+- [X] T024 [US5] Tests first in `application/RestoreDeploymentTest.java` (US5 sc. 3: two re-imports,
   the first without protocol), then `NodeDeployer.restore` (`:873-929`) and
   `ImportService.restoreDeployment` (`:874-951`): both re-imports sent, each missing protocol kept
   with `MissingProtocol.keep` (file `<group>-<node>-restore<k>`, call `restore re-import <k> (<label>)`;
   one WARN line, asserted), executed or incomplete by re-export as today; `Restored` carries them in
   its own list `missingProtocol` (data-model.md "NodeDeployer", m2), apart from the other
   `Restored.warnings`; their rendered warnings reach the result.
-- [ ] T025 [US5] Tests first, then the restore of a deployment backup writes the warnings rendered
+- [X] T025 [US5] Tests first, then the restore of a deployment backup writes the warnings rendered
   from `Restored.missingProtocol` (and only those) to its manifest (`Manifest.warnings`, m4) and as
   `protocolWarning.<n>` into the final audit record of `restoreDeployment` (research D-7); assert that
   an "incomplete" or ledger warning of the same restore does not become a `protocolWarning`.
@@ -265,19 +265,19 @@ deployment backup (FR-007, SC-003).
 
 ## Phase 7: Polish & cross-cutting (mandate B)
 
-- [ ] T026 [P] `security/DeploySecretLeakTest.java`: a deployment step and a rollback re-import
+- [X] T026 [P] `security/DeploySecretLeakTest.java`: a deployment step and a rollback re-import
   without protocol whose output echoes the registered password: no clear-text password in result,
   log, `.reports/cli-output-*`, the deploy reports and the manifest (SC-004).
-- [ ] T027 Descriptions and docs for the deployment path (research D-10, contracts §6): sentence in
+- [X] T027 Descriptions and docs for the deployment path (research D-10, contracts §6): sentence in
   `mcp/tools/DeployReleaseTool.java` `DESCRIPTION`; `docs/tools.md` `deploy_release` section (steps
   3–5, `:4607-4617`) and the deployment-backup part of `restore_backup`; `CHANGELOG.md` entry
   extended to `deploy_release` and deployment backups. Tests first:
   `mcp/tools/DeployReleaseToolTest.java`, `mcp/tools/DevelopmentToolsReferenceTest.java`.
-- [ ] T028 [P] FR-010 for the deployment path: tests first (reports folder not writable during a
+- [X] T028 [P] FR-010 for the deployment path: tests first (reports folder not writable during a
   deployment step, its rollback re-import, and the restore of a deployment backup through
   `ImportService.restoreDeployment`, m8), then the warnings use the FR-010 form, the results are
   unchanged otherwise, one WARN log line in the FR-010 form per missing protocol.
-- [ ] T029 Mandate B gate: `mvn -B clean verify` and the Python tests green; quickstart V-7 … V-14
+- [X] T029 Mandate B gate: `mvn -B clean verify` and the Python tests green; quickstart V-7 … V-14
   run and recorded in `reviews/implementation.md`; spec FR-001 … FR-012 and SC-001 … SC-005 each
   mapped to their tests in the same file. The FR-012 row states why the deployment-path tests use
   `import_no_protocol` only: the classification of all three fixtures sits in the adapter (T006,

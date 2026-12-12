@@ -76,7 +76,9 @@ class DeployReleaseToolTest {
 
         assertThat(tool.path("name").asString()).isEqualTo("deploy_release");
         assertThat(tool.path("description").asString()).startsWith("[acme] Deploy a release")
-            .contains("ONE target group, node by node", "package-only");
+            .contains("ONE target group, node by node", "package-only",
+                "If StartCLI prints no readable import protocol, the import is judged by the verify"
+                    + " re-export and reported with a warning that names the raw-output file.");
         assertThat(tool.path("annotations").path("destructiveHint").asBoolean()).isTrue();
         assertThat(tool.path("annotations").path("idempotentHint").asBoolean()).isFalse();
         JsonNode schema = tool.path("inputSchema");

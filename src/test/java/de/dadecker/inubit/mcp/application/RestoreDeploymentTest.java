@@ -2,8 +2,15 @@ package de.dadecker.inubit.mcp.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.LoggerContext;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import de.dadecker.inubit.mcp.adapter.archive.v81.ArtifactFixtures;
+import de.dadecker.inubit.mcp.adapter.cli.FakeProcessLauncher;
 import de.dadecker.inubit.mcp.domain.model.AuditOutcome;
+import de.dadecker.inubit.mcp.domain.model.ArtifactClass;
 import de.dadecker.inubit.mcp.domain.model.AuditRecord;
 import de.dadecker.inubit.mcp.domain.model.Capability;
 import de.dadecker.inubit.mcp.domain.model.ClientKey;
@@ -13,20 +20,31 @@ import de.dadecker.inubit.mcp.domain.model.DeploymentResult;
 import de.dadecker.inubit.mcp.domain.model.ErrorCode;
 import de.dadecker.inubit.mcp.domain.model.InubitVersion;
 import de.dadecker.inubit.mcp.domain.model.NodeId;
+import de.dadecker.inubit.mcp.domain.model.NodePlan;
 import de.dadecker.inubit.mcp.domain.model.ProbedClient;
 import de.dadecker.inubit.mcp.domain.model.ToolError;
 import de.dadecker.inubit.mcp.domain.model.ToolErrorException;
 import de.dadecker.inubit.mcp.domain.model.VersionSetting;
 import de.dadecker.inubit.mcp.domain.model.WriteOutcome;
 import de.dadecker.inubit.mcp.domain.model.WritePreview;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 
 /**
  * T026 (feature 005, US3, FR-019, research D-13): {@code restore_backup} of a deployment backup
@@ -44,6 +62,28 @@ class RestoreDeploymentTest extends DeployExecution {
     private static final String WORKFLOW = "--importWorkflow --importUser 'jdoe'"
         + " --returnProtocol";
     private static final String OLD_XSL = DeployHarness.RELEASE_XSL_V1.replace("'v1'", "'v0'");
+
+    private final ListAppender<ILoggingEvent> logs = new ListAppender<>();
+    private Level previousLevel;
+
+    @BeforeEach
+    void captureLog() {
+        LoggerContext context = (LoggerContext) LoggerFactory.getILoggerFactory();
+        logs.setContext(context);
+        logs.start();
+        context.getLogger(Logger.ROOT_LOGGER_NAME).addAppender(logs);
+        Logger ours = context.getLogger("de.dadecker");
+        previousLevel = ours.getLevel();
+        ours.setLevel(Level.TRACE);
+    }
+
+    @AfterEach
+    void releaseLog() {
+        LoggerContext context = (LoggerContext) LoggerFactory.getILoggerFactory();
+        context.getLogger(Logger.ROOT_LOGGER_NAME).detachAppender(logs);
+        logs.stop();
+        context.getLogger("de.dadecker").setLevel(previousLevel);
+    }
 
     /** The connection ids of the workflows of {@code GRP-01} on {@code node}, in order. */
     private List<String> connections(NodeId node) {
@@ -156,6 +196,177 @@ class RestoreDeploymentTest extends DeployExecution {
         assertThat(restoreAudit()).allMatch(r -> r.node().equals("int/node1"));
         assertThat(harness.backups.find(outcome.backupRef().get())).get().satisfies(own ->
             assertThat(own.outcome()).isEqualTo("EXECUTED"));
+        harness.verifyComplete();
+    }
+
+    @Test
+    void aRestoreReImportWithoutProtocolIsKeptAndTheOtherReImportIsStillSent()
+        throws IOException {
+        // feature 028, US5 sc. 3: the module re-import (second call, after the repository file)
+        // printed no protocol; the workflow re-import follows
+        harness(false);
+        String backupRef = deploy(true).nodes().get(0).backupRef().orElseThrow();
+        nodeExports(DeployHarness.INT1);
+        WritePreview preview = ((ImportService.Response.WriteChallenge) harness.importService()
+            .restore(restore(backupRef, Optional.empty()))).preview();
+        nodeExports(DeployHarness.INT1);
+        harness.importRepositoryApplied(DeployHarness.INT1)
+            .importAppliedWithoutProtocol(DeployHarness.INT1, MODULE_IMPORT)
+            .importApplied(DeployHarness.INT1, WORKFLOW);
+        nodeExports(DeployHarness.INT1);
+
+        WriteOutcome outcome = ((ImportService.Response.Completed) harness.importService()
+            .restore(restore(backupRef, Optional.of(preview.confirmationCode())))).outcome();
+
+        assertThat(outcome.outcome()).as(outcome.toString())
+            .isEqualTo(WriteOutcome.Outcome.EXECUTED);
+        assertThat(outcome.modified()).containsExactlyInAnyOrder("Workflow-0001", "Module-0005",
+            DeployHarness.RELEASE_XSL);
+        String file = ".reports/cli-output-" + outcome.auditId() + "-int-node1-restore2.txt";
+        assertThat(outcome.warnings()).filteredOn(w -> w.contains("no readable StartCLI protocol"))
+            .containsExactly("The restore re-import 2 (modules) printed no readable StartCLI"
+                + " protocol (StartCLI printed no import protocol); the restore was decided by"
+                + " re-export; raw output in " + file);
+        assertThat(harness.root.resolve(file)).exists();
+        assertThat(reportTexts()).anyMatch(text -> text.contains("Restore of int/node1")
+            && text.contains("re-imported without protocol: modules, raw output: " + file));
+        List<String> logged = logs.list.stream().filter(event -> event.getFormattedMessage()
+            .contains("no readable import protocol")).peek(event -> assertThat(event.getLevel())
+                .isEqualTo(Level.WARN)).map(ILoggingEvent::getFormattedMessage).toList();
+        assertThat(logged).containsExactly("StartCLI printed no readable import protocol on"
+            + " int/node1 (StartCLI printed no import protocol); raw output in " + file);
+        FakeProcessLauncher.fixtureText("import_no_protocol.stdout").lines()
+            .filter(line -> !line.isBlank()).forEach(line -> assertThat(logs.list)
+                .noneMatch(event -> event.getFormattedMessage().contains(line)));
+        harness.verifyComplete();
+    }
+
+    private List<String> reportTexts() throws IOException {
+        try (Stream<Path> files = Files.walk(harness.root.resolve(".reports"))) {
+            List<String> texts = new ArrayList<>();
+            for (Path path : files.filter(Files::isRegularFile).toList()) {
+                texts.add(Files.readString(path));
+            }
+            return texts;
+        }
+    }
+
+    /**
+     * The confirmed restore of the deployment backup whose module re-import (the second call)
+     * printed no protocol; with {@code moduleBack} false the module does not come back.
+     */
+    private WriteOutcome restoreWithModuleImportWithoutProtocol(boolean moduleBack) {
+        String backupRef = deploy(true).nodes().get(0).backupRef().orElseThrow();
+        nodeExports(DeployHarness.INT1);
+        WritePreview preview = ((ImportService.Response.WriteChallenge) harness.importService()
+            .restore(restore(backupRef, Optional.empty()))).preview();
+        nodeExports(DeployHarness.INT1);
+        harness.importRepositoryApplied(DeployHarness.INT1);
+        if (!moduleBack) {
+            harness.cli.get(DeployHarness.INT1).then(spec -> harness.servers.get(
+                DeployHarness.INT1).tamperNextImport = new String[] {"xslt_mode",
+                    "xslt_mode_X"});
+        }
+        harness.importAppliedWithoutProtocol(DeployHarness.INT1, MODULE_IMPORT)
+            .importApplied(DeployHarness.INT1, WORKFLOW);
+        nodeExports(DeployHarness.INT1);
+        return ((ImportService.Response.Completed) harness.importService()
+            .restore(restore(backupRef, Optional.of(preview.confirmationCode())))).outcome();
+    }
+
+    private static String restoreWarning(String file) {
+        return "The restore re-import 2 (modules) printed no readable StartCLI protocol"
+            + " (StartCLI printed no import protocol); the restore was decided by re-export;"
+            + " raw output in " + file;
+    }
+
+    @Test
+    void theWarningOfARestoreReImportWithoutProtocolIsInItsManifestAndItsFinalAuditRecord() {
+        // feature 028, US5 (research D-7, m4)
+        harness(false);
+
+        WriteOutcome outcome = restoreWithModuleImportWithoutProtocol(true);
+
+        String warning = restoreWarning(".reports/cli-output-" + outcome.auditId()
+            + "-int-node1-restore2.txt");
+        assertThat(outcome.outcome()).as(outcome.toString())
+            .isEqualTo(WriteOutcome.Outcome.EXECUTED);
+        assertThat(harness.backups.find(outcome.backupRef().orElseThrow()).orElseThrow()
+            .warnings()).containsExactly(warning);
+        assertThat(restoreAudit()).last().satisfies(record -> {
+            assertThat(record.outcome()).isEqualTo(AuditOutcome.EXECUTED);
+            assertThat(record.details()).containsExactly(
+                Map.entry("protocolWarning.1", warning));
+        });
+        harness.verifyComplete();
+    }
+
+    @Test
+    void aRestoreReImportWhoseRawOutputCannotBeKeptIsStillDecidedByReExport()
+        throws IOException {
+        // feature 028, FR-010 (m8): the restore through ImportService.restoreDeployment
+        harness(false);
+        harness.rawOutputCannotBeKept();
+        String backupRef = deploy(true).nodes().get(0).backupRef().orElseThrow();
+        nodeExports(DeployHarness.INT1);
+        WritePreview preview = ((ImportService.Response.WriteChallenge) harness.importService()
+            .restore(restore(backupRef, Optional.empty()))).preview();
+        nodeExports(DeployHarness.INT1);
+        harness.importRepositoryApplied(DeployHarness.INT1)
+            .importAppliedWithoutProtocol(DeployHarness.INT1, MODULE_IMPORT)
+            .importApplied(DeployHarness.INT1, WORKFLOW);
+        nodeExports(DeployHarness.INT1);
+
+        WriteOutcome outcome = ((ImportService.Response.Completed) harness.importService()
+            .restore(restore(backupRef, Optional.of(preview.confirmationCode())))).outcome();
+
+        String head = "The raw StartCLI output of restore re-import 2 (modules) on int/node1"
+            + " could not be kept: ";
+        List<ILoggingEvent> lines = logs.list.stream().filter(event -> event.getFormattedMessage()
+            .contains("no readable import protocol") || event.getFormattedMessage()
+            .contains("could not be kept")).toList();
+        assertThat(lines).singleElement().satisfies(event -> {
+            assertThat(event.getLevel()).isEqualTo(Level.WARN);
+            assertThat(event.getFormattedMessage()).startsWith(head);
+        });
+        String why = lines.getFirst().getFormattedMessage().substring(head.length());
+        assertThat(why).isNotBlank();
+        FakeProcessLauncher.fixtureText("import_no_protocol.stdout").lines()
+            .filter(line -> !line.isBlank()).forEach(line -> assertThat(logs.list)
+                .noneMatch(event -> event.getFormattedMessage().contains(line)));
+        String warning = "The restore re-import 2 (modules) printed no readable StartCLI"
+            + " protocol (StartCLI printed no import protocol); the restore was decided by"
+            + " re-export; the raw StartCLI output could not be kept (" + why + ")";
+        assertThat(outcome.outcome()).as(outcome.toString())
+            .isEqualTo(WriteOutcome.Outcome.EXECUTED);
+        assertThat(outcome.warnings()).filteredOn(w -> w.contains("no readable StartCLI protocol"))
+            .containsExactly(warning);
+        assertThat(harness.backups.find(outcome.backupRef().orElseThrow()).orElseThrow()
+            .warnings()).containsExactly(warning);
+        assertThat(restoreAudit()).last().satisfies(record -> assertThat(record.details())
+            .containsExactly(Map.entry("protocolWarning.1", warning)));
+        harness.verifyComplete();
+    }
+
+    @Test
+    void anIncompleteRestoreKeepsItsOwnWarningOutOfTheManifestAndTheProtocolWarnings() {
+        harness(false);
+
+        WriteOutcome outcome = restoreWithModuleImportWithoutProtocol(false);
+
+        String warning = restoreWarning(".reports/cli-output-" + outcome.auditId()
+            + "-int-node1-restore2.txt");
+        assertThat(outcome.outcome()).as(outcome.toString())
+            .isEqualTo(WriteOutcome.Outcome.FAILED);
+        assertThat(outcome.warnings()).anyMatch(w -> w.contains("The restore of int/node1 is"
+            + " incomplete"));
+        assertThat(harness.backups.find(outcome.backupRef().orElseThrow()).orElseThrow()
+            .warnings()).containsExactly(warning);
+        assertThat(restoreAudit()).last().satisfies(record -> {
+            assertThat(record.outcome()).isEqualTo(AuditOutcome.FAILED);
+            assertThat(record.details()).containsExactly(
+                Map.entry("protocolWarning.1", warning));
+        });
         harness.verifyComplete();
     }
 
@@ -338,9 +549,9 @@ class RestoreDeploymentTest extends DeployExecution {
 
         assertThat(again.plans().get(0).node()).isEqualTo(DeployHarness.INT1);
         assertThat(again.plans().get(0).counts())
-            .containsEntry(de.dadecker.inubit.mcp.domain.model.ArtifactClass.CHANGED, 2);
+            .containsEntry(ArtifactClass.CHANGED, 2);
         assertThat(again.plans().get(0).warnings()).noneMatch(warning -> warning.kind()
-            == de.dadecker.inubit.mcp.domain.model.NodePlan.WarningKind.OUTSIDE_CHAIN);
+            == NodePlan.WarningKind.OUTSIDE_CHAIN);
         assertThat(harness.ledger.entries(DeployHarness.INT1).get(
             "module:XSLT Converter/Module-0005").auditId())
             .isEqualTo(restored.auditId().toString());
@@ -423,7 +634,7 @@ class RestoreDeploymentTest extends DeployExecution {
         // Module-0002 lists 4/9 before 3/6: the legacy value is not today's
         assertThat(manifest.intendedState().get(WORKFLOW_KEY)).isEqualTo(harness.workflowState(
             DeployHarness.INT1, "Workflow-0001", false)).isNotEqualTo(legacy);
-        java.util.Map<String, String> states = new java.util.TreeMap<>(
+        Map<String, String> states = new TreeMap<>(
             manifest.intendedState());
         states.put(WORKFLOW_KEY, legacy);
         harness.backups.update(manifest.with(manifest.outcome(), states));

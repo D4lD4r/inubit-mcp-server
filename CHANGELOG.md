@@ -9,15 +9,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
-- `import_artifacts`, `set_active` and `restore_backup` of a development backup no longer fail
-  with `IMPORT_FAILED` when StartCLI imports the archive but prints no readable import protocol
-  (exit code 0, but no protocol table, no `Total` line, or a `Total` that differs from the number
+- `import_artifacts`, `set_active`, `restore_backup`, `deploy_release` and the restore of a
+  deployment backup no longer fail with `IMPORT_FAILED` when StartCLI imports the archive but prints no readable
+  import protocol (exit code 0, but no protocol table, no `Total` line, or a `Total` that differs from the number
   of rows; reported with client 8.1.16 against an 8.1.7 server, IMC-34). The call is now judged by
   its verify re-export: an equal re-export is a success with a warning, a differing or failed one
   is `IMPORT_FAILED` at step `import` with the usual rollback. The raw StartCLI output of such an
   import or rollback re-import is kept, masked and cut to 64 KiB, in
   `.reports/cli-output-<auditId>-<import|rollback>.txt`, which the warning names.
-  `deploy_release` and the restore of a deployment backup are unchanged.
+  `deploy_release` and the restore of a deployment backup are judged the same way: an import
+  step without a readable protocol is verified by the re-export of the node (a differing one is
+  `VERIFY_MISMATCH` at `verify` with the usual rollback), and the re-imports of a deployment
+  rollback or of the restore of a deployment backup are decided by re-export, each with a warning
+  that names its raw-output file `.reports/cli-output-<auditId>-<group>-<node>-<step|rollback|restore><k>.txt`.
 
 ## [0.11.0] - 2026-11-28
 

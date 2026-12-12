@@ -32,7 +32,6 @@ import de.dadecker.inubit.mcp.domain.port.ArtifactPort;
 import de.dadecker.inubit.mcp.domain.port.ImportPort;
 import de.dadecker.inubit.mcp.domain.port.InventoryPort;
 import de.dadecker.inubit.mcp.domain.port.TagPort;
-import de.dadecker.inubit.mcp.infra.Secret;
 import de.dadecker.inubit.mcp.infra.SecretScrubber;
 import de.dadecker.inubit.mcp.testing.FakeStartCli;
 import de.dadecker.inubit.mcp.testing.FakeVersionDetection;
@@ -97,7 +96,10 @@ public final class DeployHarness {
     static final String REPOSITORY_OK = "JAVA_HOME is set\nPassword: \n"
         + "1-OK: Repository path exported successfully.\n";
 
+    /** The CLI adapters' scrubber; {@link #PASSWORD} is registered, as in production (028). */
+    private final SecretScrubber scrubber = new SecretScrubber();
     public final Path root;
+    private RawOutputReport rawOutput;
     public final Path cliHome;
     /** Stand-in for {@code ~/.inubit-mcp/<profile>} (backups, deployments, packages). */
     public final Path profileHome;
@@ -130,7 +132,8 @@ public final class DeployHarness {
      * Feature 017 (review of stage 5): the import and tag ports of the target nodes report an
      * unexpected response to {@link #versions} through the real stale wrapper, as in production;
      * below it, the next import after {@link #unexpectedImportResponse} was set is reported as
-     * {@code UNEXPECTED_RESPONSE} ({@link de.dadecker.inubit.mcp.testing.UnreadableProtocolImports}).
+     * {@code UNEXPECTED_RESPONSE}
+     * ({@link de.dadecker.inubit.mcp.testing.UnreadableProtocolImports}).
      */
     public boolean staleReporting;
     /** Feature 028 (research D-8): set by a test, the next import answers unexpectedly. */
@@ -179,6 +182,7 @@ public final class DeployHarness {
         this.root = Files.createDirectories(temp.resolve("workspace"));
         this.cliHome = Files.createDirectories(temp.resolve("client"));
         this.profileHome = Files.createDirectories(temp.resolve("profile"));
+        this.rawOutput = new RawOutputReport(root);
         FakeStartCli.install(cliHome);
         this.backups = new BackupStore(profileHome.resolve("backups"), clock,
             PrivateFiles.forHost());
@@ -239,7 +243,7 @@ public final class DeployHarness {
     private NodeCredentials credentials(NodeId node) {
         return new NodeCredentials(node,
             Optional.of(new SourcedValue<>(OWNER, "HARNESS_USERNAME")),
-            Optional.of(new SourcedValue<>(Secret.of(PASSWORD), "HARNESS_PASSWORD")),
+            Optional.of(new SourcedValue<>(scrubber.register(PASSWORD), "HARNESS_PASSWORD")),
             Optional.empty(), Optional.empty());
     }
 
@@ -258,7 +262,7 @@ public final class DeployHarness {
 
     private CliExportRunner exports(NodeId node) {
         return new CliExportRunner(server(node), credentials(node), guard(node), runner(node),
-            new CliOutputClassifier(new SecretScrubber()));
+            new CliOutputClassifier(scrubber));
     }
 
     /** The artifact port of {@code node}. */
@@ -270,7 +274,7 @@ public final class DeployHarness {
     public ImportPort imports(NodeId node) {
         ImportPort port = new V81ImportAdapter(new CliImportRunner(server(node),
             credentials(node), guard(node), runner(node),
-            new CliOutputClassifier(new SecretScrubber())), () -> { });
+            new CliOutputClassifier(scrubber)), () -> { });
         return staleReporting ? de.dadecker.inubit.mcp.adapter.StaleReportingTestPorts.imports(
             node, versions, new de.dadecker.inubit.mcp.testing.UnreadableProtocolImports(port,
                 unexpectedImportResponse))
@@ -281,7 +285,7 @@ public final class DeployHarness {
     public TagPort tags(NodeId node) {
         TagPort port = new V81TagAdapter(node, exports(node), new CliTagRunner(server(node),
             credentials(node), guard(node), runner(node),
-            new CliOutputClassifier(new SecretScrubber())), () -> { });
+            new CliOutputClassifier(scrubber)), () -> { });
         return staleReporting ? de.dadecker.inubit.mcp.adapter.StaleReportingTestPorts.tags(node,
             versions, port) : port;
     }
@@ -429,7 +433,15 @@ public final class DeployHarness {
             new de.dadecker.inubit.mcp.adapter.archive.v81.ArchiveCodec(), this::imports,
             this::tags, node -> new ImportService.Account(OWNER, node.name() + ".example.test"),
             backups, ledger, serviceAudit, "acme", clock, java.util.UUID::randomUUID, root,
-            new DiagramGroupTagger(root), packages(), new RawOutputReport(root)));
+            new DiagramGroupTagger(root), packages(), rawOutput));
+    }
+
+    /**
+     * From now on the raw output of an import call without a protocol cannot be kept (FR-010): its
+     * report root is a file, so {@code .reports} cannot be created. Other reports are unaffected.
+     */
+    public void rawOutputCannotBeKept() throws IOException {
+        rawOutput = new RawOutputReport(Files.writeString(profileHome.resolve("not-a-folder"), ""));
     }
 
     /**
@@ -475,7 +487,7 @@ public final class DeployHarness {
             this::imports, this::tags, this::inventory, node -> Optional.of(OWNER),
             node -> new ImportService.Account(OWNER, node.name() + ".example.test"), challenges,
             backups, audit::add, clock, java.util.UUID::randomUUID,
-            Optional.of(deployer(audit::add)), new RawOutputReport(root)));
+            Optional.of(deployer(audit::add)), rawOutput));
     }
 
     /** The package writer below {@link #profileHome} ({@code packages}). */
@@ -577,6 +589,28 @@ public final class DeployHarness {
             .capturingImportFile()
             .replyingWith(spec -> server.importArchive(ImportHarness.read(
                 ScriptedProcessLauncher.importFile(spec)), active));
+        return this;
+    }
+
+    /**
+     * As {@link #importApplied}, but StartCLI prints no readable protocol
+     * ({@code import_no_protocol}): the server applies the import all the same.
+     */
+    public DeployHarness importAppliedWithoutProtocol(NodeId node, String options) {
+        return importAppliedWithoutProtocol(node, options,
+            FakeProcessLauncher.fixtureText("import_no_protocol.stdout"),
+            FakeProcessLauncher.fixtureText("import_no_protocol.stderr"));
+    }
+
+    /** As above, with the given stdout and stderr (for output that echoes a secret). */
+    public DeployHarness importAppliedWithoutProtocol(NodeId node, String options, String stdout,
+        String stderr) {
+        FakeServer server = servers.get(node);
+        cli.get(node).expect(Pattern.compile("^import --importFile '[^']+' "
+                + Pattern.quote(options) + "$"))
+            .then(spec -> server.importArchive(ImportHarness.read(
+                ScriptedProcessLauncher.importFile(spec)), null))
+            .replying(stdout, stderr, 0);
         return this;
     }
 

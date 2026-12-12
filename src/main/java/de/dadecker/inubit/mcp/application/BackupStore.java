@@ -86,12 +86,15 @@ public final class BackupStore {
      * @param objectKind    what an {@link Kind#ADMINISTRATION} backup holds (its scope is
      *                      {@code node}, this kind and the object name in {@code scope}); empty
      *                      for every other kind
+     * @param warnings      the warnings of the deployment or restore that wrote or updated the
+     *                      manifest (feature 028, research D-7); empty for imports and in older
+     *                      manifests
      */
     public record Manifest(String auditId, NodeId node, String owner, String scope,
         List<String> changeSet, List<String> created, Map<String, String> intendedState,
         String outcome, Instant takenAt, List<String> zips, Kind kind, List<String> groups,
         List<String> repositoryPaths, Optional<String> tag, Optional<String> source,
-        Optional<ObjectKind> objectKind) {
+        Optional<ObjectKind> objectKind, List<String> warnings) {
 
         /** What wrote the backup (feature 005, research D-13). */
         public enum Kind {
@@ -120,13 +123,24 @@ public final class BackupStore {
                 Optional.empty());
         }
 
-        /** A backup of an import or a deployment (no {@link #objectKind}). */
+        /** A backup of an import or a deployment (no {@link #objectKind}, no warnings). */
         public Manifest(String auditId, NodeId node, String owner, String scope,
             List<String> changeSet, List<String> created, Map<String, String> intendedState,
             String outcome, Instant takenAt, List<String> zips, Kind kind, List<String> groups,
             List<String> repositoryPaths, Optional<String> tag, Optional<String> source) {
             this(auditId, node, owner, scope, changeSet, created, intendedState, outcome,
                 takenAt, zips, kind, groups, repositoryPaths, tag, source, Optional.empty());
+        }
+
+        /** A backup without warnings. */
+        public Manifest(String auditId, NodeId node, String owner, String scope,
+            List<String> changeSet, List<String> created, Map<String, String> intendedState,
+            String outcome, Instant takenAt, List<String> zips, Kind kind, List<String> groups,
+            List<String> repositoryPaths, Optional<String> tag, Optional<String> source,
+            Optional<ObjectKind> objectKind) {
+            this(auditId, node, owner, scope, changeSet, created, intendedState, outcome,
+                takenAt, zips, kind, groups, repositoryPaths, tag, source, objectKind,
+                List.of());
         }
 
         /**
@@ -137,7 +151,8 @@ public final class BackupStore {
             Instant takenAt) {
             return new Manifest(auditId, scope.node(), "", scope.name(), List.of(), List.of(),
                 Map.of(), "PENDING", takenAt, List.of(), Kind.ADMINISTRATION, List.of(),
-                List.of(), Optional.empty(), Optional.empty(), Optional.of(scope.kind()));
+                List.of(), Optional.empty(), Optional.empty(), Optional.of(scope.kind()),
+                List.of());
         }
 
         public Manifest {
@@ -157,6 +172,7 @@ public final class BackupStore {
             tag = tag == null ? Optional.empty() : tag;
             source = source == null ? Optional.empty() : source;
             objectKind = objectKind == null ? Optional.empty() : objectKind;
+            warnings = List.copyOf(warnings);
             if ((kind == Kind.ADMINISTRATION) != objectKind.isPresent()) {
                 throw new IllegalArgumentException(
                     "Only an administration backup has an object kind, and it needs one");
@@ -167,12 +183,20 @@ public final class BackupStore {
         public Manifest with(String newOutcome, Map<String, String> newState) {
             return new Manifest(auditId, node, owner, scope, changeSet, created, newState,
                 newOutcome, takenAt, zips, kind, groups, repositoryPaths, tag, source,
-                objectKind);
+                objectKind, warnings);
+        }
+
+        /** This manifest with the warnings of the deployment that wrote it (feature 028). */
+        public Manifest withWarnings(List<String> newWarnings) {
+            return new Manifest(auditId, node, owner, scope, changeSet, created, intendedState,
+                outcome, takenAt, zips, kind, groups, repositoryPaths, tag, source, objectKind,
+                newWarnings);
         }
 
         private Manifest withZips(List<String> files) {
             return new Manifest(auditId, node, owner, scope, changeSet, created, intendedState,
-                outcome, takenAt, files, kind, groups, repositoryPaths, tag, source, objectKind);
+                outcome, takenAt, files, kind, groups, repositoryPaths, tag, source, objectKind,
+                warnings);
         }
 
         private String retentionKey() {
@@ -495,6 +519,9 @@ public final class BackupStore {
             if (manifest.objectKind().isPresent()) {
                 field(json, "objectKind", string(manifest.objectKind().get().name()), false);
             }
+            if (!manifest.warnings().isEmpty()) {
+                field(json, "warnings", list(manifest.warnings()), false);
+            }
             field(json, "changeSet", list(manifest.changeSet()), false);
             field(json, "created", list(manifest.created()), false);
             StringBuilder state = new StringBuilder("{");
@@ -529,7 +556,8 @@ public final class BackupStore {
                     deployment ? Optional.of(text(object, "source")) : Optional.empty(),
                     kind == Manifest.Kind.ADMINISTRATION
                         ? Optional.of(Manifest.ObjectKind.valueOf(text(object, "objectKind")))
-                        : Optional.empty());
+                        : Optional.empty(),
+                    object.containsKey("warnings") ? texts(object, "warnings") : List.of());
             } catch (DateTimeException | ClassCastException | NullPointerException e) {
                 throw new IllegalArgumentException("Not a backup manifest", e);
             }
