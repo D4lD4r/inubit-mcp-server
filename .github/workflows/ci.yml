@@ -28,6 +28,16 @@ jobs:
       - name: Build and test
         run: mvn -B -ntp clean verify
 
+      # Feature 027: git starts per test class and test JVM, also after a failed build.
+      - name: Print git starts
+        if: always()
+        run: |
+          if ls target/git-starts/*.txt >/dev/null 2>&1; then
+            tail -n +1 target/git-starts/*.txt
+          else
+            echo "no git starts reported: target/git-starts is missing"
+          fi
+
       # Offline tests of tools/inubit-cert-check.py; tests that need macOS binaries or keytool skip themselves.
       - name: Test operator tools
         run: python3 -I -m unittest discover -s tools/tests -v
@@ -55,3 +65,12 @@ jobs:
       - name: Build and test
         shell: pwsh
         run: ./.github/scripts/windows-build.ps1 mvn -B -ntp -DforkCount=3 clean verify
+
+      # Feature 027: git starts per test class and test JVM, also after a failed or cancelled build.
+      - name: Print git starts
+        if: always()
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem target/git-starts/*.txt -ErrorAction SilentlyContinue
+          if (-not $files) { Write-Output "no git starts reported: target/git-starts is missing" }
+          $files | ForEach-Object { "== $($_.Name)"; Get-Content $_ }

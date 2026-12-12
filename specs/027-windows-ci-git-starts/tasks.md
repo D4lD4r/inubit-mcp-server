@@ -107,7 +107,7 @@ Paths below: `test/` = `src/test/java/de/dadecker/inubit/mcp/`, `main/` =
   `test/testsupport/TestGit.java`; the remaining `"git"` literals start no git (assertions and fake
   launchers in `GitCliTest` lines 233, 327, 350, 361; `DocsWindowsStatementsTest` line 71;
   `TargetFolderRulesTest` line 249).
-- [ ] T011 [US4] Add a step "Print git starts" with `if: always()` after "Build and test" to both
+- [X] T011 [US4] Add a step "Print git starts" with `if: always()` after "Build and test" to both
   jobs of `.github/workflows/ci.yml` (research D-3: `tail -n +1 target/git-starts/*.txt` on Linux,
   the `Get-ChildItem … Get-Content` form in pwsh on Windows; a missing directory prints a line and
   does not fail the job).
