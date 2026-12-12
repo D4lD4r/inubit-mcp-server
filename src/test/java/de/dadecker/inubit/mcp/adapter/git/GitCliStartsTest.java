@@ -657,6 +657,8 @@ class GitCliStartsTest {
         try (Stream<Path> paths = Files.walk(directory)) {
             for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) {
                 if (!path.equals(directory)) {
+                    // git writes object files read-only; Windows refuses to delete those
+                    path.toFile().setWritable(true);
                     Files.delete(path);
                 }
             }
