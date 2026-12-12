@@ -74,7 +74,11 @@ public final class GitTemplates {
                         return null;
                     });
                 } catch (Exception | Error e) {
-                    deleteTree(template);
+                    try {
+                        deleteTree(template);
+                    } catch (IOException | UncheckedIOException cleanup) {
+                        e.addSuppressed(cleanup);
+                    }
                     throw e;
                 }
                 PREPARED.put(name, Boolean.TRUE);
@@ -92,7 +96,7 @@ public final class GitTemplates {
     }
 
     /** Clears the read-only flag first: on Windows git's object files and copies keep it. */
-    private static void deleteTree(Path root) throws IOException {
+    public static void deleteTree(Path root) throws IOException {
         if (!Files.exists(root)) {
             return;
         }

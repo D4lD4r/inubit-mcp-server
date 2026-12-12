@@ -219,7 +219,7 @@ the full build with the same test counts.
   `git log` (subjects, bodies, trailers), `git status` and every listed observable effect; a seed
   callback that changes anything beyond the workspace and its history fails the test;
   `grpAThroughTheLaunch` is not templated.
-- [ ] T023 [US1] Change `test/application/ImportHarness.java` (constructor, lines 149 – 187) to take
+- [X] T023 [US1] Change `test/application/ImportHarness.java` (constructor, lines 149 – 187) to take
   its workspace from `GitTemplates` keyed by the content hash of the fixture, owner, diagram group
   or module and plugin type, for the scripted launcher only, and to reproduce every effect listed in
   T022; a variant whose effects cannot be reproduced keeps the real export (name it in
