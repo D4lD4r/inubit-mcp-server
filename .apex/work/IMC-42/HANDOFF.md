@@ -10,10 +10,12 @@ plan/tasks @ `4d8a491f` (approved, `reviews/plan-r2.md`). Task range T013 – T0
 
 ## Done since last handoff
 - Claim with read-back, plan comment, M3.
+- T013 – T017 approved by independent task reviewers and pushed (`118a25d5`, `f7fd27b4`, `ee19fc7c`,
+  `616f5925`, 9d8b5f00); review files `specs/027-windows-ci-git-starts/reviews/T013-r1.md` … `T017-r1.md`.
 
 ## Next step
-T013: check git 2.32 documentation for `cat-file --batch` (`missing` / `ambiguous`) and
-`log --ignore-missing`; record one line each under D-10 and D-11 in `research.md`.
+**Running now (2026-12-12 22:06 CET): T018 full build `mvn -B -ntp clean verify` in the worktree, expected ~15 min
+(until about 22:22).** No signal after that → treat the build as stalled. Then T018 review, T019, PR.
 
 ## Open questions
 - None.
