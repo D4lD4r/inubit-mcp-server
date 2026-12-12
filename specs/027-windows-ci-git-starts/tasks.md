@@ -87,7 +87,7 @@ Paths below: `test/` = `src/test/java/de/dadecker/inubit/mcp/`, `main/` =
   `src/test/resources/META-INF/services/org.junit.jupiter.api.extension.Extension` and
   `junit.jupiter.extensions.autodetection.enabled=true` in
   `src/test/resources/junit-platform.properties` (keep its existing timeout settings).
-- [ ] T008 [US4] Set the system property `gitStarts.run` to `unit`, `serial` and `integration` in
+- [X] T008 [US4] Set the system property `gitStarts.run` to `unit`, `serial` and `integration` in
   the default surefire execution, the `serial-tests` execution and the failsafe plugin of
   `pom.xml` (lines 433 – 477); change nothing else there (fork count, groups stay, FR-007).
 - [ ] T009 [US4] Route the test-side git starts of the harnesses through the counter in
