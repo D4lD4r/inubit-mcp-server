@@ -27,6 +27,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeAll;
@@ -37,7 +38,8 @@ import org.junit.jupiter.api.io.TempDir;
  * T014 (feature 027, FR-013, FR-010, FR-011): characterization of the three combined reads
  * {@code show}, {@code lastServerState} and {@code localChanges} of {@link GitCli} against the
  * real {@code git}. The expectations describe today's behaviour; they must pass before and after
- * the reads are restructured.
+ * the reads are restructured. T015 adds the number of git starts of each call (FR-013, D-10,
+ * D-11).
  */
 class GitCliStartsTest {
 
@@ -321,6 +323,92 @@ class GitCliStartsTest {
         assertThat(git.localChanges(DEV, "dev")).isEmpty();
     }
 
+    // --- git starts per call (T015, FR-013) -----------------------------------------------
+
+    @Test
+    void showTakesOneGitStart() {
+        AtomicInteger starts = new AtomicInteger();
+
+        countedIn(sharedRoot, starts).show(stateCommit, "dev/a.xml");
+
+        assertThat(starts).hasValue(1);
+    }
+
+    @Test
+    void lastServerStateAndLocalChangesTakeOneGitStartInARepositoryWithCommits() {
+        AtomicInteger lastServerState = new AtomicInteger();
+        AtomicInteger localChanges = new AtomicInteger();
+
+        countedIn(sharedRoot, lastServerState).lastServerState(DEV, "dev/a.xml");
+        countedIn(sharedRoot, localChanges).localChanges(DEV, "dev");
+
+        assertThat(lastServerState).as("lastServerState").hasValue(1);
+        assertThat(localChanges).as("localChanges").hasValue(1);
+    }
+
+    @Test
+    void lastServerStateAndLocalChangesTakeOneGitStartBeforeTheFirstCommit() {
+        gitIn(root).init();
+        AtomicInteger lastServerState = new AtomicInteger();
+        AtomicInteger localChanges = new AtomicInteger();
+
+        countedIn(root, lastServerState).lastServerState(DEV, "dev/a.xml");
+        countedIn(root, localChanges).localChanges(DEV, "dev");
+
+        assertThat(lastServerState).as("lastServerState").hasValue(1);
+        assertThat(localChanges).as("localChanges").hasValue(1);
+    }
+
+    /** Accepted (research D-11): the failed log is followed by the rev-parse fallback. */
+    @Test
+    void lastServerStateAndLocalChangesTakeTwoGitStartsInADirectoryThatIsNoRepository() {
+        AtomicInteger lastServerState = new AtomicInteger();
+        AtomicInteger localChanges = new AtomicInteger();
+
+        countedIn(root, lastServerState).lastServerState(DEV, "dev/a.xml");
+        countedIn(root, localChanges).localChanges(DEV, "dev");
+
+        assertThat(lastServerState).as("lastServerState").hasValue(2);
+        assertThat(localChanges).as("localChanges").hasValue(2);
+    }
+
+    @Test
+    void statusAndChangedPathsTakeOneGitStart() {
+        AtomicInteger status = new AtomicInteger();
+        AtomicInteger changedPaths = new AtomicInteger();
+
+        countedIn(sharedRoot, status).status();
+        countedIn(sharedRoot, changedPaths).changedPaths(stateCommit, "dev");
+
+        assertThat(status).as("status").hasValue(1);
+        assertThat(changedPaths).as("changedPaths").hasValue(1);
+    }
+
+    @Test
+    void theWritesKeepTheirGitStarts() throws IOException {
+        AtomicInteger init = new AtomicInteger();
+        GitCli git = countedIn(root, init);
+        git.init();
+        assertThat(init).as("init").hasValue(1);
+
+        writeIn(root, "dev/a.xml", "a");
+        AtomicInteger commit = new AtomicInteger();
+        countedIn(root, commit).commitAll("local changes: 1 file");
+        assertThat(commit).as("commitAll with changes").hasValue(4);
+
+        AtomicInteger nothingToCommit = new AtomicInteger();
+        countedIn(root, nothingToCommit).commitAll("local changes: 0 files");
+        assertThat(nothingToCommit).as("commitAll without changes").hasValue(2);
+
+        AtomicInteger tracked = new AtomicInteger();
+        countedIn(root, tracked).restore(Path.of("dev"));
+        assertThat(tracked).as("restore of a tracked subtree").hasValue(4);
+
+        AtomicInteger untracked = new AtomicInteger();
+        countedIn(root, untracked).restore(Path.of("other"));
+        assertThat(untracked).as("restore of an untracked subtree").hasValue(4);
+    }
+
     // --- a launcher that hangs or fails (FR-010) ------------------------------------------
 
     @Test
@@ -457,6 +545,18 @@ class GitCliStartsTest {
     private static GitCli gitIn(Path directory) {
         return new GitCli(directory, "acme", GitStarts.counting(new SystemProcessLauncher()),
             ENVIRONMENT, FILES);
+    }
+
+    /**
+     * A git on {@code directory} that counts its starts in {@code starts}; the real starts also
+     * reach the per-class report.
+     */
+    private static GitCli countedIn(Path directory, AtomicInteger starts) {
+        ProcessLauncher system = GitStarts.counting(new SystemProcessLauncher());
+        return new GitCli(directory, "acme", spec -> {
+            starts.incrementAndGet();
+            return system.launch(spec);
+        }, ENVIRONMENT, FILES);
     }
 
     private static void writeIn(Path directory, String path, String content) throws IOException {

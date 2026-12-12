@@ -2458,7 +2458,23 @@ de.dadecker.inubit.mcp.application.knowledge.KnowledgeCrossProcessIT 0
 
 Owner: Mandate B.
 
-_Not yet filled._
+### Before (T015, unchanged `GitCli`)
+
+Git starts per call, counted by a launcher around `SystemProcessLauncher` in
+`GitCliStartsTest` (git on the local machine). "Target" is what the start-count tests pin after
+T016 and T017.
+
+| Call | Case | Before | Target | Test on unchanged code |
+| --- | --- | --- | --- | --- |
+| `show` | known commit and file | 3 | 1 | fails (`showTakesOneGitStart`, was 3) |
+| `lastServerState` | repository with commits | 2 | 1 | fails (`lastServerStateAndLocalChangesTakeOneGitStartInARepositoryWithCommits`, was 2) |
+| `localChanges` | repository with commits | 2 | 1 | same test, same failure |
+| `lastServerState`, `localChanges` | unborn `HEAD` | 1 | 1 | passes |
+| `lastServerState`, `localChanges` | directory that is no repository | 1 | 2 | fails (`lastServerStateAndLocalChangesTakeTwoGitStartsInADirectoryThatIsNoRepository`, was 1); accepted increase 1 -> 2 (research D-11) |
+| `status`, `changedPaths` | repository with commits | 1 | 1 | passes |
+| `init` | new directory | 1 | 1 | passes (`theWritesKeepTheirGitStarts`) |
+| `commitAll` | with changes / nothing to commit | 4 / 2 | 4 / 2 | passes |
+| `restore` | tracked / untracked subtree | 4 / 4 | 4 / 4 | passes |
 
 ## Template copies (C)
 

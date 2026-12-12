@@ -149,7 +149,7 @@ failures (FR-008, FR-010 – FR-013; research D-10 – D-12; data-model "Read of
   `localChanges`, a hanging launcher (the read fails after the timeout with today's error and the
   process is stopped) and a launcher whose git start fails (today's `ToolErrorException`), as
   `GitCliTest` does for the other reads (lines 325 – 376).
-- [ ] T015 [US5] Write the start-count tests in `test/adapter/git/GitCliStartsTest.java` with a
+- [X] T015 [US5] Write the start-count tests in `test/adapter/git/GitCliStartsTest.java` with a
   counted launcher and observe the cases whose count the change reduces **fail** (FR-013, Story 5
   scenario 2): `show` 1 start (today 3); `lastServerState` and `localChanges` 1 start on a
   repository with commits (today 2); on an unborn `HEAD` 1 start (today 1 as well: `hasCommits()`
