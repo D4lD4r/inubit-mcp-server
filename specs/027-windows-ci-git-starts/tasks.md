@@ -66,7 +66,7 @@ Paths below: `test/` = `src/test/java/de/dadecker/inubit/mcp/`, `main/` =
   go to `unattributed`; counting is thread-safe.
 - [X] T003 [US4] Implement `test/testsupport/GitStarts.java` (research D-1) so that T002 passes,
   including `counting(ProcessLauncher)` and `template(name, action)`.
-- [ ] T004 [US4] Add failing tests for `TestGit` to `test/testsupport/GitStartsTest.java` and observe
+- [X] T004 [US4] Add failing tests for `TestGit` to `test/testsupport/GitStartsTest.java` and observe
   them fail (Principle III): `run(Path dir, String... args)` adds one start to the current class,
   runs `git` with the same argument array, environment and output handling the call sites use today,
   and returns git's output. Then implement `test/testsupport/TestGit.java` (research D-1) so that

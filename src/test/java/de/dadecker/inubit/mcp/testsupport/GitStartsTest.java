@@ -1,23 +1,28 @@
 package de.dadecker.inubit.mcp.testsupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.dadecker.inubit.mcp.adapter.cli.ProcessLauncher;
 import de.dadecker.inubit.mcp.adapter.cli.ProcessLauncher.LaunchSpec;
 import de.dadecker.inubit.mcp.adapter.cli.ProcessLauncher.LaunchedProcess;
 import java.io.IOException;
 import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * The counts of {@link GitStarts} (data-model.md, Git start count). Each test counts on its own
@@ -203,6 +208,109 @@ class GitStartsTest {
         }
 
         assertThat(state.counts()).containsEntry("test.ConcurrentClass", threads * launchesPerThread);
+    }
+
+    @Test
+    void testGitAddsOneStartAndReturnsGitsOutput(@TempDir Path repository) throws Exception {
+        long before = totalStarts();
+
+        String output = TestGit.run(repository, "init", "--quiet");
+        String version = TestGit.run(repository, "--version");
+
+        assertThat(totalStarts()).isEqualTo(before + 2);
+        assertThat(output).isEmpty();
+        assertThat(version).startsWith("git version");
+        assertThat(repository.resolve(".git")).isDirectory();
+    }
+
+    @Test
+    void testGitRunsInTheGivenDirectoryAndMergesErrorOutput(@TempDir Path repository)
+        throws Exception {
+        TestGit.run(repository, "init", "--quiet");
+        Files.writeString(repository.resolve("a.txt"), "x");
+
+        String status = TestGit.run(repository, "status", "--short");
+        String untracked = TestGit.run(repository, "rev-parse", "--is-inside-work-tree");
+
+        assertThat(status).isEqualTo("?? a.txt\n");
+        assertThat(untracked).isEqualTo("true\n");
+    }
+
+    @Test
+    void testGitIgnoresSystemAndGlobalConfiguration(@TempDir Path repository) throws Exception {
+        TestGit.run(repository, "init", "--quiet");
+
+        String globalValue = TestGit.run(repository, "config", "--show-origin", "--list");
+
+        assertThat(globalValue).doesNotContain("file:/etc/gitconfig")
+            .doesNotContain(".gitconfig");
+    }
+
+    @Test
+    void testGitFailsTheTestOnANonZeroExitAndStillCountsTheStart(@TempDir Path repository) {
+        long before = totalStarts();
+
+        assertThatThrownBy(() -> TestGit.run(repository, "rev-parse", "HEAD"))
+            .isInstanceOf(AssertionError.class)
+            .hasMessageContaining("git rev-parse HEAD");
+
+        assertThat(totalStarts()).isEqualTo(before + 1);
+    }
+
+    @Test
+    void testGitRunBytesKeepsEveryByteAndReturnsTheExitCodeWithoutFailing(@TempDir Path repository)
+        throws Exception {
+        byte[] content = {(byte) 0xC3, (byte) 0x28, (byte) 0xFF};
+        TestGit.run(repository, "init", "--quiet");
+        Files.write(repository.resolve("b.bin"), content);
+        TestGit.run(repository, "add", "b.bin");
+        TestGit.run(repository, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q",
+            "-m", "x");
+        long before = totalStarts();
+
+        TestGit.Result objects = TestGit.runBytes(repository, "cat-file", "--batch-all-objects",
+            "--batch");
+        TestGit.Result failed = TestGit.runBytes(repository, "rev-parse", "HEAD~5");
+
+        assertThat(totalStarts()).isEqualTo(before + 2);
+        assertThat(objects.exitCode()).isZero();
+        assertThat(objects.output()).contains(new String(content, StandardCharsets.ISO_8859_1));
+        assertThat(failed.exitCode()).isNotZero();
+    }
+
+    @Test
+    void testGitRunIfPossibleReturnsStdoutWithoutStderrAndCountsOneStart(@TempDir Path repository)
+        throws Exception {
+        TestGit.run(repository, "init", "--quiet");
+        Files.writeString(repository.resolve("a.txt"), "x");
+        long before = totalStarts();
+
+        Optional<byte[]> files = TestGit.runIfPossible(repository, "ls-files", "-z", "--others");
+
+        assertThat(totalStarts()).isEqualTo(before + 1);
+        assertThat(files).hasValueSatisfying(bytes ->
+            assertThat(new String(bytes, StandardCharsets.UTF_8)).isEqualTo("a.txt\0"));
+    }
+
+    @Test
+    void testGitRunIfPossibleIsEmptyOnANonZeroExit(@TempDir Path directory) throws Exception {
+        long before = totalStarts();
+
+        Optional<byte[]> result = TestGit.runIfPossible(directory, "rev-parse", "HEAD");
+
+        assertThat(result).isEmpty();
+        assertThat(totalStarts()).isEqualTo(before + 1);
+    }
+
+    private static long totalStarts() {
+        long total = GitStarts.unattributed();
+        for (int count : GitStarts.counts().values()) {
+            total += count;
+        }
+        for (int count : GitStarts.templates().values()) {
+            total += count;
+        }
+        return total;
     }
 
     private static void restoreProperty(String key, String previous) {

@@ -38,6 +38,11 @@ public final class GitStarts {
         return JVM.template(name, action);
     }
 
+    /** Adds one start to the current class; for starts that do not go through a launcher. */
+    public static void countStart() {
+        JVM.countStart();
+    }
+
     public static void enterClass(String className) {
         JVM.enterClass(className);
     }
@@ -106,7 +111,7 @@ public final class GitStarts {
             return unattributed;
         }
 
-        private synchronized void countStart() {
+        synchronized void countStart() {
             if (currentTemplate != null) {
                 templates.merge(currentTemplate, 1, Integer::sum);
             } else if (currentClass != null) {
