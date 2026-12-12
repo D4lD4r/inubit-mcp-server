@@ -208,7 +208,7 @@ the full build with the same test counts.
   the shutdown hook deletes them (plan review r2 minor 2: on Windows `Files.copy` keeps
   `FILE_ATTRIBUTE_READONLY`, so D-5's "become ordinary writable files" does not hold),
   shutdown hook that deletes the JVM's directory (FR-009). T020 passes.
-- [ ] T022 [US1] Before changing the harness, on `main` after IMC-45 is merged (it changes the
+- [X] T022 [US1] Before changing the harness, on `main` after IMC-45 is merged (it changes the
   constructor), list in `FEATURE/validation.md` section C every effect
   of the `ImportHarness` constructor's export beyond the workspace directory (audit records, the
   scripted launcher's call log, service state, files outside the workspace) and which tests observe
@@ -224,7 +224,7 @@ the full build with the same test counts.
   or module and plugin type, for the scripted launcher only, and to reproduce every effect listed in
   T022; a variant whose effects cannot be reproduced keeps the real export (name it in
   `validation.md`). The "through the launch" variants keep the real export. Add the seeded form
-  `ImportHarness.grpA(temp, seedName, seed)`: a template keyed by the variant's key plus the seed
+  `ImportHarness.grpA(temp, Seed)` (`Seed.of(name, body)`, with the shared `IMPORT_SEED`, `RESTORE_SEED`, `STEP_SEED`, `CHANGE_SET_SEED` constants and the package-private `byRealExport`): a template keyed by the variant's key plus the seed
   name holds the workspace after the seed callback (`repositoryFile`, `edit`,
   `exports.history.commitAll`) ran once on a real-export harness; a copy does not run the callback
   again (research D-5 "Seeded templates"). T022's test passes.
