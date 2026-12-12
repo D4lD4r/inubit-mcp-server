@@ -193,7 +193,7 @@ research D-5, D-6; plan "Template scope (C)"); every class keeps real git (FR-00
 **Independent Test**: `mvn -B -ntp test -Dtest='GitTemplatesTest,ImportHarnessTemplateTest'`, then
 the full build with the same test counts.
 
-- [ ] T020 [US1] Write failing tests `test/testsupport/GitTemplatesTest.java` for
+- [X] T020 [US1] Write failing tests `test/testsupport/GitTemplatesTest.java` for
   `data-model.md` Template repository (`GitTemplates.name`, `GitTemplates.directory`,
   `GitTemplates.preparation`, state): a template is prepared once per name per JVM, also when two
   threads ask at once; a failed preparation fails the asking test and is retried by the next; the
