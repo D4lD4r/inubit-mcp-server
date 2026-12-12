@@ -16,7 +16,6 @@ import de.dadecker.inubit.mcp.domain.model.RepositoryUpload;
 import de.dadecker.inubit.mcp.domain.model.ToolError;
 import de.dadecker.inubit.mcp.domain.model.ToolErrorException;
 import de.dadecker.inubit.mcp.domain.model.WorkspacePath;
-import de.dadecker.inubit.mcp.domain.port.VersionHistoryPort;
 import java.io.IOException;
 import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
@@ -49,7 +48,6 @@ class RepositoryStepTest {
     private static final GroupId GROUP = ImportHarness.DEV.group();
     private static final String OWNER = "jdoe";
     private static final String XSD = "application/x-xsd+xml";
-    private static final String XSL = "application/xslt+xml";
     private static final String A = "/Root/jdoe/xsd/a.xsd";
     private static final String B = "/Root/jdoe/xsd/b.xsd";
     private static final String C = "/Root/jdoe/xsl/c.xsl";
@@ -63,13 +61,7 @@ class RepositoryStepTest {
 
     @BeforeEach
     void exportRepository() throws IOException {
-        harness = ImportHarness.grpA(temp);
-        harness.repositoryFile("xsd/a.xsd", schema("a"), XSD);
-        harness.repositoryFile("xsd/b.xsd", schema("b"), XSD);
-        harness.repositoryFile("xsl/c.xsl", "<xsl:stylesheet version=\"2.0\" xmlns:xsl="
-            + "\"http://www.w3.org/1999/XSL/Transform\"/>\n", XSL);
-        harness.exports.history.commitAll("export dev/jdoe: repository",
-            Map.of(VersionHistoryPort.SERVER_STATE, GROUP.value()));
+        harness = ImportHarness.grpA(temp, ImportHarness.STEP_SEED);
         for (String path : List.of(A, B, C)) {
             node.putRepositoryFile(path, workspace(path));
         }

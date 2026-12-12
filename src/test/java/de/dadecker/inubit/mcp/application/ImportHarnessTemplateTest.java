@@ -162,6 +162,25 @@ class ImportHarnessTemplateTest {
     }
 
     @Test
+    void seedNamesThatCleaningWouldEqualKeepTheirOwnTemplates() throws Exception {
+        ImportHarness first = ImportHarness.grpA(dir("one"), ImportHarness.Seed.of("a b",
+            harness -> harness.write("marker.txt", "first")));
+        ImportHarness second = ImportHarness.grpA(dir("two"), ImportHarness.Seed.of("a_b",
+            harness -> harness.write("marker.txt", "second")));
+
+        assertThat(first.read("marker.txt")).isEqualTo("first");
+        assertThat(second.read("marker.txt")).isEqualTo("second");
+    }
+
+    @Test
+    void theSharedExportBytesCannotBeChangedByACaller() {
+        byte[] changed = ImportHarness.withoutEditMode();
+        changed[0] ^= 1;
+
+        assertThat(ImportHarness.withoutEditMode()).isNotEqualTo(changed);
+    }
+
+    @Test
     void aSeedThatWritesOutsideTheWorkspaceIsDetected() throws Exception {
         assertLeakDetected("stray-file", harness ->
             Files.writeString(harness.cliHome.resolve("stray.txt"), "x"),

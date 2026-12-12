@@ -14,7 +14,6 @@ import de.dadecker.inubit.mcp.domain.model.WorkspacePath;
 import de.dadecker.inubit.mcp.domain.model.WriteOutcome;
 import de.dadecker.inubit.mcp.domain.model.WritePolicy;
 import de.dadecker.inubit.mcp.domain.model.WritePreview;
-import de.dadecker.inubit.mcp.domain.port.VersionHistoryPort;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -77,12 +76,8 @@ class RepositoryRestoreTest {
 
     @BeforeEach
     void setUp() throws IOException {
-        harness = ImportHarness.grpA(temp);
+        harness = ImportHarness.grpA(temp, ImportHarness.RESTORE_SEED);
         harness.confirmation = WritePolicy.Confirmation.SERVER;
-        harness.repositoryFile("xsd/a.xsd", schema("a"), "application/x-xsd+xml");
-        harness.repositoryFile("xsd/c.xsd", schema("c"), "application/x-xsd+xml");
-        harness.exports.history.commitAll("export dev/jdoe: repository",
-            Map.of(VersionHistoryPort.SERVER_STATE, ImportHarness.DEV.group().value()));
         node.putRepositoryFile(A, schema("a"));
         node.putRepositoryFile(C, schema("c"));
         service = harness.repositoryWrite(ImportHarness.DEV, true).service();

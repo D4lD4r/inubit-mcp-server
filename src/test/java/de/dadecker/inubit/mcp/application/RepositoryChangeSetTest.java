@@ -42,7 +42,6 @@ class RepositoryChangeSetTest {
     private static final GroupId GROUP = ImportHarness.DEV.group();
     private static final String OWNER = "jdoe";
     private static final String XSD = "application/x-xsd+xml";
-    private static final String XSL = "application/xslt+xml";
     private static final int MIB = 1024 * 1024;
 
     @TempDir
@@ -53,15 +52,8 @@ class RepositoryChangeSetTest {
 
     @BeforeEach
     void exportRepository() throws IOException {
-        harness = ImportHarness.grpA(temp);
-        reference("Module-0001", "/Root/jdoe/xsd/a.xsd");
-        reference("Module-0005", "/Root/jdoe/xsl/c.xsl");
-        harness.repositoryFile("xsd/a.xsd", schema("<xs:include schemaLocation=\"b.xsd\"/>"), XSD);
-        harness.repositoryFile("xsd/b.xsd", schema(""), XSD);
-        harness.repositoryFile("xsl/c.xsl", "<xsl:stylesheet version=\"2.0\" xmlns:xsl="
-            + "\"http://www.w3.org/1999/XSL/Transform\"/>\n", XSL);
-        harness.repositoryFile("other/d.xsd", schema(""), XSD);
-        exported = serverState();
+        harness = ImportHarness.grpA(temp, ImportHarness.CHANGE_SET_SEED);
+        exported = harness.exports.git("rev-parse", "HEAD").strip();
     }
 
     // --- helpers -----------------------------------------------------------------------------

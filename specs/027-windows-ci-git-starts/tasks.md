@@ -228,7 +228,7 @@ the full build with the same test counts.
   name holds the workspace after the seed callback (`repositoryFile`, `edit`,
   `exports.history.commitAll`) ran once on a real-export harness; a copy does not run the callback
   again (research D-5 "Seeded templates"). T022's test passes.
-- [ ] T024 [US1] Convert the class-level seeds (FR-001, plan "Template scope (C)"): the
+- [X] T024 [US1] Convert the class-level seeds (FR-001, plan "Template scope (C)"): the
   `@BeforeEach` of `test/application/RepositoryImportTest.java`,
   `test/application/RepositoryImportFailureTest.java`, `test/application/RepositoryRestoreTest.java`,
   `test/application/RepositoryStepTest.java` and `test/application/RepositoryChangeSetTest.java` take

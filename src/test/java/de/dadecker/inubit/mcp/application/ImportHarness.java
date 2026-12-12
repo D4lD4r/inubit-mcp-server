@@ -176,10 +176,12 @@ public final class ImportHarness {
         String templateName(Seed seed) {
             MessageDigest digest = sha256();
             digest.update(fixture);
-            for (String part : new String[] {owner, diagramGroup, module, pluginType}) {
+            for (String part : new String[] {owner, diagramGroup, module, pluginType,
+                seed == null ? null : seed.name()}) {
                 digest.update(("\0" + part).getBytes(StandardCharsets.UTF_8));
             }
             String name = "import-" + HexFormat.of().formatHex(digest.digest(), 0, 16);
+            // the digest holds the raw seed name; the suffix only makes the directory readable
             return seed == null ? name
                 : name + "-" + seed.name().replaceAll("[^A-Za-z0-9._-]", "_");
         }
@@ -401,10 +403,11 @@ public final class ImportHarness {
 
     /**
      * {@code grp-a.zip} with {@code Workflow-0002} no longer in edit mode. Built once: zipping
-     * stamps the current time, and equal bytes keep the template of {@link #grpA(Path)}.
+     * stamps the current time, and equal bytes keep the template of {@link #grpA(Path)}. Every
+     * call returns a copy, so a caller cannot change the shared bytes.
      */
     public static byte[] withoutEditMode() {
-        return WithoutEditMode.BYTES;
+        return WithoutEditMode.BYTES.clone();
     }
 
     private static final class WithoutEditMode {
