@@ -7,15 +7,22 @@ Worktree `/Users/dadecker/Development/Privat/inubit-mcp-server-027c`.
 Spec `specs/027-windows-ci-git-starts/spec.md` @ `0172ccce`; plan and tasks on `main`
 (`specs/027-windows-ci-git-starts/plan.md`, `tasks.md`).
 
-Progress: no task done yet. Next: T020.
+Progress: T020 – T024 done (reviews `reviews/T020-r1.md` … `T024-r1.md`), T025 in progress.
+
+**Running now (2026-12-13 00:07 CET):** full `mvn -B -ntp clean verify` for T025 in the worktree, expected ~15 min.
+Log: `/private/tmp/claude-502/s/536439399141/scratchpad/T025-build.log` (session scratchpad).
 
 ## Done since last handoff
 - Claim with read-back, plan comment, M3.
 - tasks.md T021 amended with plan review r2 minor 2 (clear the read-only flag on copies and before
-  the shutdown-hook delete).
+  the shutdown-hook delete); T021 and T023 lines reworded to the API the tests fix.
+- T020 `GitTemplatesTest`, T021 `GitTemplates`, T022 inventory (validation.md section C) and
+  `ImportHarnessTemplateTest`, T023 `ImportHarness` from templates with seeded form
+  `grpA(temp, Seed)` and shared seeds, T024 five `@BeforeEach` converted (−11 git starts per test).
 
 ## Next step
-T020 via `d4ld4r-speckit-duo:implement` (implementer → task-reviewer), one commit and push per task.
+Finish T025 (full build: unit 11848 / serial 18 / integration 4 locally, skipped 62; FR-009 check),
+then T026 (validation.md section C, PR CI Linux and Windows).
 
 ## Open questions
 - None.
