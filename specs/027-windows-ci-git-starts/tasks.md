@@ -111,7 +111,7 @@ Paths below: `test/` = `src/test/java/de/dadecker/inubit/mcp/`, `main/` =
   jobs of `.github/workflows/ci.yml` (research D-3: `tail -n +1 target/git-starts/*.txt` on Linux,
   the `Get-ChildItem … Get-Content` form in pwsh on Windows; a missing directory prints a line and
   does not fail the job).
-- [ ] T012 [US4] Measure the baseline on unchanged tests and unchanged `GitCli`, on `main` after
+- [X] T012 [US4] Measure the baseline on unchanged tests and unchanged `GitCli`, on `main` after
   IMC-45 and IMC-47 are merged (research D-4, D-13 step 1): a local `mvn -B -ntp clean verify` and the CI run of Mandate A's pull request on
   both jobs. Record in `FEATURE/validation.md` "Baseline before any change": git starts per class
   and per template of every test JVM of the three runs (both platforms), tests run and skipped per
