@@ -28,6 +28,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import de.dadecker.inubit.mcp.testsupport.TestGit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -409,20 +410,7 @@ class DeploySecretLeakTest {
         }
 
         static String objects(Path root) throws IOException {
-            ProcessBuilder builder = new ProcessBuilder("git", "-C", root.toString(), "cat-file",
-                "--batch-all-objects", "--batch").redirectErrorStream(true);
-            builder.environment().put("GIT_CONFIG_NOSYSTEM", "1");
-            builder.environment().put("GIT_CONFIG_GLOBAL", "/dev/null");
-            Process git = builder.start();
-            git.getOutputStream().close();
-            byte[] out = git.getInputStream().readAllBytes();
-            try {
-                git.waitFor();
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw new IllegalStateException(e);
-            }
-            return new String(out, StandardCharsets.ISO_8859_1);
+            return TestGit.runBytes(root, "cat-file", "--batch-all-objects", "--batch").output();
         }
     }
 }

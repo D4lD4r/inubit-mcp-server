@@ -17,9 +17,7 @@ import de.dadecker.inubit.mcp.application.ImportService;
 import de.dadecker.inubit.mcp.domain.model.ImportScope;
 import de.dadecker.inubit.mcp.domain.model.WriteOutcome;
 import de.dadecker.inubit.mcp.infra.SecretScrubber;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -29,6 +27,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import de.dadecker.inubit.mcp.testsupport.TestGit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -321,23 +320,10 @@ class ImportSecretLeakTest {
 
     /** Every object of the history, decompressed ({@code git cat-file --batch-all-objects}). */
     private static String historyObjects(Path root) throws IOException {
-        ProcessBuilder builder = new ProcessBuilder("git", "-C", root.toString(), "cat-file",
-            "--batch-all-objects", "--batch").redirectErrorStream(true);
-        builder.environment().put("GIT_CONFIG_NOSYSTEM", "1");
-        builder.environment().put("GIT_CONFIG_GLOBAL", "/dev/null");
-        Process git = builder.start();
-        git.getOutputStream().close();
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        try (InputStream in = git.getInputStream()) {
-            in.transferTo(out);
-        }
-        try {
-            assertThat(git.waitFor()).isZero();
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException(e);
-        }
-        return out.toString(StandardCharsets.ISO_8859_1);
+        TestGit.Result objects = TestGit.runBytes(root, "cat-file", "--batch-all-objects",
+            "--batch");
+        assertThat(objects.exitCode()).isZero();
+        return objects.output();
     }
 
     /** This JVM's import directories ({@code inubit-mcp-export-<profile>-<pid>-<random>}). */

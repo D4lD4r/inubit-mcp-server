@@ -3,10 +3,10 @@ package de.dadecker.inubit.mcp.security;
 import de.dadecker.inubit.mcp.security.IdentifierLists.Kind;
 import de.dadecker.inubit.mcp.security.IdentifierLists.Parsed;
 import de.dadecker.inubit.mcp.security.IdentifierLists.Rule;
+import de.dadecker.inubit.mcp.testsupport.TestGit;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -17,7 +17,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
@@ -149,34 +148,13 @@ final class IdentifierScanner {
     }
 
     private static Optional<List<String>> gitFiles(Path root) throws IOException {
-        Process process;
-        try {
-            process = new ProcessBuilder(
-                    "git", "ls-files", "-z", "--cached", "--others", "--exclude-standard")
-                .directory(root.toFile())
-                .redirectError(ProcessBuilder.Redirect.DISCARD)
-                .start();
-        } catch (IOException e) {
-            return Optional.empty();
-        }
-        byte[] output;
-        try (InputStream in = process.getInputStream()) {
-            output = in.readAllBytes();
-        }
-        try {
-            if (!process.waitFor(60, TimeUnit.SECONDS)) {
-                process.destroyForcibly();
-                throw new IOException("git ls-files timed out");
-            }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IOException("interrupted while listing files", e);
-        }
-        if (process.exitValue() != 0) {
+        Optional<byte[]> output = TestGit.runIfPossible(root, "ls-files", "-z", "--cached",
+            "--others", "--exclude-standard");
+        if (output.isEmpty()) {
             return Optional.empty();
         }
         List<String> files = new ArrayList<>();
-        for (String name : new String(output, StandardCharsets.UTF_8).split("\0")) {
+        for (String name : new String(output.get(), StandardCharsets.UTF_8).split("\0")) {
             if (!name.isEmpty()) {
                 files.add(name);
             }

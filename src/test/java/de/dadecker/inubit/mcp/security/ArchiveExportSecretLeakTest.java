@@ -45,6 +45,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import java.util.zip.GZIPInputStream;
+import de.dadecker.inubit.mcp.testsupport.TestGit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -407,19 +408,7 @@ class ArchiveExportSecretLeakTest {
     }
 
     /** Runs the system git in the workspace (no system or global configuration). */
-    private String git(String... arguments) throws IOException, InterruptedException {
-        List<String> command = new ArrayList<>(List.of("git", "-C", workspace.toString()));
-        command.addAll(List.of(arguments));
-        ProcessBuilder builder = new ProcessBuilder(command).redirectErrorStream(true);
-        builder.environment().put("GIT_CONFIG_NOSYSTEM", "1");
-        builder.environment().put("GIT_CONFIG_GLOBAL", "/dev/null");
-        Process git = builder.start();
-        git.getOutputStream().close();
-        String out;
-        try (InputStream in = git.getInputStream()) {
-            out = new String(in.readAllBytes(), StandardCharsets.UTF_8);
-        }
-        assertThat(git.waitFor()).as(String.join(" ", command) + ": " + out).isZero();
-        return out;
+    private String git(String... arguments) {
+        return TestGit.run(workspace, arguments);
     }
 }

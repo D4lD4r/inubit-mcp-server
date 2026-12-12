@@ -436,6 +436,9 @@
                 <configuration>
                     <groups>${surefire.groups}</groups>
                     <excludedGroups>${surefire.excludedGroups}</excludedGroups>
+                    <systemPropertyVariables>
+                        <gitStarts.run>unit</gitStarts.run>
+                    </systemPropertyVariables>
                 </configuration>
                 <!-- @Tag("serial") tests (time budgets, large volumes) run on their own in one JVM
                      after the others, so that parallel forks (-DforkCount, used by the Windows CI
@@ -452,6 +455,9 @@
                             <groups>serial</groups>
                             <excludedGroups>live,live-store</excludedGroups>
                             <failIfNoSpecifiedTests>false</failIfNoSpecifiedTests>
+                            <systemPropertyVariables>
+                                <gitStarts.run>serial</gitStarts.run>
+                            </systemPropertyVariables>
                         </configuration>
                     </execution>
                 </executions>
@@ -464,6 +470,7 @@
                     <systemPropertyVariables>
                         <project.version>${project.version}</project.version>
                         <project.jar>${project.build.directory}/${project.build.finalName}.jar</project.jar>
+                        <gitStarts.run>integration</gitStarts.run>
                     </systemPropertyVariables>
                 </configuration>
                 <executions>

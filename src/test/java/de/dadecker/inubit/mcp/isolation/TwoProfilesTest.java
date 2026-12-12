@@ -42,6 +42,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import de.dadecker.inubit.mcp.testsupport.TestGit;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -372,18 +373,8 @@ class TwoProfilesTest {
             "HEAD")).isEqualTo("1\n");
     }
 
-    private static String git(Path workspace, String... arguments) throws IOException,
-        InterruptedException {
-        List<String> command = new ArrayList<>(List.of("git", "-C", workspace.toString()));
-        command.addAll(List.of(arguments));
-        ProcessBuilder builder = new ProcessBuilder(command).redirectErrorStream(true);
-        builder.environment().put("GIT_CONFIG_NOSYSTEM", "1");
-        builder.environment().put("GIT_CONFIG_GLOBAL", "/dev/null");
-        Process process = builder.start();
-        String output = new String(process.getInputStream().readAllBytes(),
-            StandardCharsets.UTF_8);
-        assertThat(process.waitFor()).as(output).isZero();
-        return output;
+    private static String git(Path workspace, String... arguments) {
+        return TestGit.run(workspace, arguments);
     }
 
     @Test
