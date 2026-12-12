@@ -10,12 +10,14 @@ plan/tasks @ `4d8a491f` (approved, `reviews/plan-r2.md`). Task range T013 – T0
 
 ## Done since last handoff
 - Claim with read-back, plan comment, M3.
-- T013 – T017 approved by independent task reviewers and pushed (`118a25d5`, `f7fd27b4`, `ee19fc7c`,
-  `616f5925`, 9d8b5f00); review files `specs/027-windows-ci-git-starts/reviews/T013-r1.md` … `T017-r1.md`.
+- T013 – T018 approved by independent task reviewers and pushed; review files
+  `specs/027-windows-ci-git-starts/reviews/T013-r1.md` … `T018-r1.md`.
+- Full `mvn -B -ntp clean verify` at `402fab03`: exit 0, 11:15 min, 11855 (62 skipped) / 18 / 4.
+- PR #131 (https://github.com/D4lD4r/inubit-mcp-server/pull/131) opened.
 
 ## Next step
-**Running now (2026-12-12 22:06 CET): T018 full build `mvn -B -ntp clean verify` in the worktree, expected ~15 min
-(until about 22:22).** No signal after that → treat the build as stalled. Then T018 review, T019, PR.
+**Waiting now (2026-12-12 22:19 CET): CI of PR #131 (Linux build ~9 min, Windows ~20 min, until about
+22:44).** Then T019 (after counts and CI times in `validation.md` section B), M4.
 
 ## Open questions
 - None.
