@@ -129,7 +129,7 @@ failures (FR-008, FR-010 – FR-013; research D-10 – D-12; data-model "Read of
 
 **Independent Test**: quickstart §2b on Linux and in the Windows CI job.
 
-- [ ] T013 [US5] Confirm in the git 2.32 documentation (`git-cat-file`, `git-rev-list` options of
+- [X] T013 [US5] Confirm in the git 2.32 documentation (`git-cat-file`, `git-rev-list` options of
   `git log`) that `cat-file --batch` answers `<object> missing` / `<object> ambiguous` as research
   D-10 assumes and that `--ignore-missing` exists with the meaning D-11 uses; record the result
   in one line each under D-10 and D-11 in `FEATURE/research.md`. If either is missing in 2.32:

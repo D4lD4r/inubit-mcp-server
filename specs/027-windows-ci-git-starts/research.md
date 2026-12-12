@@ -279,6 +279,7 @@ decision table is in `plan.md`.
   `git show <commit>:<path>` (one start, but a directory prints a tree listing and a missing path or
   commit is known only from git's error text); keeping `-e` and combining `-t` with `blob` (two
   starts instead of one).
+- **Confirmed for git 2.32 (T013)**: `Documentation/git-cat-file.txt` and `builtin/cat-file.c` at tag v2.32.0 document and print `<object> SP missing LF` and `<object> SP ambiguous LF` for `--batch`.
 
 ## D-11 `lastServerState` and `localChanges` in one git start
 
@@ -307,6 +308,7 @@ decision table is in `plan.md`.
 - **Alternatives considered**: reusing the answer of an earlier `rev-parse`/`log` until the next
   write (not allowed: FR-011, the history can change outside the server); parsing git's error text
   of a failing `log` on an unborn `HEAD` (depends on git's wording and language).
+- **Confirmed for git 2.32 (T013)**: `Documentation/rev-list-options.txt` at tag v2.32.0, included by `git-log.txt`, lists `--ignore-missing` ("Upon seeing an invalid object name in the input, pretend as if the bad input was not given"), the meaning D-11 uses.
 
 ## D-12 No reuse store in `GitCli` (FR-011, FR-012)
 
