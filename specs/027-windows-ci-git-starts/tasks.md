@@ -58,7 +58,7 @@ Paths below: `test/` = `src/test/java/de/dadecker/inubit/mcp/`, `main/` =
 
 **Independent Test**: `mvn -B -ntp clean verify`, then `target/git-starts/*.txt` as in quickstart §1.
 
-- [ ] T002 [US4] Write failing tests `test/testsupport/GitStartsTest.java` for the counts of
+- [X] T002 [US4] Write failing tests `test/testsupport/GitStartsTest.java` for the counts of
   `data-model.md` Git start count (`GitStarts.run`, `GitStarts.pid`, `GitStarts.counts`,
   `GitStarts.templates`, `GitStarts.unattributed`): the counted launcher counts each `launch` and
   delegates unchanged; a start is added to the current class; `GitStarts.template(name)` attributes
