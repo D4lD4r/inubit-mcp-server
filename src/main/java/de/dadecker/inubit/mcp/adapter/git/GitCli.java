@@ -270,11 +270,8 @@ public final class GitCli implements VersionHistoryPort {
     public Optional<String> lastServerState(GroupId group, String path) {
         Objects.requireNonNull(group, "group");
         String pathspec = checkPath(path);
-        if (!hasCommits()) {
-            return Optional.empty();
-        }
-        String output = run("log", "--format=%H" + FIELD + "%s" + FIELD + "%(trailers:key="
-            + SERVER_STATE + ",valueonly,separator=%x1d)" + RECORD, "--", pathspec);
+        String output = logOfHead("--format=%H" + FIELD + "%s" + FIELD + "%(trailers:key="
+            + SERVER_STATE + ",valueonly,separator=%x1d)" + RECORD, "HEAD", "--", pathspec);
         String exportPrefix = "export " + group.value() + "/";
         for (String record : output.split(RECORD_CHAR)) {
             // not strip(): the separators count as white space in Java
@@ -308,12 +305,9 @@ public final class GitCli implements VersionHistoryPort {
     public List<LocalChange> localChanges(GroupId group, String subtree) {
         Objects.requireNonNull(group, "group");
         String pathspec = checkPath(subtree);
-        if (!hasCommits()) {
-            return List.of();
-        }
-        String output = run("log", "--format=" + RECORD + "%H" + FIELD + "%s" + FIELD
+        String output = logOfHead("--format=" + RECORD + "%H" + FIELD + "%s" + FIELD
             + "%(trailers:key=" + SERVER_STATE + ",valueonly,separator=%x1d)" + FIELD,
-            "--name-status", "-z", "--no-renames", "--", pathspec);
+            "--name-status", "-z", "--no-renames", "HEAD", "--", pathspec);
         Map<String, String> newestStatus = new LinkedHashMap<>();
         Map<String, Boolean> newestIsState = new HashMap<>();
         Map<String, String> states = new HashMap<>();
@@ -460,6 +454,25 @@ public final class GitCli implements VersionHistoryPort {
         String output = run("diff", "--name-status", "-z", "--no-renames", from, "HEAD", "--",
             pathspec);
         return parseNameStatus(output);
+    }
+
+    /**
+     * One {@code git log --ignore-missing <options> HEAD -- <pathspec>} start (research D-11): an
+     * unborn {@code HEAD} is ignored and answers empty. Only after a non-zero exit does
+     * {@code rev-parse --verify -q HEAD} decide: no commit means empty, otherwise the failure of
+     * the {@code log} is thrown as {@code run} would throw it.
+     */
+    private String logOfHead(String... options) {
+        List<String> arguments = new ArrayList<>(List.of("log", "--ignore-missing"));
+        arguments.addAll(Arrays.asList(options));
+        Completed done = start(new byte[0], arguments.toArray(String[]::new));
+        if (done.exitValue() == 0) {
+            return new String(done.stdout().bytes(), StandardCharsets.UTF_8);
+        }
+        if (!hasCommits()) {
+            return "";
+        }
+        throw failed(done);
     }
 
     private boolean hasCommits() {

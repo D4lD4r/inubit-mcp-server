@@ -166,7 +166,7 @@ failures (FR-008, FR-010 – FR-013; research D-10 – D-12; data-model "Read of
   non-blob types, non-zero exit before and after the commit line, and short content; paths with a
   line feed or carriage return keep the three starts. `checkCommit`, `checkPath` and the public
   signature stay; update the Javadoc of `show`. T014 and T015's `show` cases pass.
-- [ ] T017 [US5] Implement `lastServerState` and `localChanges` with one
+- [X] T017 [US5] Implement `lastServerState` and `localChanges` with one
   `git log --ignore-missing … HEAD -- <pathspec>` start in `main/adapter/git/GitCli.java` as
   research D-11 describes (fallback `rev-parse --verify -q HEAD` only after a non-zero exit;
   otherwise today's failure unchanged; a timeout thrown at once). Writes, `status` and

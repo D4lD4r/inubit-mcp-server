@@ -2478,6 +2478,8 @@ T016 and T017.
 
 After T016: `showTakesOneGitStart` passes (3 -> 1); a path with a line feed or carriage return keeps 3 starts (`aPathWithALineFeedOrCarriageReturnKeepsTheThreeStarts`). The two `lastServerState`/`localChanges` rows still fail until T017.
 
+After T017: `lastServerState` and `localChanges` take 1 start in a repository with commits (2 -> 1) and on an unborn `HEAD` (1), and 2 on a directory that is no repository (accepted, D-11); `GitCliStartsTest` and `GitCliTest` pass.
+
 ## Template copies (C)
 
 Owner: Mandate C.
