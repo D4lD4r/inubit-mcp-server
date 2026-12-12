@@ -71,7 +71,7 @@ Paths below: `test/` = `src/test/java/de/dadecker/inubit/mcp/`, `main/` =
   runs `git` with the same argument array, environment and output handling the call sites use today,
   and returns git's output. Then implement `test/testsupport/TestGit.java` (research D-1) so that
   they pass.
-- [ ] T005 [US4] Write failing tests `test/testsupport/GitStartsReportTest.java` for the report
+- [X] T005 [US4] Write failing tests `test/testsupport/GitStartsReportTest.java` for the report
   format of research D-2: first line naming what is counted and that git starts of `GitCli`
   instances built by production `Wiring` are not counted; one line per executed class sorted by
   name, classes with 0 included; one `template:<name>` line per template; file name
