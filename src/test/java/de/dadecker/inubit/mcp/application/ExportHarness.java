@@ -22,6 +22,8 @@ import de.dadecker.inubit.mcp.domain.port.InventoryPort;
 import de.dadecker.inubit.mcp.testing.FakeVersionDetection;
 import de.dadecker.inubit.mcp.testing.MutableClock;
 import de.dadecker.inubit.mcp.testing.PrivateFiles;
+import de.dadecker.inubit.mcp.testsupport.GitStarts;
+import de.dadecker.inubit.mcp.testsupport.TestGit;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -69,7 +71,7 @@ public final class ExportHarness {
     public ExportHarness(Path root) {
         this.root = root;
         SystemProcessLauncher system = new SystemProcessLauncher();
-        this.history = new GitCli(root, "acme", system::launch,
+        this.history = new GitCli(root, "acme", GitStarts.counting(system::launch),
             Map.of("PATH", System.getenv().getOrDefault("PATH", "/usr/bin")),
             PrivateFiles.forHost());
     }
@@ -205,24 +207,7 @@ public final class ExportHarness {
 
     /** Plain git (outside the classes under test), failing the test on a non-zero exit. */
     public String git(String... arguments) {
-        List<String> command = new ArrayList<>(List.of("git", "-C", root.toString()));
-        command.addAll(List.of(arguments));
-        try {
-            ProcessBuilder builder = new ProcessBuilder(command).redirectErrorStream(true);
-            builder.environment().put("GIT_CONFIG_NOSYSTEM", "1");
-            builder.environment().put("GIT_CONFIG_GLOBAL", "/dev/null");
-            Process process = builder.start();
-            String output = new String(process.getInputStream().readAllBytes(),
-                StandardCharsets.UTF_8);
-            assertThat(process.waitFor()).as("git %s: %s", String.join(" ", arguments), output)
-                .isZero();
-            return output;
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException(e);
-        }
+        return TestGit.run(root, arguments);
     }
 
     /** {@code fixture} with the text of entry {@code entry} rewritten. */
