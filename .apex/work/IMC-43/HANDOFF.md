@@ -7,10 +7,11 @@ Worktree `/Users/dadecker/Development/Privat/inubit-mcp-server-027c`.
 Spec `specs/027-windows-ci-git-starts/spec.md` @ `0172ccce`; plan and tasks on `main`
 (`specs/027-windows-ci-git-starts/plan.md`, `tasks.md`).
 
-Progress: T020 – T024 done (reviews `reviews/T020-r1.md` … `T024-r1.md`), T025 in progress.
+Progress: T020 – T025 done (reviews `reviews/T020-r1.md` … `T025-r1.md`), T026 in progress.
+PR #132 (https://github.com/D4lD4r/inubit-mcp-server/pull/132).
 
-**Running now (2026-12-13 00:07 CET):** full `mvn -B -ntp clean verify` for T025 in the worktree, expected ~15 min.
-Log: `/private/tmp/claude-502/s/536439399141/scratchpad/T025-build.log` (session scratchpad).
+**Running now (2026-12-13 00:23 CET):** CI of PR #132 (Linux and Windows jobs), expected ~45 min; T026 reads it.
+Local "after" git-start reports saved at `/private/tmp/claude-502/s/536439399141/scratchpad/git-starts-after/`.
 
 ## Done since last handoff
 - Claim with read-back, plan comment, M3.
@@ -18,11 +19,12 @@ Log: `/private/tmp/claude-502/s/536439399141/scratchpad/T025-build.log` (session
   the shutdown-hook delete); T021 and T023 lines reworded to the API the tests fix.
 - T020 `GitTemplatesTest`, T021 `GitTemplates`, T022 inventory (validation.md section C) and
   `ImportHarnessTemplateTest`, T023 `ImportHarness` from templates with seeded form
-  `grpA(temp, Seed)` and shared seeds, T024 five `@BeforeEach` converted (−11 git starts per test).
+  `grpA(temp, Seed)` and shared seeds, T024 five `@BeforeEach` converted (−11 git starts per test). T025 full build green:
+  unit 11848 / serial 18 / integration 4, 62 skipped, 13:32 min; nothing outside `target/`.
 
 ## Next step
-Finish T025 (full build: unit 11848 / serial 18 / integration 4 locally, skipped 62; FR-009 check),
-then T026 (validation.md section C, PR CI Linux and Windows).
+T026: record local git starts after vs. Mandate A's before per class, templates per JVM, and the CI
+runs of PR #132 in validation.md section C; then M4 when the head's checks are green.
 
 ## Open questions
 - None.
