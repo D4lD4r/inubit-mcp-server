@@ -201,9 +201,9 @@ the full build with the same test counts.
   `git status`); two copies are independent (a commit in one is not in the other); the template is
   unchanged after a test commits in its copy; a copy can be deleted on Windows (no read-only
   files); the preparation's git starts count on `template:<name>`.
-- [ ] T021 [US1] Implement `test/testsupport/GitTemplates.java` (research D-5): directory
+- [X] T021 [US1] Implement `test/testsupport/GitTemplates.java` (research D-5): directory
   `target/git-templates/<pid>-<random>/<name>/`, preparation through `GitStarts.template(name, …)`
-  with real git, `copy(name, target)` with `Files.walk`/`Files.copy` without `COPY_ATTRIBUTES`,
+  with real git, `copy(name, preparation, target)` (first preparation for a name wins) with `Files.walk`/`Files.copy` without `COPY_ATTRIBUTES`,
   clearing the read-only flag explicitly on every copied file and on the template's files before
   the shutdown hook deletes them (plan review r2 minor 2: on Windows `Files.copy` keeps
   `FILE_ATTRIBUTE_READONLY`, so D-5's "become ordinary writable files" does not hold),

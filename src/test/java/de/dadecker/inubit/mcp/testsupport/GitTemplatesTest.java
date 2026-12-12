@@ -140,16 +140,19 @@ class GitTemplatesTest {
         Path copy = Files.createDirectory(temp.resolve("copy"));
         GitTemplates.copy(name, GitTemplatesTest::prepareRepository, copy);
         Path template = GitTemplates.directory(name);
+        assertThat(template.toString().replace('\\', '/'))
+            .contains("/target/git-templates/" + ProcessHandle.current().pid() + "-");
         Map<String, String> filesBefore = filesOutsideGit(template);
         String logBefore = TestGit.run(template, "log", LOG_FORMAT);
-        String statusBefore = TestGit.run(template, "status", "--porcelain=v1");
+        String statusBefore = TestGit.run(template, "--no-optional-locks", "status", "--porcelain=v1");
 
         Files.writeString(copy.resolve("a.txt"), "changed in the copy");
         commitAll(copy, "commit in the copy");
 
         assertThat(filesOutsideGit(template)).isEqualTo(filesBefore);
         assertThat(TestGit.run(template, "log", LOG_FORMAT)).isEqualTo(logBefore);
-        assertThat(TestGit.run(template, "status", "--porcelain=v1")).isEqualTo(statusBefore);
+        assertThat(TestGit.run(template, "--no-optional-locks", "status", "--porcelain=v1"))
+            .isEqualTo(statusBefore);
     }
 
     @Test
@@ -189,7 +192,7 @@ class GitTemplatesTest {
     }
 
     /**
-     * A repository with two commits (subject, body and trailer), one edited tracked file and one
+     * A repository with one commit (subject, body and trailer), one edited tracked file and one
      * untracked file. Exactly {@link #PREPARATION_GIT_STARTS} git starts (init, add, commit).
      */
     private static void prepareRepository(Path directory) throws IOException {
