@@ -37,7 +37,6 @@ class GitStartsReportTest {
         state.enterClass("test.BClass");
         state.enterClass("test.AClass");
         state.enterClass("test.QuietClass");
-        state.counting(spec -> null).launch(null);
         state.enterClass("test.BClass");
         state.counting(spec -> null).launch(null);
         state.counting(spec -> null).launch(null);

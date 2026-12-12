@@ -78,7 +78,7 @@ Paths below: `test/` = `src/test/java/de/dadecker/inubit/mcp/`, `main/` =
   `target/git-starts/<run>-<pid>.txt`; two consecutive closes of the root context in one JVM (surefire
   with `reuseForks`, research D-2) leave one complete file with the counts of both classes, neither
   two files nor only the second class.
-- [ ] T006 [US4] Implement `test/testsupport/GitStartsReport.java` and
+- [X] T006 [US4] Implement `test/testsupport/GitStartsReport.java` and
   `test/testsupport/GitStartsExtension.java` (research D-2: `beforeAll` registers the class with
   0 and makes it current; a closeable resource in the root store rewrites the whole report from the
   JVM-wide `GitStarts` state at every close of the root context — with `reuseForks` surefire may

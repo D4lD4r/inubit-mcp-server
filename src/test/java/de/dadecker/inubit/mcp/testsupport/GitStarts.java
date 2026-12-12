@@ -43,6 +43,10 @@ public final class GitStarts {
         JVM.countStart();
     }
 
+    static Counts state() {
+        return JVM;
+    }
+
     public static void enterClass(String className) {
         JVM.enterClass(className);
     }
