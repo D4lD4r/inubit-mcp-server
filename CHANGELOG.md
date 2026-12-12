@@ -7,6 +7,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-12
+
+Feature 028: imports and deployments no longer fail when StartCLI imports the archive but
+prints no readable import protocol; they are judged by their verify re-export.
+
 ### Fixed
 
 - `import_artifacts`, `set_active`, `restore_backup`, `deploy_release` and the restore of a
@@ -1600,7 +1605,8 @@ First public release.
 - Version-specific REST and StartCLI adapters; an offline test suite with recorded fixtures.
 - Migration guide for configuration files of the earlier `stages`/`servers` format.
 
-[Unreleased]: https://github.com/D4lD4r/inubit-mcp-server/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/D4lD4r/inubit-mcp-server/compare/v0.11.1...HEAD
+[0.11.1]: https://github.com/D4lD4r/inubit-mcp-server/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/D4lD4r/inubit-mcp-server/compare/v0.10.2...v0.11.0
 [0.10.2]: https://github.com/D4lD4r/inubit-mcp-server/compare/v0.10.1...v0.10.2
 [0.10.1]: https://github.com/D4lD4r/inubit-mcp-server/compare/v0.10.0...v0.10.1
