@@ -239,7 +239,7 @@ the full build with the same test counts.
   seeded commit id with one `rev-parse HEAD`. No test method, assertion or time threshold changes;
   each class passes alone, and its local git starts (counter of Mandate A) drop by the seed's starts
   per test.
-- [ ] T025 [US2] Run the full build: the 29 classes marked "template copy" in `plan.md` pass,
+- [X] T025 [US2] Run the full build: the 29 classes marked "template copy" in `plan.md` pass,
   24 without a change to their own code and the five of T024 with only their `@BeforeEach` changed, their assertions and time thresholds unchanged (FR-005; the
   serial `RepositoryImportTimingTest` measures its step with real git as before); tests run and
   skipped per run equal Mandate A's baseline (SC-004); nothing is written outside `target/` and the

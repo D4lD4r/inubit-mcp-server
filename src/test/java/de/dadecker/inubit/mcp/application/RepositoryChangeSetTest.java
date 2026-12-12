@@ -68,13 +68,6 @@ class RepositoryChangeSetTest {
             + "</xs:schema>\n";
     }
 
-    /** Lets module {@code module} name {@code repositoryPath} by URI. */
-    private void reference(String module, String repositoryPath) {
-        harness.edit(harness.moduleDirectory(module) + "/module.xml", "</Properties>",
-            "<Property name=\"x.repository\">inubitrepository:" + repositoryPath
-                + "</Property></Properties>");
-    }
-
     /** Commits the workspace as a verified server state of the group, as an export does. */
     private String serverState() {
         harness.exports.history.commitAll("export dev/jdoe: repository",
