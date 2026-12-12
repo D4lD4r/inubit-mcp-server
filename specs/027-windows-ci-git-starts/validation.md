@@ -2480,6 +2480,56 @@ After T016: `showTakesOneGitStart` passes (3 -> 1); a path with a line feed or c
 
 After T017: `lastServerState` and `localChanges` take 1 start in a repository with commits (2 -> 1) and on an unborn `HEAD` (1), and 2 on a directory that is no repository (accepted, D-11); `GitCliStartsTest` and `GitCliTest` pass.
 
+### After (T019, CI of pull request #131, head `f3ed7e4e`)
+
+CI run 49029450026 of PR #131 (head `f3ed7e4e`): jobs `build` (Linux) and `windows`, both success, all checks passed. Earlier Windows run 49027582219 was red: test-only `AccessDenied` in `GitCliStartsTest` on read-only git objects, fixed in `f3ed7e4e` (T014); its Linux job was green.
+
+Git starts per call (same local test as "Before", now passing, also green on Linux and Windows CI via `GitCliStartsTest`, 34 tests, 6.7 s on Windows):
+
+| Call | Case | Before | After |
+| --- | --- | --- | --- |
+| `show` | known commit and file | 3 | 1 |
+| `lastServerState`, `localChanges` | repository with commits | 2 | 1 |
+| `lastServerState`, `localChanges` | unborn `HEAD` | 1 | 1 |
+| `lastServerState`, `localChanges` | directory that is no repository | 1 | 2 (accepted, D-11) |
+| `status`, `changedPaths`, `init`, `commitAll`, `restore` | as in "Before" | unchanged | unchanged |
+
+Run totals, Mandate B head against Mandate A baseline (branch `4439471f`, run 48987180651; `GitCliTest` and all callers unchanged):
+
+| | Mandate A (CI) | Mandate B (CI run 49029450026) |
+| --- | --- | --- |
+| Linux tests run (unit / serial / integration), skipped | 11821 / 18 / 4, 61 | 11855 / 18 / 4, 61 |
+| Windows tests run, skipped | 11983 / 18 / 4, 160 | 12017 / 18 / 4, 160 |
+| Linux git starts (test launchers) | 35043 | 17395 (-50.4 %) |
+| Windows git starts (test launchers) | 34843 | 17295 (-50.4 %) |
+| Linux Maven `Total time` | 08:29 min | 09:42 min |
+| Windows Maven `Total time` | 18:20 min | 14:13 min |
+| Slowest Windows class | RepositoryImportTest 412.4 s | RepositoryImportTest 261.4 s |
+
+- Tests run: +34 on both platforms are the new `GitCliStartsTest` tests; skipped does not rise (SC-004 match against the Mandate A numbers).
+- Windows git starts per JVM: unit 5106 / 6916 / 4606, serial 667, integration 0.
+- Time baselines for comparison: Windows `main` at `7e037078` 22:12 min, SC text 20:12 min; Linux `main` 09:22 min, SC text 9:28 min. The CI time varies by several minutes between runs of the same code (see Mandate A), so one run is only an indication.
+
+Per class, Windows CI, the ten slowest of Mandate A (starts: Mandate A / Mandate B; time: Mandate A / Mandate B):
+
+| Class (`de.dadecker.inubit.mcp.`) | Starts A | Starts B | Time A (s) | Time B (s) |
+| --- | --- | --- | --- | --- |
+| application.RepositoryImportTest | 7635 | 3478 | 412.4 | 261.4 |
+| application.RepositoryImportFailureTest | 2864 | 1232 | 153 | 63.48 |
+| application.RepositoryChangeSetTest | 1973 | 1102 | 143.2 | 77.7 |
+| adapter.cli.WindowsProcessTreeTest | 0 | 0 | 128.1 | 128.2 |
+| application.ImportRecoveryTest | 2212 | 987 | 97.79 | 50.66 |
+| application.RepositoryRestoreTest | 1398 | 788 | 84.65 | 63.69 |
+| application.RestoreServiceTest | 1538 | 765 | 82.01 | 102.1 |
+| application.ImportRollbackTest | 1446 | 665 | 70.73 | 39.92 |
+| application.DevelopmentAuditTest | 1544 | 632 | 65.4 | 26.02 |
+| domain.model.SecretTextMaskerTest | 0 | 0 | 54.58 | 54.73 |
+
+Reading against research D-13:
+- Starts: D-13 estimates ~37 % (D-10) plus ~14 % (D-11) for the two `GitCli` changes, about 51 %, and ~54 % (3120 + 1000 of 7635) in `RepositoryImportTest`. Measured: -50.4 % in total and -54.4 % in `RepositoryImportTest` (7635 to 3478). The estimate of the starts **holds**.
+- Windows time: **the estimate of the effect on the SC targets is missed by Mandate B alone.** The Windows Maven run took 14:13 min, above the 12 min of SC-001, and `RepositoryImportTest` took 261.4 s, above the 3 min of SC-002 (SC-002 also still sees RepositoryImportTest only; `WindowsProcessTreeTest` at 128 s is below the limit and unchanged). The Windows time fell by 22.5 % against the Mandate A run (18:20) and 36 % against `main` (22:12), less than the ~50 % fewer starts; `RestoreServiceTest` got slower (82.01 s to 102.1 s) with 50 % fewer starts, so start count is not the only cost there. D-13 expects the rest from the template copies of Mandate C (~9 % of starts, seed commits of the `Repository*` classes and the `ImportHarness` export); Mandate D has to decide from its own run whether C is enough or the Question of D-13 is needed.
+- Linux: 09:42 min is within SC-003 (10:50 min), but 1:13 min above the Mandate A run (08:29) and in the spread of 08:29 to 09:42 seen on unchanged code; no Linux gain is claimed.
+
 ## Template copies (C)
 
 Owner: Mandate C.

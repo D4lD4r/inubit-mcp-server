@@ -175,7 +175,7 @@ failures (FR-008, FR-010 – FR-013; research D-10 – D-12; data-model "Read of
   tests (`ChangeSetBuilderTest`, `ConflictDetectorTest`, `RepositoryStepTest`, the `Repository*`,
   `Import*`, `Restore*`, `SetActive*` and `Workspace*` tests) pass unchanged (Story 5 scenario 4);
   `git diff main -- src/main` shows changes in `GitCli.java` only (FR-008).
-- [ ] T019 [US5] Record the "after" counts per read next to the "before" counts in
+- [X] T019 [US5] Record the "after" counts per read next to the "before" counts in
   `FEATURE/validation.md` section B, and the green Linux and Windows CI runs of Mandate B's pull
   request (SC-006), with that run's Windows Maven `Total time` and slowest Windows class next to
   Mandate A's, so that a miss of the estimate (research D-13) shows before Mandate D.
