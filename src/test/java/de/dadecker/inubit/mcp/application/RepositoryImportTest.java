@@ -108,11 +108,8 @@ class RepositoryImportTest {
 
     @BeforeEach
     void setUp() throws IOException {
-        harness = ImportHarness.grpA(temp);
+        harness = ImportHarness.grpA(temp, ImportHarness.IMPORT_SEED);
         harness.confirmation = WritePolicy.Confirmation.SERVER;
-        harness.repositoryFile("xsd/a.xsd", schema("a"), "application/x-xsd+xml");
-        harness.exports.history.commitAll("export dev/jdoe: repository",
-            Map.of(VersionHistoryPort.SERVER_STATE, ImportHarness.DEV.group().value()));
         node.putRepositoryFile(A, schema("a"));
         harness.edit(harness.moduleDirectory("Module-0003") + "/module.xml", "</Properties>",
             "<Property name=\"x.a\">inubitrepository:" + A + "</Property>"

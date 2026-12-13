@@ -193,7 +193,7 @@ research D-5, D-6; plan "Template scope (C)"); every class keeps real git (FR-00
 **Independent Test**: `mvn -B -ntp test -Dtest='GitTemplatesTest,ImportHarnessTemplateTest'`, then
 the full build with the same test counts.
 
-- [ ] T020 [US1] Write failing tests `test/testsupport/GitTemplatesTest.java` for
+- [X] T020 [US1] Write failing tests `test/testsupport/GitTemplatesTest.java` for
   `data-model.md` Template repository (`GitTemplates.name`, `GitTemplates.directory`,
   `GitTemplates.preparation`, state): a template is prepared once per name per JVM, also when two
   threads ask at once; a failed preparation fails the asking test and is retried by the next; the
@@ -201,11 +201,14 @@ the full build with the same test counts.
   `git status`); two copies are independent (a commit in one is not in the other); the template is
   unchanged after a test commits in its copy; a copy can be deleted on Windows (no read-only
   files); the preparation's git starts count on `template:<name>`.
-- [ ] T021 [US1] Implement `test/testsupport/GitTemplates.java` (research D-5): directory
+- [X] T021 [US1] Implement `test/testsupport/GitTemplates.java` (research D-5): directory
   `target/git-templates/<pid>-<random>/<name>/`, preparation through `GitStarts.template(name, …)`
-  with real git, `copy(name, target)` with `Files.walk`/`Files.copy` without `COPY_ATTRIBUTES`,
+  with real git, `copy(name, preparation, target)` (first preparation for a name wins) with `Files.walk`/`Files.copy` without `COPY_ATTRIBUTES`,
+  clearing the read-only flag explicitly on every copied file and on the template's files before
+  the shutdown hook deletes them (plan review r2 minor 2: on Windows `Files.copy` keeps
+  `FILE_ATTRIBUTE_READONLY`, so D-5's "become ordinary writable files" does not hold),
   shutdown hook that deletes the JVM's directory (FR-009). T020 passes.
-- [ ] T022 [US1] Before changing the harness, on `main` after IMC-45 is merged (it changes the
+- [X] T022 [US1] Before changing the harness, on `main` after IMC-45 is merged (it changes the
   constructor), list in `FEATURE/validation.md` section C every effect
   of the `ImportHarness` constructor's export beyond the workspace directory (audit records, the
   scripted launcher's call log, service state, files outside the workspace) and which tests observe
@@ -216,16 +219,16 @@ the full build with the same test counts.
   `git log` (subjects, bodies, trailers), `git status` and every listed observable effect; a seed
   callback that changes anything beyond the workspace and its history fails the test;
   `grpAThroughTheLaunch` is not templated.
-- [ ] T023 [US1] Change `test/application/ImportHarness.java` (constructor, lines 149 – 187) to take
+- [X] T023 [US1] Change `test/application/ImportHarness.java` (constructor, lines 149 – 187) to take
   its workspace from `GitTemplates` keyed by the content hash of the fixture, owner, diagram group
   or module and plugin type, for the scripted launcher only, and to reproduce every effect listed in
   T022; a variant whose effects cannot be reproduced keeps the real export (name it in
   `validation.md`). The "through the launch" variants keep the real export. Add the seeded form
-  `ImportHarness.grpA(temp, seedName, seed)`: a template keyed by the variant's key plus the seed
+  `ImportHarness.grpA(temp, Seed)` (`Seed.of(name, body)`, with the shared `IMPORT_SEED`, `RESTORE_SEED`, `STEP_SEED`, `CHANGE_SET_SEED` constants and the package-private `byRealExport`): a template keyed by the variant's key plus the seed
   name holds the workspace after the seed callback (`repositoryFile`, `edit`,
   `exports.history.commitAll`) ran once on a real-export harness; a copy does not run the callback
   again (research D-5 "Seeded templates"). T022's test passes.
-- [ ] T024 [US1] Convert the class-level seeds (FR-001, plan "Template scope (C)"): the
+- [X] T024 [US1] Convert the class-level seeds (FR-001, plan "Template scope (C)"): the
   `@BeforeEach` of `test/application/RepositoryImportTest.java`,
   `test/application/RepositoryImportFailureTest.java`, `test/application/RepositoryRestoreTest.java`,
   `test/application/RepositoryStepTest.java` and `test/application/RepositoryChangeSetTest.java` take
@@ -236,12 +239,12 @@ the full build with the same test counts.
   seeded commit id with one `rev-parse HEAD`. No test method, assertion or time threshold changes;
   each class passes alone, and its local git starts (counter of Mandate A) drop by the seed's starts
   per test.
-- [ ] T025 [US2] Run the full build: the 29 classes marked "template copy" in `plan.md` pass,
+- [X] T025 [US2] Run the full build: the 29 classes marked "template copy" in `plan.md` pass,
   24 without a change to their own code and the five of T024 with only their `@BeforeEach` changed, their assertions and time thresholds unchanged (FR-005; the
   serial `RepositoryImportTimingTest` measures its step with real git as before); tests run and
   skipped per run equal Mandate A's baseline (SC-004); nothing is written outside `target/` and the
   JUnit temp directories (FR-009, feature 023 tests green).
-- [ ] T026 [US2] Record in `FEATURE/validation.md` section C the local git starts per class after
+- [X] T026 [US2] Record in `FEATURE/validation.md` section C the local git starts per class after
   the conversion next to Mandate A's local "before" numbers, the templates prepared per JVM, and
   the green Linux and Windows CI runs of Mandate C's pull request, with that run's Windows Maven
   `Total time` and slowest Windows class next to Mandate A's (early sign of a miss, research D-13).

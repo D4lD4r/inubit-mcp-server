@@ -39,6 +39,7 @@ import de.dadecker.inubit.mcp.domain.model.WritePolicy;
 import de.dadecker.inubit.mcp.domain.port.ArtifactPort;
 import de.dadecker.inubit.mcp.domain.port.ImportPort;
 import de.dadecker.inubit.mcp.domain.port.InventoryPort;
+import de.dadecker.inubit.mcp.domain.port.VersionHistoryPort;
 import de.dadecker.inubit.mcp.infra.SecretScrubber;
 import de.dadecker.inubit.mcp.testing.FakeStartCli;
 import de.dadecker.inubit.mcp.testing.FakeVersionDetection;
@@ -46,15 +47,19 @@ import de.dadecker.inubit.mcp.testing.MutableClock;
 import de.dadecker.inubit.mcp.testing.Platform;
 import de.dadecker.inubit.mcp.testing.PrivateFiles;
 import de.dadecker.inubit.mcp.testing.TestCliRunners;
+import de.dadecker.inubit.mcp.testsupport.GitTemplates;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -136,22 +141,171 @@ public final class ImportHarness {
     private final boolean launched;
 
     /**
+     * Where the workspace of a harness comes from: a real export, or a copy of a template
+     * repository that one real export prepared (feature 027, research D-5).
+     */
+    private enum Source { REAL_EXPORT, TEMPLATE }
+
+    /** The export that gives the harness its workspace. */
+    private record Export(byte[] fixture, String owner, String diagramGroup, String module,
+        String pluginType) {
+
+        /** The name the fake server knows the fixture by. */
+        String artifactName() {
+            return module == null ? diagramGroup : module;
+        }
+
+        /** The entry the export leaves in {@code exports.artifacts.calls}. */
+        String call() {
+            return module == null ? "group " + owner + " " + diagramGroup
+                : "module " + owner + " " + pluginType + " " + module;
+        }
+
+        void run(ExportHarness exports) {
+            exports.artifacts.exports.put(artifactName(), fixture);
+            WorkspaceService.ExportRequest request = module == null
+                ? new WorkspaceService.ExportRequest(DEV, owner, List.of(diagramGroup), List.of(),
+                    List.of())
+                : new WorkspaceService.ExportRequest(DEV, owner, List.of(),
+                    List.of(new WorkspaceService.ModuleRef(module, Optional.of(pluginType))),
+                    List.of());
+            exports.service().export(request);
+        }
+
+        /** Names the template: the content of the fixture, owner, group or module, plugin type. */
+        String templateName(Seed seed) {
+            MessageDigest digest = sha256();
+            digest.update(fixture);
+            for (String part : new String[] {owner, diagramGroup, module, pluginType,
+                seed == null ? null : seed.name()}) {
+                digest.update(("\0" + part).getBytes(StandardCharsets.UTF_8));
+            }
+            String name = "import-" + HexFormat.of().formatHex(digest.digest(), 0, 16);
+            // the digest holds the raw seed name; the suffix only makes the directory readable
+            return seed == null ? name
+                : name + "-" + seed.name().replaceAll("[^A-Za-z0-9._-]", "_");
+        }
+
+        private static MessageDigest sha256() {
+            try {
+                return MessageDigest.getInstance("SHA-256");
+            } catch (NoSuchAlgorithmException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+    }
+
+    /** What a test does to the workspace of the harness after the export. */
+    @FunctionalInterface
+    public interface SeedBody {
+        void apply(ImportHarness harness) throws Exception;
+    }
+
+    /**
+     * A named seed: its template holds the workspace after {@code body} ran once on a harness of
+     * the real export. The body may change the workspace files and their history only.
+     */
+    public record Seed(String name, SeedBody body) {
+
+        public static Seed of(String name, SeedBody body) {
+            return new Seed(name, body);
+        }
+
+        public void apply(ImportHarness harness) throws Exception {
+            body.apply(harness);
+        }
+    }
+
+    private static final String XSD = "application/x-xsd+xml";
+    private static final String XSL = "application/xslt+xml";
+
+    /** {@code RepositoryImportTest} and {@code RepositoryImportFailureTest}. */
+    public static final Seed IMPORT_SEED = Seed.of("repository-import", harness -> {
+        harness.repositoryFile("xsd/a.xsd", schema("a"), XSD);
+        harness.commitRepositoryExport();
+    });
+
+    /** {@code RepositoryRestoreTest}. */
+    public static final Seed RESTORE_SEED = Seed.of("repository-restore", harness -> {
+        harness.repositoryFile("xsd/a.xsd", schema("a"), XSD);
+        harness.repositoryFile("xsd/c.xsd", schema("c"), XSD);
+        harness.commitRepositoryExport();
+    });
+
+    /** {@code RepositoryStepTest}. */
+    public static final Seed STEP_SEED = Seed.of("repository-step", harness -> {
+        harness.repositoryFile("xsd/a.xsd", schema("a"), XSD);
+        harness.repositoryFile("xsd/b.xsd", schema("b"), XSD);
+        harness.repositoryFile("xsl/c.xsl", "<xsl:stylesheet version=\"2.0\" xmlns:xsl="
+            + "\"http://www.w3.org/1999/XSL/Transform\"/>\n", XSL);
+        harness.commitRepositoryExport();
+    });
+
+    /** {@code RepositoryChangeSetTest}. */
+    public static final Seed CHANGE_SET_SEED = Seed.of("repository-change-set", harness -> {
+        harness.referenceRepositoryFile("Module-0001", "/Root/jdoe/xsd/a.xsd");
+        harness.referenceRepositoryFile("Module-0005", "/Root/jdoe/xsl/c.xsl");
+        harness.repositoryFile("xsd/a.xsd",
+            schemaWith("<xs:include schemaLocation=\"b.xsd\"/>"), XSD);
+        harness.repositoryFile("xsd/b.xsd", schemaWith(""), XSD);
+        harness.repositoryFile("xsl/c.xsl", "<xsl:stylesheet version=\"2.0\" xmlns:xsl="
+            + "\"http://www.w3.org/1999/XSL/Transform\"/>\n", XSL);
+        harness.repositoryFile("other/d.xsd", schemaWith(""), XSD);
+        harness.commitRepositoryExport();
+    });
+
+    private static String schema(String element) {
+        return "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\">\n  <xs:element name=\""
+            + element + "\"/>\n</xs:schema>\n";
+    }
+
+    private static String schemaWith(String body) {
+        return "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\">" + body
+            + "</xs:schema>\n";
+    }
+
+    private void referenceRepositoryFile(String module, String repositoryPath) {
+        edit(moduleDirectory(module) + "/module.xml", "</Properties>",
+            "<Property name=\"x.repository\">inubitrepository:" + repositoryPath
+                + "</Property></Properties>");
+    }
+
+    /** Commits the workspace as a verified server state of the group, as an export does. */
+    private void commitRepositoryExport() {
+        exports.history.commitAll("export dev/jdoe: repository",
+            Map.of(VersionHistoryPort.SERVER_STATE, DEV.group().value()));
+    }
+
+    /**
      * @param temp    a temporary directory of the test
      * @param fixture the export the workspace and the fake server start from
      */
     public ImportHarness(Path temp, byte[] fixture, String owner, String diagramGroup)
         throws IOException {
-        this(temp, fixture, owner, diagramGroup, null, null, false);
+        this(temp, new Export(fixture, owner, diagramGroup, null, null), false, Source.TEMPLATE,
+            null);
     }
 
     /** The harness on a module-only export of {@code module} (plugin type {@code pluginType}). */
     public static ImportHarness module(Path temp, byte[] fixture, String owner, String module,
         String pluginType) throws IOException {
-        return new ImportHarness(temp, fixture, owner, "-", module, pluginType, false);
+        return new ImportHarness(temp, new Export(fixture, owner, "-", module, pluginType), false,
+            Source.TEMPLATE, null);
     }
 
-    private ImportHarness(Path temp, byte[] fixture, String owner, String diagramGroup,
-        String module, String pluginType, boolean launched) throws IOException {
+    /** The harness whose workspace is made by the real export, not copied from a template. */
+    static ImportHarness byRealExport(Path temp, byte[] fixture, String owner,
+        String diagramGroup, String module, String pluginType) throws IOException {
+        return new ImportHarness(temp,
+            new Export(fixture, owner, diagramGroup, module, pluginType), false,
+            Source.REAL_EXPORT, null);
+    }
+
+    private ImportHarness(Path temp, Export export, boolean launched, Source source, Seed seed)
+        throws IOException {
+        byte[] fixture = export.fixture();
+        String owner = export.owner();
+        String diagramGroup = export.diagramGroup();
         this.root = Files.createDirectories(temp.resolve("workspace"));
         this.cliHome = Files.createDirectories(temp.resolve("client"));
         this.launched = launched;
@@ -168,15 +322,10 @@ public final class ImportHarness {
         this.owner = owner;
         this.diagramGroup = diagramGroup;
         this.exports = new ExportHarness(root);
-        if (module == null) {
-            exports.artifacts.exports.put(diagramGroup, fixture);
-            exports.service().export(new WorkspaceService.ExportRequest(DEV, owner,
-                List.of(diagramGroup), List.of(), List.of()));
+        if (source == Source.REAL_EXPORT) {
+            export.run(exports);
         } else {
-            exports.artifacts.exports.put(module, fixture);
-            exports.service().export(new WorkspaceService.ExportRequest(DEV, owner, List.of(),
-                List.of(new WorkspaceService.ModuleRef(module, Optional.of(pluginType))),
-                List.of()));
+            copyTemplate(export, seed);
         }
         this.inubit = new FakeInubit(fixture);
         this.backups = new BackupStore(temp.resolve("backups"), clock, PrivateFiles.forHost());
@@ -196,17 +345,73 @@ public final class ImportHarness {
     }
 
     /**
-     * Feature 013 (T027): the harness on {@code grp-a.zip} whose StartCLI calls are started for
-     * real — the substitute StartCLI of the host platform (on Windows {@code startcli.bat}
-     * through the command interpreter) prints each scripted answer with CRLF line ends.
+     * {@link #grpA(Path)} from the template of {@code seed}: the workspace after the seed ran
+     * once on a harness of the real export; a copy does not run it again.
      */
-    public static ImportHarness grpAThroughTheLaunch(Path temp) throws IOException {
-        return new ImportHarness(temp, withoutEditMode(), "jdoe", "GRP-01", null, null, true);
+    public static ImportHarness grpA(Path temp, Seed seed) throws IOException {
+        return new ImportHarness(temp, grpAExport(), false, Source.TEMPLATE, seed);
     }
 
-    /** {@code grp-a.zip} with {@code Workflow-0002} no longer in edit mode. */
+    /**
+     * Feature 013 (T027): the harness on {@code grp-a.zip} whose StartCLI calls are started for
+     * real — the substitute StartCLI of the host platform (on Windows {@code startcli.bat}
+     * through the command interpreter) prints each scripted answer with CRLF line ends. Its
+     * workspace is made by the real export.
+     */
+    public static ImportHarness grpAThroughTheLaunch(Path temp) throws IOException {
+        return new ImportHarness(temp, grpAExport(), true, Source.REAL_EXPORT, null);
+    }
+
+    private static Export grpAExport() {
+        return new Export(withoutEditMode(), "jdoe", "GRP-01", null, null);
+    }
+
+    /**
+     * Copies the template of {@code export} (and {@code seed}) into the workspace and gives the
+     * harness the in-memory effects of the export again: the fixture and the artifact call.
+     */
+    private void copyTemplate(Export export, Seed seed) throws IOException {
+        try {
+            GitTemplates.copy(export.templateName(seed), directory -> prepare(directory, export,
+                seed), root);
+        } catch (IOException | RuntimeException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+        exports.artifacts.exports.put(export.artifactName(), export.fixture());
+        exports.artifacts.calls.add(export.call());
+    }
+
+    /** Fills the empty template directory: the real export, then the seed on a harness of it. */
+    private static void prepare(Path directory, Export export, Seed seed) throws Exception {
+        if (seed == null) {
+            export.run(new ExportHarness(directory));
+            return;
+        }
+        Path scratch = directory.resolve("scratch");
+        ImportHarness harness = byRealExport(scratch, export.fixture(), export.owner(),
+            export.diagramGroup(), export.module(), export.pluginType());
+        seed.apply(harness);
+        try (Stream<Path> children = Files.list(harness.root)) {
+            for (Path child : (Iterable<Path>) children::iterator) {
+                Files.move(child, directory.resolve(child.getFileName().toString()));
+            }
+        }
+        GitTemplates.deleteTree(scratch);
+    }
+
+    /**
+     * {@code grp-a.zip} with {@code Workflow-0002} no longer in edit mode. Built once: zipping
+     * stamps the current time, and equal bytes keep the template of {@link #grpA(Path)}. Every
+     * call returns a copy, so a caller cannot change the shared bytes.
+     */
     public static byte[] withoutEditMode() {
-        return ExportHarness.rewrite("grp-a.zip", "workflow/workflow.xml",
+        return WithoutEditMode.BYTES.clone();
+    }
+
+    private static final class WithoutEditMode {
+        static final byte[] BYTES = ExportHarness.rewrite("grp-a.zip", "workflow/workflow.xml",
             xml -> xml.replace("<CheckoutUser>jdoe</CheckoutUser>", ""));
     }
 
