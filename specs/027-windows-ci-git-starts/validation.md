@@ -2727,7 +2727,7 @@ uses it.
 
 ### CI run of the Mandate D pull request (T028, quickstart section 3)
 
-Run 49089033236 of pull request #133 (branch `claude/027-imc-44-mandate-d`), head `332be45a`, event pull request, conclusion success; jobs `build` (Linux, 08:47:57 to 09:01:12) and `windows` (08:47:57 to 09:05:16), both success. The test code at this head equals `main` `c1af0aca` (Mandates A, B and C merged; only documents differ). **No hang, no cancellation, no re-run was needed**, so nothing is noted on IMC-15. Source: `gh run view 49089033236 --log` (lines "Tests run: ... Time elapsed ... -- in <class>", the Maven summary and the "Print git starts" step) and `gh api repos/D4lD4r/inubit-mcp-server/actions/runs/49089033236/jobs` for job and step times. The run is the last CI run of the pull request before the merge; the first run on `main` after the merge is read in a later task.
+Run 49089033236 of pull request #133 (branch `claude/027-imc-44-mandate-d`), head `332be45a`, event pull request, conclusion success; jobs `build` (Linux, 08:47:57 to 09:01:12) and `windows` (08:47:57 to 09:05:16), both success. The test code at this head equals `main` `c1af0aca` (Mandates A, B and C merged; only documents differ). **No hang, no cancellation, no re-run was needed**, so nothing is noted on IMC-15. Source: `gh run view 49089033236 --log` (lines "Tests run: ... Time elapsed ... -- in <class>", the Maven summary and the "Print git starts" step) and `gh api repos/D4lD4r/inubit-mcp-server/actions/runs/49089033236/jobs` for job and step times. The run is the CI run of head `332be45a` (test code equal to `main` `c1af0aca`); later runs on pull request #133 change documents only, so the numbers stay valid. The first run on `main` after the merge is read in a later task.
 
 #### Maven time
 
@@ -2743,7 +2743,7 @@ Against the limits and earlier runs of the same test code:
 | Windows Maven `Total time` | 12:00 min (SC-001) | 18:20 | 14:13 | 15:56 | 17:29 | 16:50 | **miss**, 4:50 min over |
 | Linux Maven `Total time` | 10:50 min (SC-003) | 08:29 | 09:42 | 10:49 | 08:39 | 10:14 | within, 36 s under |
 
-The Windows time of the same test code is 17:29 on `main` and 16:50 here: a spread of 39 s for unchanged tests, and 2:34 min below the Mandate A run, which is smaller than the 3:52 min spread of section A. Linux 08:39 to 10:14 for the same code is a spread of 1:35 min. The Windows target (SC-001) is missed by this run; the time goal is not reached by Mandates A, B and C together (this is a reading, T030 and the questions of T031 decide what follows).
+The Windows time of the same test code is 17:29 on `main` and 16:50 here: a spread of 39 s for unchanged tests, and 1:30 min below the Mandate A run, which is smaller than the 3:52 min spread of section A. Linux 08:39 to 10:14 for the same code is a spread of 1:35 min. The Windows target (SC-001) is missed by this run; the time goal is not reached by Mandates A, B and C together (this is a reading, T030 and the questions of T031 decide what follows).
 
 #### Windows classes, time and slowest class (SC-002)
 
@@ -2778,7 +2778,7 @@ Other classes in the Windows top twelve of this run:
 
 #### Fork end times (Windows)
 
-The surefire unit execution runs three forks at the same time on the Windows runner; each fork writes `target/git-starts/unit-<pid>.txt`. Derivation: the "Print git starts" step prints each report file with the classes of that JVM; each class has a line "Tests run: ... Time elapsed ... -- in <class>" with a time stamp in the Maven log. The end time of a fork is the latest time stamp of such a line for a class in its file, inside the time window of the surefire execution (`default-test`, `serial-tests`, failsafe), because `ImportServiceTest` and `RepositoryImportTimingTest` appear in a unit file and in the serial file. A nested class (`ConfigLoaderTest$Archives` and similar, 37 in the unit forks) has a log line but no report line and is not used. The time is relative to the start of `surefire:test (default-test)` at 08:49:06 (Linux: 08:48:49). The last class is the class with the latest line.
+The surefire unit execution runs three forks at the same time on the Windows runner; each fork writes `target/git-starts/unit-<pid>.txt`. Derivation: the "Print git starts" step prints each report file with the classes of that JVM; each class has a line "Tests run: ... Time elapsed ... -- in <class>" with a time stamp in the Maven log. The end time of a fork is the latest time stamp of such a line for a class in its file, inside the time window of the surefire execution (`default-test`, `serial-tests`, failsafe), because `ImportServiceTest` and `RepositoryImportTimingTest` appear in a unit file and in the serial file. The 37 nested-class entries in the unit report files (36 names like `ConfigLoaderTest$Archives`, plus `V61ConnectionWindowsTest`, a display-name case whose log line reads "V61ConnectionTest (Windows)") appear in the report files but have no "-- in <class>" log line, so they are not used. Separately, 4 classes have a log line but no report line on Windows (`CliRunnerLaunchGuardTest`, `CliRunnerSelectTest`, `CliRunnerWriteLockTest`, `PosixSecretInspectionTest`). The time is relative to the start of `surefire:test (default-test)` at 08:49:06 (Linux: 08:48:49). The last class is the class with the latest line.
 
 | Run | Report file | Classes | End (UTC) | After unit start | Last class | Git starts (classes) | Git starts (templates) |
 |---|---|---|---|---|---|---|---|
@@ -2793,7 +2793,7 @@ The surefire unit execution runs three forks at the same time on the Windows run
 | Linux | serial-31821.txt | 11 | 08:58:17 | 9:29 | HealthOverviewPerformanceTest | 653 | 14 |
 | Linux | unit-2612.txt | 690 | 08:57:36 | 8:48 | FakeStartCliTest | 14428 | 222 |
 
-- The three Windows unit forks end at 09:03:24, 09:03:28 and 09:03:29: **within 5 s of each other** (14:19 to 14:23 after the start). The sum of the class times per fork is 846 s, 850 s and 851 s (top-level classes only), so the classes are already split evenly. A different order of classes or forks could gain only seconds, because no fork ends earlier than the others; the Windows unit phase can be shortened only by a lower sum of class times (the fork count is fixed by FR-005). Maven then runs the serial phase (1:30 min) and the integration tests (6 s) one after the other, about 1:40 min in all (09:03:31 to 09:05:11).
+- The three Windows unit forks end at 09:03:24, 09:03:28 and 09:03:29: **within 5 s of each other** (14:19 to 14:23 after the start). The sum of the class times per fork is 846 s, 850 s and 851 s (top-level classes only), so the classes are already split evenly. A different order of classes or forks could gain only seconds, because no fork ends earlier than the others; the Windows unit phase can be shortened only by a lower sum of class times (the fork count is fixed by FR-007). Maven then runs the serial phase (1:30 min) and the integration tests (6 s) one after the other, about 1:40 min in all (09:03:31 to 09:05:11).
 - Linux has a single unit fork, ending at 08:57:36 (8:48 after the start of the unit phase); then the serial phase ends at 08:58:17 and the integration test at 08:58:24.
 - `RepositoryImportTest` (242.4 s) runs in unit-5156 together with `ImportHarnessTemplateTest` (76.97 s), `SecretTextMaskerTest` (103.8 s) and `DeploySecretLeakTest` (62.68 s); that fork ends 1 s after the other two forks (09:03:29 against 09:03:28), so the class order is not what holds the time back.
 
@@ -2882,3 +2882,16 @@ Totals (starts through launchers created in test code, FR-006; class lines and `
 - Mandates B and C each lowered the totals when measured separately (B: Windows 17295, Linux 17395; C: Windows 32819, Linux 32958); together they bring both platforms 56 % below A. Windows, the D-8 classes: RepositoryImportTest 7635 to 2961 (-61.2 %); RepositoryImportFailureTest 2864 to 1100 (-61.6 %); ImportServiceTest 2454 to 976 (-60.2 %); ImportRecoveryTest 2212 to 910 (-58.9 %); RepositoryChangeSetTest 1973 to 838 (-57.5 %); DevelopmentAuditTest 1544 to 590 (-61.8 %); RestoreServiceTest 1538 to 646 (-58.0 %); ImportRollbackTest 1446 to 567 (-60.8 %).
 - `ImportProtocolMissingTest`, `SecretLeakTest`, `GitCliTest` and `GitCliStartsTest` differ between Windows and Linux by a few starts, as already recorded in A, B and C (platform-dependent test cases).
 - No test was removed, disabled or moved to another group: the tests run (SC-004 above) and the 57 class rows of T027 are unchanged.
+
+### Fork order decision (T029, research D-7)
+
+Numbers are those of the T028 subsection (CI run 49089033236, head `332be45a`).
+
+| Criterion (research D-7, item 1) | Measured | Result |
+|---|---|---|
+| No class takes more than about a third of the run | Largest class `RepositoryImportTest` 242.4 s of a unit phase of about 14:20 (860 s): 28 %; of the Windows Maven time of 16:50 (1010 s): 24 % | met (below 33 %) |
+| The forks end within a few minutes of each other | Fork end times 09:03:24 (unit-3680), 09:03:28 (unit-3824), 09:03:29 (unit-5156); spread 5 s. Fork class-time sums 846, 850 and 851 s | met (5 s against a few minutes) |
+
+Per-fork end times (Windows, 14:19 to 14:23 after the start of `default-test` at 08:49:06): unit-3680 at 09:03:24 (last class `WiringHomeLocationsTest`), unit-3824 at 09:03:28 (`WiringAuditTest`), unit-5156 at 09:03:29 (`WiringE2eTest`).
+
+**Decision: no change.** Both criteria of D-7 item 1 are met, so item 2 (`runOrder` `balanced` with a committed statistics file) does not apply. The fork count stays as it is (FR-007). `pom.xml` and `src/test/resources/` are untouched, no `surefire-run-order.txt` is added, and no further pull request run is needed (T028 asks for one only if the order changed).

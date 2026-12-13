@@ -270,7 +270,7 @@ D-13 step 3).
   and skipped per run, git starts per class ("after", Story 4 scenario 3, compared with Mandate A's
   "before" for the same classes). A run that hangs or is cancelled is re-run once and the hang is
   noted on IMC-15. Record all of it in `FEATURE/validation.md` section D.
-- [ ] T029 [US1] Decide the fork order by research D-7 from T028's numbers: no change, or
+- [X] T029 [US1] Decide the fork order by research D-7 from T028's numbers: no change, or
   `<runOrder>balanced</runOrder>` with `runOrder.statisticsFile` pointing to a committed
   `src/test/resources/surefire-run-order.txt` refreshed from that CI run, in the default surefire
   execution of `pom.xml`; fork count unchanged (FR-007). Record the decision and the per-fork end
