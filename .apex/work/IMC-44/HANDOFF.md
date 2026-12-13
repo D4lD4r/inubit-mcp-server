@@ -1,7 +1,8 @@
 # Handoff — IMC-44 · Mandate ready → Executing · 2026-12-13 · run IMC-44-execution-20261213094357 (APEX Executor)
 
 ## Status
-Claimed by APEX Executor; plan posted as comment; M3 Mandate ready → Executing.
+Executing. T027 done (reviewed, `reviews/T027-r1.md`). Draft PR #133 (https://github.com/D4lD4r/inubit-mcp-server/pull/133).
+**Long step running (2026-12-13 09:47):** waiting for the CI run of PR #133 (both jobs) for T028; expected ~25 min (Windows job ~15 – 22 min plus setup).
 Spec `specs/027-windows-ci-git-starts/spec.md` @ `0172ccce`; plan and tasks @ `4d8a491f` (now on `main`).
 Branch `claude/027-imc-44-mandate-d`, cut from `main` `c1af0aca` (Mandates A, B, C merged). Task range T027 – T032.
 
@@ -10,7 +11,7 @@ Branch `claude/027-imc-44-mandate-d`, cut from `main` `c1af0aca` (Mandates A, B,
 - Worktree `/Users/dadecker/Development/Privat/inubit-mcp-server-027d`; `git check-ignore --no-index .apex/work/IMC-44/HANDOFF.md`: no match.
 
 ## Next step
-T027: check the class decision table of plan.md against the code at `c1af0aca` (SC-005), record in validation.md section D.
+T028: read the CI run of PR #133 per quickstart §3 and record it in validation.md section D.
 
 ## Open questions
 - None yet. A missed target is raised as a Question on IMC-15 with the run link (T031, card).
