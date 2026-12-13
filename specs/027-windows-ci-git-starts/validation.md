@@ -2690,4 +2690,37 @@ Production templates therefore cost 114 starts on Linux and macOS (12 unit + 2 s
 
 Owner: Mandate D.
 
-_Not yet filled._
+### Class decision table against the code (T027, SC-005)
+
+Base commit `c1af0aca` (main with Mandates A, B and C). The table in `plan.md` has base `b6ab8c6b`.
+
+**Method.** (1) `git diff --name-status b6ab8c6b c1af0aca -- src/test` lists the test files that changed.
+(2) Every test source that names `ImportHarness`, `ExportHarness`, `DeployHarness`, `TestGit`, `GitCli`,
+`GitTemplates`, `ProcessBuilder` or `Wiring` was compared with the class names of the table. (3) Classes outside the
+table that use a git-starting harness were checked against the per-class start counts of section A, whose list has a
+count for every class. (4) `grep -rn byRealExport src/test/java` outside `ImportHarness` and `ImportHarnessTemplateTest`
+finds nothing: no converted class builds a real export itself.
+
+**Result.** All 51 classes of the table still exist at `c1af0aca`; `NoCustomerIdentifiersTest` reaches git through
+`IdentifierScanner` (`TestGit`). Every class with FR-004 "yes" runs real git or a copy made from a template that real
+git prepared (`GitTemplates`; `ImportHarnessTemplateTest` compares copy and real export). Six classes added since
+`b6ab8c6b` start git and are now in the table (57 rows):
+
+| Class | Added by | Git through | FR-004 | Decision |
+|---|---|---|---|---|
+| `GitStartsTest` (16 starts) | A | `TestGit` | yes | real git |
+| `GitCliStartsTest` | B | `GitCli`, `TestGit` | yes | real git |
+| `GitTemplatesTest` (18 starts) | C | `TestGit`, `GitTemplates` | yes | real git |
+| `ImportHarnessTemplateTest` (259 starts) | C | `ImportHarness`, `ExportHarness` | yes | real git |
+| `ImportProtocolMissingTest` (1193 before, 1116 after) | 028 A | `ImportHarness` | no | template copy (C) |
+| `DeployProtocolMissingTest` (24 starts) | 028 B | `DeployHarness` | no | real git |
+
+Other classes added since `b6ab8c6b` start no git: `GitStartsReportTest`, `GitStartsRegistrationTest` (0 starts),
+`MissingProtocolTest`, `RawOutputReportTest` (0 starts), `ImportOutcomeTest` (no harness). Classes that only use a
+harness without a start (`ArchiveRoundTripTest`, `DeployServiceTest`, `PackageOnlyTest`, `DeployGuardTest`,
+`DeployHarnessTest`, `ReleaseDiscoveryTest`, `ReleasePlannerTest`) have 0 starts in section A and stay out.
+The summary sentence under the table in `plan.md` ("51 classes start git; 28 ...; 29 get a template copy") was not
+changed (only the table is in scope); with the six rows the table has 57 rows and 30 template copies.
+
+**InMemoryVersionHistory (D-14).** `grep -rl InMemoryVersionHistory src/test` prints nothing (exit 1): no test class
+uses it.

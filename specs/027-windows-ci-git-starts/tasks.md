@@ -260,7 +260,7 @@ D-13 step 3).
 
 **Independent Test**: quickstart §1 – §3 on the CI runs named below.
 
-- [ ] T027 [US2] Check the class decision table of `FEATURE/plan.md` against the code at Mandate D's
+- [X] T027 [US2] Check the class decision table of `FEATURE/plan.md` against the code at Mandate D's
   base commit (SC-005): every class with FR-004 "yes" runs against real git or a template copy;
   `grep -rl InMemoryVersionHistory src/test` finds nothing (research D-14); classes added on `main`
   since `b6ab8c6b` that start git are added to the table. Record the check in
