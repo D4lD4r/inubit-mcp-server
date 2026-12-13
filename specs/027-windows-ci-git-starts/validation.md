@@ -2894,4 +2894,31 @@ Numbers are those of the T028 subsection (CI run 49089033236, head `332be45a`).
 
 Per-fork end times (Windows, 14:19 to 14:23 after the start of `default-test` at 08:49:06): unit-3680 at 09:03:24 (last class `WiringHomeLocationsTest`), unit-3824 at 09:03:28 (`WiringAuditTest`), unit-5156 at 09:03:29 (`WiringE2eTest`).
 
-**Decision: no change.** Both criteria of D-7 item 1 are met, so item 2 (`runOrder` `balanced` with a committed statistics file) does not apply. The fork count stays as it is (FR-007). `pom.xml` and `src/test/resources/` are untouched, no `surefire-run-order.txt` is added, and no further pull request run is needed (T028 asks for one only if the order changed).
+**Decision: no change.** Both criteria of D-7 item 1 are met, so item 2 (`runOrder` `balanced` with a committed statistics file) does not apply. The fork count stays as it is (FR-007). `pom.xml` and `src/test/resources/` are untouched, no `surefire-run-order.txt` is added, and no further pull request run is needed (T029 asks for one only if the order changed, read as in T028).
+
+
+### SC-003 and success criteria on the pull request run (T030)
+
+Run: CI run 49089033236 of pull request #133 (head `332be45a`), job `build` (Linux), same run as the T028 subsection. No further pull request run was read (T029: order unchanged).
+
+| Item | Value |
+|---|---|
+| SC-003 limit | 10:50 min |
+| Baseline (spec) | 9:28 min and 9:51 min |
+| Linux Maven `Total time`, run 49089033236 | 10:14 min |
+| Margin | 36 s under the limit; 46 s above the 9:28 baseline, 23 s above 9:51 |
+| Verdict | **met** |
+
+Reading: the Linux time is within the limit. It is inside the 08:29 to 10:49 spread seen on Linux for the same or unchanged test code (A 08:29, B 09:42, C 10:49, `main` 08:39), so the 10:14 is no sign of a trend either way; no Linux gain or loss is claimed.
+
+#### Success criteria on the pull request run
+
+| Criterion | Result | Value | Limit | Source |
+|---|---|---|---|---|
+| SC-001 Windows Maven time | **missed** | 16:50 min | 12:00 min | T028, Windows job `windows` |
+| SC-002 slowest Windows class | **missed** | `RepositoryImportTest` 242.4 s | 180 s | T028, "Windows classes" |
+| SC-003 Linux Maven time | **met** | 10:14 min | 10:50 min | this subsection |
+| SC-004 tests run and skipped | **met** | same count as re-read baseline, no more skipped, 0 failures | equal to baseline | T028, "Tests run and skipped" |
+| SC-005 class decision table | **met** | 57 rows, all decisions checked against the code | table lists every class | T027 |
+
+SC-001 to SC-004 are read again on the first `main` run after the merge (T031).

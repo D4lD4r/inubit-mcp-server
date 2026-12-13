@@ -275,7 +275,7 @@ D-13 step 3).
   `src/test/resources/surefire-run-order.txt` refreshed from that CI run, in the default surefire
   execution of `pom.xml`; fork count unchanged (FR-007). Record the decision and the per-fork end
   times in `FEATURE/validation.md`; if the order changed, read one more pull request run (T028).
-- [ ] T030 [US3] Check SC-003 in the same runs: Linux Maven `Total time` ≤ 10:50 min; record it.
+- [X] T030 [US3] Check SC-003 in the same runs: Linux Maven `Total time` ≤ 10:50 min; record it.
 - [ ] T031 [US1] After the merge of Mandate D, read the first CI run on `main` (SC-001 – SC-004) and
   record it in `FEATURE/validation.md` (follow-up commit through a pull request). Any missed
   target, also a class still above 3 min (no class is split, research D-7): raise a Question on IMC-15 with the run link, naming the stand-in (research D-14) as the
