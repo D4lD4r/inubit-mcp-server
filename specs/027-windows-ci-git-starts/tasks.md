@@ -265,7 +265,7 @@ D-13 step 3).
   `grep -rl InMemoryVersionHistory src/test` finds nothing (research D-14); classes added on `main`
   since `b6ab8c6b` that start git are added to the table. Record the check in
   `FEATURE/validation.md` section D.
-- [ ] T028 [US1] Read the CI run of Mandate D's pull request on both jobs (quickstart §3): Windows and
+- [X] T028 [US1] Read the CI run of Mandate D's pull request on both jobs (quickstart §3): Windows and
   Linux Maven `Total time`, per-class `Time elapsed`, the end time of each Windows fork, tests run
   and skipped per run, git starts per class ("after", Story 4 scenario 3, compared with Mandate A's
   "before" for the same classes). A run that hangs or is cancelled is re-run once and the hang is
