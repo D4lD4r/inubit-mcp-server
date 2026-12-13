@@ -129,12 +129,12 @@ failures (FR-008, FR-010 – FR-013; research D-10 – D-12; data-model "Read of
 
 **Independent Test**: quickstart §2b on Linux and in the Windows CI job.
 
-- [ ] T013 [US5] Confirm in the git 2.32 documentation (`git-cat-file`, `git-rev-list` options of
+- [X] T013 [US5] Confirm in the git 2.32 documentation (`git-cat-file`, `git-rev-list` options of
   `git log`) that `cat-file --batch` answers `<object> missing` / `<object> ambiguous` as research
   D-10 assumes and that `--ignore-missing` exists with the meaning D-11 uses; record the result
   in one line each under D-10 and D-11 in `FEATURE/research.md`. If either is missing in 2.32:
   stop, raise a Question (minimum git version is Principle V).
-- [ ] T014 [US5] Write the characterization tests in `test/adapter/git/GitCliStartsTest.java`
+- [X] T014 [US5] Write the characterization tests in `test/adapter/git/GitCliStartsTest.java`
   against real git and observe them **pass on the unchanged `GitCli`** (FR-013): for `show`,
   `lastServerState` and `localChanges`, every state of Story 5 scenario 1 — repository without
   any commit, file present, file missing, path is a directory, commit unknown, commit removed after
@@ -149,7 +149,7 @@ failures (FR-008, FR-010 – FR-013; research D-10 – D-12; data-model "Read of
   `localChanges`, a hanging launcher (the read fails after the timeout with today's error and the
   process is stopped) and a launcher whose git start fails (today's `ToolErrorException`), as
   `GitCliTest` does for the other reads (lines 325 – 376).
-- [ ] T015 [US5] Write the start-count tests in `test/adapter/git/GitCliStartsTest.java` with a
+- [X] T015 [US5] Write the start-count tests in `test/adapter/git/GitCliStartsTest.java` with a
   counted launcher and observe the cases whose count the change reduces **fail** (FR-013, Story 5
   scenario 2): `show` 1 start (today 3); `lastServerState` and `localChanges` 1 start on a
   repository with commits (today 2); on an unborn `HEAD` 1 start (today 1 as well: `hasCommits()`
@@ -158,7 +158,7 @@ failures (FR-008, FR-010 – FR-013; research D-10 – D-12; data-model "Read of
   `status`, `changedPaths` 1 start (unchanged); `init`, `commitAll`, `restore`
   the same count as before (writes unchanged, FR-010). Record the "before" counts per read in
   `FEATURE/validation.md` section B.
-- [ ] T016 [US5] Implement `show` with one `git cat-file --batch` start in
+- [X] T016 [US5] Implement `show` with one `git cat-file --batch` start in
   `main/adapter/git/GitCli.java` as research D-10 describes: an internal variant of `execute` that
   writes given bytes to standard input before closing it, keeping every `-c` option, the
   environment, the empty hooks directory, the timeout and the stopping of a process unchanged;
@@ -166,16 +166,16 @@ failures (FR-008, FR-010 – FR-013; research D-10 – D-12; data-model "Read of
   non-blob types, non-zero exit before and after the commit line, and short content; paths with a
   line feed or carriage return keep the three starts. `checkCommit`, `checkPath` and the public
   signature stay; update the Javadoc of `show`. T014 and T015's `show` cases pass.
-- [ ] T017 [US5] Implement `lastServerState` and `localChanges` with one
+- [X] T017 [US5] Implement `lastServerState` and `localChanges` with one
   `git log --ignore-missing … HEAD -- <pathspec>` start in `main/adapter/git/GitCli.java` as
   research D-11 describes (fallback `rev-parse --verify -q HEAD` only after a non-zero exit;
   otherwise today's failure unchanged; a timeout thrown at once). Writes, `status` and
   `changedPaths` are not touched. T014 and T015 pass completely.
-- [ ] T018 [US5] Run the full build: `GitCliTest` keeps all its assertions and passes; the callers'
+- [X] T018 [US5] Run the full build: `GitCliTest` keeps all its assertions and passes; the callers'
   tests (`ChangeSetBuilderTest`, `ConflictDetectorTest`, `RepositoryStepTest`, the `Repository*`,
   `Import*`, `Restore*`, `SetActive*` and `Workspace*` tests) pass unchanged (Story 5 scenario 4);
   `git diff main -- src/main` shows changes in `GitCli.java` only (FR-008).
-- [ ] T019 [US5] Record the "after" counts per read next to the "before" counts in
+- [X] T019 [US5] Record the "after" counts per read next to the "before" counts in
   `FEATURE/validation.md` section B, and the green Linux and Windows CI runs of Mandate B's pull
   request (SC-006), with that run's Windows Maven `Total time` and slowest Windows class next to
   Mandate A's, so that a miss of the estimate (research D-13) shows before Mandate D.

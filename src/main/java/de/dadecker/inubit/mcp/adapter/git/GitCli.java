@@ -22,6 +22,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -88,6 +89,7 @@ public final class GitCli implements VersionHistoryPort {
     private static final String RECORD = "%x1e";
     private static final String FIELD_CHAR = "\u001f";
     private static final String RECORD_CHAR = "\u001e";
+    private static final String NOT_IN_HISTORY = "The commit is not in the workspace history";
     private static final Duration KILL_GRACE = Duration.ofSeconds(2);
     private static final long MAX_OUTPUT_BYTES = 64L << 20;
 
@@ -268,11 +270,8 @@ public final class GitCli implements VersionHistoryPort {
     public Optional<String> lastServerState(GroupId group, String path) {
         Objects.requireNonNull(group, "group");
         String pathspec = checkPath(path);
-        if (!hasCommits()) {
-            return Optional.empty();
-        }
-        String output = run("log", "--format=%H" + FIELD + "%s" + FIELD + "%(trailers:key="
-            + SERVER_STATE + ",valueonly,separator=%x1d)" + RECORD, "--", pathspec);
+        String output = logOfHead("--format=%H" + FIELD + "%s" + FIELD + "%(trailers:key="
+            + SERVER_STATE + ",valueonly,separator=%x1d)" + RECORD, "HEAD", "--", pathspec);
         String exportPrefix = "export " + group.value() + "/";
         for (String record : output.split(RECORD_CHAR)) {
             // not strip(): the separators count as white space in Java
@@ -306,12 +305,9 @@ public final class GitCli implements VersionHistoryPort {
     public List<LocalChange> localChanges(GroupId group, String subtree) {
         Objects.requireNonNull(group, "group");
         String pathspec = checkPath(subtree);
-        if (!hasCommits()) {
-            return List.of();
-        }
-        String output = run("log", "--format=" + RECORD + "%H" + FIELD + "%s" + FIELD
+        String output = logOfHead("--format=" + RECORD + "%H" + FIELD + "%s" + FIELD
             + "%(trailers:key=" + SERVER_STATE + ",valueonly,separator=%x1d)" + FIELD,
-            "--name-status", "-z", "--no-renames", "--", pathspec);
+            "--name-status", "-z", "--no-renames", "HEAD", "--", pathspec);
         Map<String, String> newestStatus = new LinkedHashMap<>();
         Map<String, Boolean> newestIsState = new HashMap<>();
         Map<String, String> states = new HashMap<>();
@@ -354,21 +350,100 @@ public final class GitCli implements VersionHistoryPort {
     }
 
     /**
-     * {@code git cat-file blob <commit>:<path>}; a missing file or a directory is empty.
+     * The content of {@code path} in {@code commit}; a missing file or a directory is empty.
+     * One {@code git cat-file --batch} start answers both questions: the commit is written as
+     * {@code <commit>^{commit}} and the file as {@code <commit>:<path>} to standard input (research
+     * D-10). The exit stage of that start maps to the former three starts: before the commit
+     * answer, the commit is not in the history; before the file header, the file is empty; after
+     * a blob header, or with fewer content bytes than announced, the call fails. A path with a
+     * line feed or carriage return cannot be one batch line and keeps the three starts.
+     *
+     * <p>The 64 MiB output limit also counts the commit object and both headers, so a blob can be
+     * a few hundred bytes smaller than before.
      *
      * @throws IllegalArgumentException if {@code commit} is not a commit of this history
      */
     @Override
     public Optional<byte[]> show(String commit, String path) {
         String object = checkCommit(commit) + ":" + checkPath(path);
+        if (object.indexOf('\n') >= 0 || object.indexOf('\r') >= 0) {
+            return showInThreeStarts(commit, object);
+        }
+        String input = commit + "^{commit}\n" + object + "\n";
+        return readBatch(start(input.getBytes(StandardCharsets.UTF_8), "cat-file", "--batch"));
+    }
+
+    private Optional<byte[]> showInThreeStarts(String commit, String object) {
         if (execute(true, "cat-file", "-e", commit + "^{commit}") == null) {
-            throw new IllegalArgumentException("The commit is not in the workspace history");
+            throw new IllegalArgumentException(NOT_IN_HISTORY);
         }
         String type = run(true, "cat-file", "-t", object).strip();
         if (!type.equals("blob")) {
             return Optional.empty();
         }
         return Optional.of(runBytes("cat-file", "blob", object));
+    }
+
+    /** Output of {@code cat-file --batch}: commit header and content, file header and content. */
+    private Optional<byte[]> readBatch(Completed done) {
+        byte[] out = done.stdout().bytes();
+        BatchHeader commit = batchHeader(out, 0, done).filter(header -> !header.absent())
+            .orElseThrow(() -> new IllegalArgumentException(NOT_IN_HISTORY));
+        int fileStart = commit.contentEnd();
+        Optional<BatchHeader> file = fileStart <= out.length
+            ? batchHeader(out, fileStart, done) : Optional.empty();
+        if (file.isEmpty() && done.exitValue() == 0) {
+            throw failed(done);
+        }
+        if (file.isEmpty() || file.get().absent() || !file.get().type().equals("blob")) {
+            return Optional.empty();
+        }
+        BatchHeader blob = file.get();
+        if (done.exitValue() != 0 || blob.contentEnd() > out.length) {
+            throw failed(done);
+        }
+        return Optional.of(Arrays.copyOfRange(out, blob.contentStart(), blob.contentStart()
+            + (int) blob.size()));
+    }
+
+    /**
+     * The header line at {@code from}: {@code <id> <type> <size>}, or {@code <object> missing} or
+     * {@code <object> ambiguous}; empty if the output ends before the line feed.
+     */
+    private Optional<BatchHeader> batchHeader(byte[] out, int from, Completed done) {
+        int end = from;
+        while (end < out.length && out[end] != '\n') {
+            end++;
+        }
+        if (end == out.length) {
+            return Optional.empty();
+        }
+        String line = new String(out, from, end - from, StandardCharsets.UTF_8);
+        String last = line.substring(line.lastIndexOf(' ') + 1);
+        if (last.equals("missing") || last.equals("ambiguous")) {
+            return Optional.of(new BatchHeader("", -1, end + 1));
+        }
+        int sizeAt = line.lastIndexOf(' ');
+        int typeAt = sizeAt < 0 ? -1 : line.lastIndexOf(' ', sizeAt - 1);
+        try {
+            return Optional.of(new BatchHeader(line.substring(typeAt + 1, sizeAt),
+                Long.parseLong(last), end + 1));
+        } catch (RuntimeException e) {
+            throw failed(done);
+        }
+    }
+
+    /** {@code size} is -1 for an object that is missing or ambiguous. */
+    private record BatchHeader(String type, long size, int contentStart) {
+
+        boolean absent() {
+            return size < 0;
+        }
+
+        /** After the content and the line feed git writes behind it. */
+        int contentEnd() {
+            return (int) Math.min(Integer.MAX_VALUE, contentStart + size + 1);
+        }
     }
 
     /** {@code git diff --name-status --no-renames <fromCommit> HEAD -- <subtree>}. */
@@ -379,6 +454,25 @@ public final class GitCli implements VersionHistoryPort {
         String output = run("diff", "--name-status", "-z", "--no-renames", from, "HEAD", "--",
             pathspec);
         return parseNameStatus(output);
+    }
+
+    /**
+     * One {@code git log --ignore-missing <options> HEAD -- <pathspec>} start (research D-11): an
+     * unborn {@code HEAD} is ignored and answers empty. Only after a non-zero exit does
+     * {@code rev-parse --verify -q HEAD} decide: no commit means empty, otherwise the failure of
+     * the {@code log} is thrown as {@code run} would throw it.
+     */
+    private String logOfHead(String... options) {
+        List<String> arguments = new ArrayList<>(List.of("log", "--ignore-missing"));
+        arguments.addAll(Arrays.asList(options));
+        Completed done = start(new byte[0], arguments.toArray(String[]::new));
+        if (done.exitValue() == 0) {
+            return new String(done.stdout().bytes(), StandardCharsets.UTF_8);
+        }
+        if (!hasCommits()) {
+            return "";
+        }
+        throw failed(done);
     }
 
     private boolean hasCommits() {
@@ -432,6 +526,30 @@ public final class GitCli implements VersionHistoryPort {
      * @param tolerateFailure return {@code null} instead of failing on a non-zero exit
      */
     private byte[] execute(boolean tolerateFailure, String... arguments) {
+        Completed done = start(new byte[0], arguments);
+        if (done.exitValue() == 0) {
+            return done.stdout().bytes();
+        }
+        if (tolerateFailure) {
+            return null;
+        }
+        throw failed(done);
+    }
+
+    /** A git start that ended within the timeout; its exit value is not yet judged. */
+    private record Completed(String name, int exitValue, Drain stdout, String error) { }
+
+    private ToolErrorException failed(Completed done) {
+        return unusable(done.name() + " failed in the workspace " + root + " (exit "
+            + done.exitValue() + ")", done.error().strip());
+    }
+
+    /**
+     * Runs {@code git <fixed options> <arguments>} in the workspace root, writes {@code input} to
+     * its standard input and closes it; the timeout and the stopping of a process that runs too
+     * long apply.
+     */
+    private Completed start(byte[] input, String... arguments) {
         List<String> command = new ArrayList<>();
         command.add(executable);
         command.add("-c");
@@ -466,7 +584,7 @@ public final class GitCli implements VersionHistoryPort {
         Drain stdout = Drain.start(process.stdout());
         Drain stderr = Drain.start(process.stderr());
         try (OutputStream stdin = process.stdin()) {
-            // git reads nothing from stdin
+            stdin.write(input);
         } catch (IOException e) {
             // already exited
         }
@@ -485,15 +603,7 @@ public final class GitCli implements VersionHistoryPort {
             Thread.currentThread().interrupt();
             throw unusable(name + " was interrupted in the workspace " + root, null);
         }
-        String error = stderr.text();
-        if (process.exitValue() != 0) {
-            if (tolerateFailure) {
-                return null;
-            }
-            throw unusable(name + " failed in the workspace " + root + " (exit "
-                + process.exitValue() + ")", error.strip());
-        }
-        return stdout.bytes();
+        return new Completed(name, process.exitValue(), stdout, stderr.text());
     }
 
     /**
