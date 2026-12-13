@@ -7,6 +7,8 @@ The diff changes documents only (`git diff c1af0aca HEAD -- src pom.xml .github`
 Spec `specs/027-windows-ci-git-starts/spec.md` @ `0172ccce`; plan and tasks @ `4d8a491f` (now on `main`).
 Branch `claude/027-imc-44-mandate-d`, cut from `main` `c1af0aca` (Mandates A, B, C merged). Task range T027 – T032.
 
+**Long step (2026-12-13 10:14):** CI run of the PR head (both jobs), expected ~20 min; M4 is taken only when it is green.
+
 ## Done since last handoff
 - T027: class decision table checked at `c1af0aca` (SC-005); six classes added since `b6ab8c6b` added to plan.md; no stand-in exists.
 - T028: CI run 49089033236 (head `332be45a`) read on both jobs: Windows 16:50 min, Linux 10:14 min, slowest Windows class `RepositoryImportTest` 242.4 s, tests 11882/18/4 (61 skipped) and 12044/18/4 (160), git starts −56 % (Windows 34843 → 15296). No hang.
