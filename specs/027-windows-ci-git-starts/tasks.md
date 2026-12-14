@@ -260,22 +260,22 @@ D-13 step 3).
 
 **Independent Test**: quickstart §1 – §3 on the CI runs named below.
 
-- [ ] T027 [US2] Check the class decision table of `FEATURE/plan.md` against the code at Mandate D's
+- [X] T027 [US2] Check the class decision table of `FEATURE/plan.md` against the code at Mandate D's
   base commit (SC-005): every class with FR-004 "yes" runs against real git or a template copy;
   `grep -rl InMemoryVersionHistory src/test` finds nothing (research D-14); classes added on `main`
   since `b6ab8c6b` that start git are added to the table. Record the check in
   `FEATURE/validation.md` section D.
-- [ ] T028 [US1] Read the CI run of Mandate D's pull request on both jobs (quickstart §3): Windows and
+- [X] T028 [US1] Read the CI run of Mandate D's pull request on both jobs (quickstart §3): Windows and
   Linux Maven `Total time`, per-class `Time elapsed`, the end time of each Windows fork, tests run
   and skipped per run, git starts per class ("after", Story 4 scenario 3, compared with Mandate A's
   "before" for the same classes). A run that hangs or is cancelled is re-run once and the hang is
   noted on IMC-15. Record all of it in `FEATURE/validation.md` section D.
-- [ ] T029 [US1] Decide the fork order by research D-7 from T028's numbers: no change, or
+- [X] T029 [US1] Decide the fork order by research D-7 from T028's numbers: no change, or
   `<runOrder>balanced</runOrder>` with `runOrder.statisticsFile` pointing to a committed
   `src/test/resources/surefire-run-order.txt` refreshed from that CI run, in the default surefire
   execution of `pom.xml`; fork count unchanged (FR-007). Record the decision and the per-fork end
   times in `FEATURE/validation.md`; if the order changed, read one more pull request run (T028).
-- [ ] T030 [US3] Check SC-003 in the same runs: Linux Maven `Total time` ≤ 10:50 min; record it.
+- [X] T030 [US3] Check SC-003 in the same runs: Linux Maven `Total time` ≤ 10:50 min; record it.
 - [ ] T031 [US1] After the merge of Mandate D, read the first CI run on `main` (SC-001 – SC-004) and
   record it in `FEATURE/validation.md` (follow-up commit through a pull request). Any missed
   target, also a class still above 3 min (no class is split, research D-7): raise a Question on IMC-15 with the run link, naming the stand-in (research D-14) as the

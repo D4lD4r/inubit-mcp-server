@@ -2690,4 +2690,235 @@ Production templates therefore cost 114 starts on Linux and macOS (12 unit + 2 s
 
 Owner: Mandate D.
 
-_Not yet filled._
+### Class decision table against the code (T027, SC-005)
+
+Base commit `c1af0aca` (main with Mandates A, B and C). The table in `plan.md` has base `b6ab8c6b`.
+
+**Method.** (1) `git diff --name-status b6ab8c6b c1af0aca -- src/test` lists the test files that changed.
+(2) Every test source that names `ImportHarness`, `ExportHarness`, `DeployHarness`, `TestGit`, `GitCli`,
+`GitTemplates`, `ProcessBuilder` or `Wiring` was compared with the class names of the table. (3) Classes outside the
+table that use a git-starting harness were checked against the per-class start counts of section A, whose list has a
+count for every class. (4) `grep -rn byRealExport src/test/java` outside `ImportHarness` and `ImportHarnessTemplateTest`
+finds nothing: no converted class builds a real export itself.
+
+**Result.** All 51 classes of the table still exist at `c1af0aca`; `NoCustomerIdentifiersTest` reaches git through
+`IdentifierScanner` (`TestGit`). Every class with FR-004 "yes" runs real git or a copy made from a template that real
+git prepared (`GitTemplates`; `ImportHarnessTemplateTest` compares copy and real export). Six classes added since
+`b6ab8c6b` start git and are now in the table (57 rows):
+
+| Class | Added by | Git through | FR-004 | Decision |
+|---|---|---|---|---|
+| `GitStartsTest` (16 starts) | A | `TestGit` | yes | real git |
+| `GitCliStartsTest` | B | `GitCli`, `TestGit` | yes | real git |
+| `GitTemplatesTest` (18 starts) | C | `TestGit`, `GitTemplates` | yes | real git |
+| `ImportHarnessTemplateTest` (259 starts) | C | `ImportHarness`, `ExportHarness` | yes | real git |
+| `ImportProtocolMissingTest` (1193 before, 1116 after) | 028 A | `ImportHarness` | no | template copy (C) |
+| `DeployProtocolMissingTest` (24 starts) | 028 B | `DeployHarness` | no | real git |
+
+Other classes added since `b6ab8c6b` start no git: `GitStartsReportTest`, `GitStartsRegistrationTest` (0 starts),
+`MissingProtocolTest`, `RawOutputReportTest` (0 starts), `ImportOutcomeTest` (no harness). Classes that only use a
+harness without a start (`ArchiveRoundTripTest`, `DeployServiceTest`, `PackageOnlyTest`, `DeployGuardTest`,
+`DeployHarnessTest`, `ReleaseDiscoveryTest`, `ReleasePlannerTest`) have 0 starts in section A and stay out.
+The summary sentence under the table in `plan.md` ("51 classes start git; 28 ...; 29 get a template copy") was not
+changed (only the table is in scope); with the six rows the table has 57 rows and 30 template copies.
+
+**InMemoryVersionHistory (D-14).** `grep -rl InMemoryVersionHistory src/test` prints nothing (exit 1): no test class
+uses it.
+
+### CI run of the Mandate D pull request (T028, quickstart section 3)
+
+Run 49089033236 of pull request #133 (branch `claude/027-imc-44-mandate-d`), head `332be45a`, event pull request, conclusion success; jobs `build` (Linux, 08:47:57 to 09:01:12) and `windows` (08:47:57 to 09:05:16), both success. The test code at this head equals `main` `c1af0aca` (Mandates A, B and C merged; only documents differ). **No hang, no cancellation, no re-run was needed**, so nothing is noted on IMC-15. Source: `gh run view 49089033236 --log` (lines "Tests run: ... Time elapsed ... -- in <class>", the Maven summary and the "Print git starts" step) and `gh api repos/D4lD4r/inubit-mcp-server/actions/runs/49089033236/jobs` for job and step times. The run is the CI run of head `332be45a` (test code equal to `main` `c1af0aca`); later runs on pull request #133 change documents only, so the numbers stay valid. The first run on `main` after the merge is read in a later task.
+
+#### Maven time
+
+| Run | Maven `Total time` | Surefire unit phase (start to "Results") | Serial phase | Failsafe | Build and test step |
+|---|---|---|---|---|---|
+| Windows CI, PR #133 | 16:50 min | 14:24 min (08:49:06 to 09:03:30) | 1:30 min | 6 s | 16:57 min |
+| Linux CI, PR #133 | 10:14 min | 8:49 min (08:48:49 to 08:57:38) | 0:40 min | 3 s | 10:19 min |
+
+Against the limits and earlier runs of the same test code:
+
+| Run | SC limit | A (4439471f) | B (#131) | C (#132) | main c1af0aca (CI 49087342976) | D (#133, this run) | Result |
+|---|---|---|---|---|---|---|---|
+| Windows Maven `Total time` | 12:00 min (SC-001) | 18:20 | 14:13 | 15:56 | 17:29 | 16:50 | **miss**, 4:50 min over |
+| Linux Maven `Total time` | 10:50 min (SC-003) | 08:29 | 09:42 | 10:49 | 08:39 | 10:14 | within, 36 s under |
+
+The Windows time of the same test code is 17:29 on `main` and 16:50 here: a spread of 39 s for unchanged tests, and 1:30 min below the Mandate A run, which is smaller than the 3:52 min spread of section A. Linux 08:39 to 10:14 for the same code is a spread of 1:35 min. The Windows target (SC-001) is missed by this run; the time goal is not reached by Mandates A, B and C together (this is a reading, T030 and the questions of T031 decide what follows).
+
+#### Windows classes, time and slowest class (SC-002)
+
+`Time elapsed` of the Windows run, ten slowest classes of section A, with Mandate C's value (T026) for comparison; "Fork" is the report file of the JVM that ran the class (see "Fork end times").
+
+| Class (`de.dadecker.inubit.mcp.`) | Before (A, s) | C (s) | After (D, s) | Fork |
+|---|---|---|---|---|
+| application.RepositoryImportTest | 412.4 | 319.4 | 242.4 | unit-5156 |
+| application.RepositoryImportFailureTest | 153 | 97.12 | 90.34 | unit-3680 |
+| application.RepositoryChangeSetTest | 143.2 | 71.19 | 86.81 | unit-3824 |
+| adapter.cli.WindowsProcessTreeTest | 128.1 | 127.8 | 132.5 | unit-3680 |
+| application.ImportRecoveryTest | 97.79 | 83.13 | 58.45 | unit-3680 |
+| application.RepositoryRestoreTest | 84.65 | 76.17 | 75.26 | unit-3824 |
+| application.RestoreServiceTest | 82.01 | 85.91 | 50.79 | unit-3824 |
+| application.ImportRollbackTest | 70.73 | 54.59 | 39.8 | unit-3824 |
+| application.DevelopmentAuditTest | 65.4 | 49.04 | 34.18 | unit-5156 |
+| domain.model.SecretTextMaskerTest | 54.58 | 55.3 | 103.8 | unit-5156 |
+
+Other classes in the Windows top twelve of this run:
+
+| Class (`de.dadecker.inubit.mcp.`) | Time (s) | Tests | Fork |
+|---|---|---|---|
+| application.ImportHarnessTemplateTest | 76.97 | 19 | unit-5156 |
+| mcp.tools.WindowsWriteToolsTest | 66.39 | 10 | unit-3824 |
+| security.DeploySecretLeakTest | 62.68 | 29 | unit-5156 |
+| application.WorkspaceExportTest | 60.83 | 21 | unit-3680 |
+| application.RestoreDeploymentTest | 51.66 | 17 | unit-3680 |
+
+- Slowest Windows class: `application.RepositoryImportTest` at **242.4 s** (47 tests, fork unit-5156). It is the only class above 180 s, so SC-002 is **missed** by this one class (A 412.4 s, B 261.4 s, C 319.4 s). The next class is `adapter.cli.WindowsProcessTreeTest` at 132.5 s (A 128.1 s), below the limit.
+- Slowest Linux class: `domain.model.SecretTextMaskerTest` at 47.43 s; `RepositoryImportTest` takes 12.23 s on Linux. The sum of all class times is 2637 s on Windows and 562 s on Linux.
+- Class times move between runs by more than the changes that Mandates B and C made (for example `SecretTextMaskerTest` 54.58 s in A and 103.8 s here, with 0 git starts), so a single class time is an indication only.
+
+#### Fork end times (Windows)
+
+The surefire unit execution runs three forks at the same time on the Windows runner; each fork writes `target/git-starts/unit-<pid>.txt`. Derivation: the "Print git starts" step prints each report file with the classes of that JVM; each class has a line "Tests run: ... Time elapsed ... -- in <class>" with a time stamp in the Maven log. The end time of a fork is the latest time stamp of such a line for a class in its file, inside the time window of the surefire execution (`default-test`, `serial-tests`, failsafe), because `ImportServiceTest` and `RepositoryImportTimingTest` appear in a unit file and in the serial file. The 37 nested-class entries in the unit report files (36 names like `ConfigLoaderTest$Archives`, plus `V61ConnectionWindowsTest`, a display-name case whose log line reads "V61ConnectionTest (Windows)") appear in the report files but have no "-- in <class>" log line, so they are not used. Separately, 4 classes have a log line but no report line on Windows (`CliRunnerLaunchGuardTest`, `CliRunnerSelectTest`, `CliRunnerWriteLockTest`, `PosixSecretInspectionTest`). The time is relative to the start of `surefire:test (default-test)` at 08:49:06 (Linux: 08:48:49). The last class is the class with the latest line.
+
+| Run | Report file | Classes | End (UTC) | After unit start | Last class | Git starts (classes) | Git starts (templates) |
+|---|---|---|---|---|---|---|---|
+| Windows | integration-10580.txt | 1 | 09:05:09 | 16:03 | JarVersionIT | 0 | 0 |
+| Windows | integration-2324.txt | 1 | 09:05:10 | 16:05 | KnowledgeCrossProcessIT | 0 | 0 |
+| Windows | integration-7804.txt | 1 | 09:05:07 | 16:01 | ClientHelperPackagingIT | 0 | 0 |
+| Windows | serial-11832.txt | 11 | 09:04:59 | 15:53 | HealthOverviewPerformanceTest | 653 | 14 |
+| Windows | unit-3680.txt | 144 | 09:03:24 | 14:19 | WiringHomeLocationsTest | 4347 | 57 |
+| Windows | unit-3824.txt | 305 | 09:03:28 | 14:22 | WiringAuditTest | 4887 | 74 |
+| Windows | unit-5156.txt | 240 | 09:03:29 | 14:23 | WiringE2eTest | 5094 | 170 |
+| Linux | integration-32847.txt | 3 | 08:58:24 | 9:35 | JarVersionIT | 0 | 0 |
+| Linux | serial-31821.txt | 11 | 08:58:17 | 9:29 | HealthOverviewPerformanceTest | 653 | 14 |
+| Linux | unit-2612.txt | 690 | 08:57:36 | 8:48 | FakeStartCliTest | 14428 | 222 |
+
+- The three Windows unit forks end at 09:03:24, 09:03:28 and 09:03:29: **within 5 s of each other** (14:19 to 14:23 after the start). The sum of the class times per fork is 846 s, 850 s and 851 s (top-level classes only), so the classes are already split evenly. A different order of classes or forks could gain only seconds, because no fork ends earlier than the others; the Windows unit phase can be shortened only by a lower sum of class times (the fork count is fixed by FR-007). Maven then runs the serial phase (1:30 min) and the integration tests (6 s) one after the other, about 1:40 min in all (09:03:31 to 09:05:11).
+- Linux has a single unit fork, ending at 08:57:36 (8:48 after the start of the unit phase); then the serial phase ends at 08:58:17 and the integration test at 08:58:24.
+- `RepositoryImportTest` (242.4 s) runs in unit-5156 together with `ImportHarnessTemplateTest` (76.97 s), `SecretTextMaskerTest` (103.8 s) and `DeploySecretLeakTest` (62.68 s); that fork ends 1 s after the other two forks (09:03:29 against 09:03:28), so the class order is not what holds the time back.
+
+#### Tests run and skipped (SC-004)
+
+The baseline per quickstart section 2 is re-read from the `main` commit this branch is based on: `main` at `c1af0aca`, CI run 49087342976 (push, success). Chain from section A to this run: A re-read (7e037078, Linux 11793, Windows 11955) + 28 (Mandate A) + 34 (`GitCliStartsTest`, Mandate B) + 27 (Mandate C) = Linux 11882, Windows 12044.
+
+| Run (unit / serial unit / integration) | SC-004 text | Re-read, main c1af0aca (CI) | PR #133 (D, CI) | Difference |
+|---|---|---|---|---|
+| Linux tests run | 11719 / 18 / 4 | 11882 / 18 / 4 | 11882 / 18 / 4 | 0 / 0 / 0 |
+| Linux skipped | 61 | 61 | 61 | 0 |
+| Windows tests run | 11881 / 18 / 4 | 12044 / 18 / 4 | 12044 / 18 / 4 | 0 / 0 / 0 |
+| Windows skipped | 157 | 160 | 160 | 0 |
+
+Failures and errors: 0 in every execution of both jobs. **Match** (SC-004): the run reports the same number of tests as the baseline and no more skipped tests. Mandate D changed no test (the test code is that of `main`). The Windows skipped count of 160 is the one of the re-read baseline (the SC-004 text has 157; section A records the rise to 160 before Mandate A).
+
+#### Git starts per class (Story 4 scenario 3)
+
+"After" is the report of this run (the "Print git starts" step of each job), "before" is the report of Mandate A (CI run 48987180651, section A, "Every class line of every test JVM file"). Counts of a class that appears in two JVM files (a unit file and the serial file) are added. All 55 classes with a non-zero count before or after are listed; every class not listed has 0 starts before and after. The three classes added since A (`GitCliStartsTest`, `GitTemplatesTest`, `ImportHarnessTemplateTest`) have no "before".
+
+| Class (`de.dadecker.inubit.mcp.`) | Windows before | Windows after | Linux before | Linux after |
+|---|---|---|---|---|
+| application.RepositoryImportTest | 7635 | 2961 | 7635 | 2961 |
+| application.RepositoryImportFailureTest | 2864 | 1100 | 2864 | 1100 |
+| application.ImportServiceTest | 2454 | 976 | 2454 | 976 |
+| application.ImportRecoveryTest | 2212 | 910 | 2212 | 910 |
+| application.RepositoryChangeSetTest | 1973 | 838 | 1973 | 838 |
+| application.DevelopmentAuditTest | 1544 | 590 | 1544 | 590 |
+| application.RestoreServiceTest | 1538 | 646 | 1538 | 646 |
+| application.ImportRollbackTest | 1446 | 567 | 1446 | 567 |
+| application.RepositoryRestoreTest | 1398 | 612 | 1398 | 612 |
+| application.ImportConfirmationTest | 1282 | 503 | 1282 | 503 |
+| application.ConflictDetectorTest | 998 | 429 | 998 | 429 |
+| application.ImportProtocolMissingTest | 989 | 381 | 1193 | 467 |
+| application.ImportServiceRefusalTest | 845 | 318 | 845 | 318 |
+| mcp.tools.ImportArtifactsToolTest | 772 | 289 | 772 | 289 |
+| security.ImportSecretLeakTest | 761 | 303 | 761 | 303 |
+| application.ImportTagTest | 687 | 270 | 687 | 270 |
+| application.ImportServiceVersionTest | 643 | 238 | 643 | 238 |
+| application.RepositoryStepTest | 639 | 254 | 639 | 254 |
+| application.UserGroupOwnerTest | 483 | 187 | 483 | 187 |
+| mcp.tools.WindowsWriteToolsTest | 366 | 179 | 366 | 179 |
+| application.SetActiveTest | 357 | 132 | 357 | 132 |
+| application.ImportInubitNormalizationTest | 329 | 131 | 329 | 131 |
+| application.OwnStaleMarkTest | 321 | 123 | 321 | 123 |
+| application.ChangeSetBuilderTest | 254 | 192 | 254 | 192 |
+| adapter.git.GitCliTest | 249 | 230 | 248 | 229 |
+| application.WriteRaceToolsTest | 242 | 91 | 242 | 91 |
+| application.RepositoryImportTimingTest | 217 | 94 | 217 | 94 |
+| application.WorkspaceExportTest | 216 | 214 | 216 | 214 |
+| mcp.tools.RestoreBackupToolTest | 131 | 51 | 131 | 51 |
+| security.DeploySecretLeakTest | 113 | 113 | 113 | 113 |
+| application.NodeDeployerWriteLockTest | 111 | 45 | 111 | 45 |
+| application.WorkspaceServiceRepositoryExportTest | 107 | 107 | 107 | 107 |
+| application.RestoreDeploymentTest | 102 | 102 | 102 | 102 |
+| WiringAuditTest | 77 | 0 | 77 | 0 |
+| application.DeployExecuteTest | 72 | 72 | 72 | 72 |
+| application.ImportPlainSecretPathTest | 68 | 30 | 68 | 30 |
+| application.ImportTransformerRewriteTest | 68 | 30 | 68 | 30 |
+| application.WorkspaceLocalChangesTest | 48 | 48 | 48 | 48 |
+| mcp.tools.SetActiveToolTest | 36 | 12 | 36 | 12 |
+| application.DeployRobustnessTest | 33 | 33 | 33 | 33 |
+| mcp.tools.ExportArtifactsToolTest | 32 | 32 | 32 | 32 |
+| application.DeployProtocolMissingTest | 24 | 24 | 24 | 24 |
+| security.SecretLeakTest | 23 | 23 | 20 | 20 |
+| application.DeployServiceVersionTest | 18 | 18 | 18 | 18 |
+| testsupport.GitStartsTest | 16 | 16 | 16 | 16 |
+| application.DeployTransformerRewriteTest | 15 | 15 | 15 | 15 |
+| security.ArchiveExportSecretLeakTest | 7 | 7 | 7 | 7 |
+| application.FakeServerTest | 7 | 0 | 7 | 0 |
+| application.DeployTimingTest | 6 | 6 | 6 | 6 |
+| mcp.tools.DeployReleaseToolTest | 6 | 6 | 6 | 6 |
+| application.DeployFailureTest | 6 | 6 | 6 | 6 |
+| isolation.TwoProfilesTest | 3 | 3 | 3 | 3 |
+| application.ImportHarnessTemplateTest | 0 | 259 | 0 | 259 |
+| adapter.git.GitCliStartsTest | 0 | 147 | 0 | 165 |
+| testsupport.GitTemplatesTest | 0 | 18 | 0 | 18 |
+
+Totals (starts through launchers created in test code, FR-006; class lines and `template:` lines):
+
+| Run | Before (A) | After: class starts | After: template starts | After: total | Difference |
+|---|---|---|---|---|---|
+| Windows CI | 34843 | 14981 | 315 | 15296 | -19547 (-56.1 %) |
+| Linux CI | 35043 | 15081 | 236 | 15317 | -19726 (-56.3 %) |
+
+- Mandates B and C each lowered the totals when measured separately (B: Windows 17295, Linux 17395; C: Windows 32819, Linux 32958); together they bring both platforms 56 % below A. Windows, the D-8 classes: RepositoryImportTest 7635 to 2961 (-61.2 %); RepositoryImportFailureTest 2864 to 1100 (-61.6 %); ImportServiceTest 2454 to 976 (-60.2 %); ImportRecoveryTest 2212 to 910 (-58.9 %); RepositoryChangeSetTest 1973 to 838 (-57.5 %); DevelopmentAuditTest 1544 to 590 (-61.8 %); RestoreServiceTest 1538 to 646 (-58.0 %); ImportRollbackTest 1446 to 567 (-60.8 %).
+- `ImportProtocolMissingTest`, `SecretLeakTest`, `GitCliTest` and `GitCliStartsTest` differ between Windows and Linux by a few starts, as already recorded in A, B and C (platform-dependent test cases).
+- No test was removed, disabled or moved to another group: the tests run (SC-004 above) and the 57 class rows of T027 are unchanged.
+
+### Fork order decision (T029, research D-7)
+
+Numbers are those of the T028 subsection (CI run 49089033236, head `332be45a`).
+
+| Criterion (research D-7, item 1) | Measured | Result |
+|---|---|---|
+| No class takes more than about a third of the run | Largest class `RepositoryImportTest` 242.4 s of a unit phase of about 14:20 (860 s): 28 %; of the Windows Maven time of 16:50 (1010 s): 24 % | met (below 33 %) |
+| The forks end within a few minutes of each other | Fork end times 09:03:24 (unit-3680), 09:03:28 (unit-3824), 09:03:29 (unit-5156); spread 5 s. Fork class-time sums 846, 850 and 851 s | met (5 s against a few minutes) |
+
+Per-fork end times (Windows, 14:19 to 14:23 after the start of `default-test` at 08:49:06): unit-3680 at 09:03:24 (last class `WiringHomeLocationsTest`), unit-3824 at 09:03:28 (`WiringAuditTest`), unit-5156 at 09:03:29 (`WiringE2eTest`).
+
+**Decision: no change.** Both criteria of D-7 item 1 are met, so item 2 (`runOrder` `balanced` with a committed statistics file) does not apply. The fork count stays as it is (FR-007). `pom.xml` and `src/test/resources/` are untouched, no `surefire-run-order.txt` is added, and no further pull request run is needed (T029 asks for one only if the order changed, read as in T028).
+
+
+### SC-003 and success criteria on the pull request run (T030)
+
+Run: CI run 49089033236 of pull request #133 (head `332be45a`), job `build` (Linux), same run as the T028 subsection. No further pull request run was read (T029: order unchanged).
+
+| Item | Value |
+|---|---|
+| SC-003 limit | 10:50 min |
+| Baseline (spec) | 9:28 min and 9:51 min |
+| Linux Maven `Total time`, run 49089033236 | 10:14 min |
+| Margin | 36 s under the limit; 46 s above the 9:28 baseline, 23 s above 9:51 |
+| Verdict | **met** |
+
+Reading: the Linux time is within the limit. It is inside the 08:29 to 10:49 spread seen on Linux for the same or unchanged test code (A 08:29, B 09:42, C 10:49, `main` 08:39), so the 10:14 is no sign of a trend either way; no Linux gain or loss is claimed.
+
+#### Success criteria on the pull request run
+
+| Criterion | Result | Value | Limit | Source |
+|---|---|---|---|---|
+| SC-001 Windows Maven time | **missed** | 16:50 min | 12:00 min | T028, Windows job `windows` |
+| SC-002 slowest Windows class | **missed** | `RepositoryImportTest` 242.4 s | 180 s | T028, "Windows classes" |
+| SC-003 Linux Maven time | **met** | 10:14 min | 10:50 min | this subsection |
+| SC-004 tests run and skipped | **met** | same count as re-read baseline, no more skipped, 0 failures | equal to baseline | T028, "Tests run and skipped" |
+| SC-005 class decision table | **met** | 57 rows, all decisions checked against the code | table lists every class | T027 |
+
+SC-001 to SC-004 are read again on the first `main` run after the merge (T031).

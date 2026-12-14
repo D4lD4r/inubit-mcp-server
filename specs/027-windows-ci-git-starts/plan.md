@@ -135,6 +135,7 @@ changes the class's git setup (A = counted launcher only).
 | `ConflictDetectorTest` | ExportHarness | no (results depend on `lastServerState`/`show`) | real git |
 | `DeployExecuteTest` | DeployHarness | yes | real git |
 | `DeployFailureTest` | DeployHarness | yes | real git |
+| `DeployProtocolMissingTest` | DeployHarness | no | real git (added by 028, base `c1af0aca`) |
 | `DeployReleaseToolTest` | DeployHarness | yes | real git |
 | `DeployRobustnessTest` | DeployHarness | yes | real git |
 | `DeploySecretLeakTest` | DeployHarness; ProcessBuilder | yes | real git; counted (A) |
@@ -144,11 +145,16 @@ changes the class's git setup (A = counted launcher only).
 | `DevelopmentAuditTest` | ImportHarness; one test `ExportHarness.large` | no | template copy (C, via `ImportHarness`) |
 | `ExportArtifactsToolTest` | ExportHarness; Wiring (1 test) | yes | real git; Wiring |
 | `FakeServerTest` | ImportHarness (1 test) | no | template copy (C, via `ImportHarness`) |
+| `GitCliStartsTest` | GitCli direct; `TestGit` | yes | real git (added by B, base `c1af0aca`) |
 | `GitCliTest` | GitCli direct; ProcessBuilder | yes | real git; counted (A); assertions unchanged (FR-013) |
+| `GitStartsTest` | `TestGit` (the counted launcher under test) | yes | real git (added by A, base `c1af0aca`) |
+| `GitTemplatesTest` | `TestGit`; `GitTemplates` | yes | real git (added by C, base `c1af0aca`) |
 | `ImportArtifactsToolTest` | ImportHarness | no | template copy (C, via `ImportHarness`) |
 | `ImportConfirmationTest` | ImportHarness | yes | template copy (C, via `ImportHarness`) |
+| `ImportHarnessTemplateTest` | ImportHarness; ExportHarness | yes | real git (copy against a real export, added by C, base `c1af0aca`) |
 | `ImportInubitNormalizationTest` | ImportHarness | no | template copy (C, via `ImportHarness`) |
 | `ImportPlainSecretPathTest` | ImportHarness.module | no | template copy (C, via `ImportHarness`) |
+| `ImportProtocolMissingTest` | ImportHarness | no | template copy (C, via `ImportHarness`; added by 028, base `c1af0aca`) |
 | `ImportRecoveryTest` | ImportHarness | yes | template copy (C, via `ImportHarness`) |
 | `ImportRollbackTest` | ImportHarness | yes | template copy (C, via `ImportHarness`) |
 | `ImportSecretLeakTest` | ImportHarness (grp-b, grp-a, module); ProcessBuilder | yes | template copy (C, via `ImportHarness`); counted (A) |
