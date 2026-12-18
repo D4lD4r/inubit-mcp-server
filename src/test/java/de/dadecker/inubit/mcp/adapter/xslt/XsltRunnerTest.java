@@ -108,7 +108,7 @@ class XsltRunnerTest {
                 xmlns:Formatter="java:com.inubit.ibis.xsltext.Formatter">
               <xsl:output method="text"/>
               <xsl:template match="/">
-                <xsl:value-of select="Misc:encode('abc'),
+                <xsl:value-of select="Formatter:parseSchemaDateToSQLTimestamp('2026-10-06'),
                     Formatter:changeDateFormat('soon', 'yyyy-MM-dd|dd.MM.yyyy')"/>
               </xsl:template>
             </xsl:stylesheet>
@@ -121,7 +121,7 @@ class XsltRunnerTest {
             .containsExactly("XSLT_STANDINS_USED", "XSLT_STANDIN_ASSUMED");
         assertThat(run.findings().get(1)).satisfies(finding -> {
             assertThat(finding.severity()).isEqualTo(Severity.WARNING);
-            assertThat(finding.message()).contains("Misc.encode",
+            assertThat(finding.message()).contains("Formatter.parseSchemaDateToSQLTimestamp",
                 "Formatter.changeDateFormat: the date could not be read and was kept");
         });
     }

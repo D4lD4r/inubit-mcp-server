@@ -16,6 +16,28 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `test-and-build` and `github-actions` stay. Other minor and patch updates now come in one
   grouped pull request per week.
 
+### Fixed
+
+- The XSLT stand-ins of `check_artifacts` now follow the INUBIT plugin API documentation of
+  `com.inubit.ibis.xsltext` (INUBIT 7.4) instead of guessed signatures:
+  `Misc:setVariable(storage, name, value)` and `Misc:getVariable(storage, name)` take the storage
+  first and return the value (`getVariable` answers `null` with a fallback warning for a variable
+  not set in the run, `setVariable` answers an empty string for a storage not created in the run),
+  `Misc:setVariableStorage` returns the storage name, `Formatter:convertDateString` takes
+  (date, input format, output format, locale), adds an output locale with five arguments and
+  (date, input format, input time zone, input offset in hours, input locale, output format,
+  output time zone, output offset in hours, output locale) with nine, and
+  `Formatter:formatNumber(number, source, target)` converts between locales and the datatypes
+  `int`, `long` and `double`. `Formatter:getDateAsString(milliseconds)` formats the instant as
+  `ddMMyyyy_HHmmss` instead of formatting "now" in a pattern. `Misc:encodeWithCompression` and
+  `ISFunctions:encode` accept the optional encoding argument, `Formatter:getDateTime` the optional
+  locale and time zone, and `Formatter:cr` is served. A date with trailing text is no longer read
+  as a date. `XSLT_STANDIN_ASSUMED` is now raised only for `Formatter:parseSchemaDateToSQLTimestamp`,
+  `Formatter:getDateAsString` (time zone assumed UTC), a time zone offset other than 0 in
+  `convertDateString`, and `formatNumber` rounding beyond the documented examples (a negative
+  fraction cut off for `int` or `long`, more than five fraction digits for `double`, more than
+  three for a locale).
+
 ## [0.11.1] - 2026-12-12
 
 Feature 028: imports and deployments no longer fail when StartCLI imports the archive but
