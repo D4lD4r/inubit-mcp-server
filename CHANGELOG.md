@@ -7,6 +7,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- Dependency updates are proposed by Renovate (`renovate.json`, shared preset
+  `github>D4lD4r/renovate-config`) instead of Dependabot. The rules carry over unchanged: Jackson 3,
+  Logback and Saxon get patch releases only, the versions coupled to the MCP Java SDK and
+  `slf4j-api` are aligned by hand, and the groups `mcp-sdk`, `logging`, `jackson`,
+  `test-and-build` and `github-actions` stay. Other minor and patch updates now come in one
+  grouped pull request per week.
+
 ### Fixed
 
 - The XSLT stand-ins of `check_artifacts` now follow the INUBIT plugin API documentation of
