@@ -65,7 +65,7 @@
         <!-- slf4j-api version that logback-classic 1.5.38 is built against -->
         <slf4j.version>2.0.17</slf4j.version>
         <!-- XSLT runs of check_artifacts (feature 003): INUBIT 8.1 runs Saxon 10, research D-11.
-             Stays on the 10.x line (Dependabot ignores minor/major updates). -->
+             Stays on the 10.x line (Renovate ignores minor/major updates, renovate.json). -->
         <saxon.version>10.9</saxon.version>
         <!-- AWS Systems Manager Parameter Store as a secret source (feature 010, research R-1) -->
         <aws-sdk.version>2.59.5</aws-sdk.version>
