@@ -6,12 +6,14 @@ import java.io.StringReader;
 import java.io.StringWriter;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.net.URLDecoder;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.text.DecimalFormat;
-import java.text.DecimalFormatSymbols;
+import java.text.NumberFormat;
 import java.text.ParseException;
+import java.text.ParsePosition;
 import java.text.SimpleDateFormat;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -57,12 +59,15 @@ import net.sf.saxon.value.StringValue;
  *
  * <p>Fixed values: identifiers are {@value #GUID}; "now" is the run's {@code now} or
  * {@code 2000-01-01T00:00:00Z}; date patterns are {@link SimpleDateFormat} patterns and dates are
- * read and written in UTC unless a time zone is passed; {@code sleep} returns at once. Where the
- * INUBIT documentation does not say what a function does, the stand-in's Javadoc states the
+ * read and written in UTC unless a time zone is passed; {@code sleep} returns at once. Arguments
+ * and results follow the Javadoc of {@code com.inubit.ibis.xsltext} in the INUBIT 7.4 plugin API
+ * documentation. Where it does not say what a function does, the stand-in's Javadoc states the
  * assumed behaviour; a run that used a stand-in is reported as such, one that used an assumed
- * stand-in ({@link #ASSUMED}) or took a fallback ({@link #fallbacks()}) also gets a warning.
- * {@code Formatter:calculateDateDifference} has no stand-in: nothing about its eleven
- * parameters is documented, so a stylesheet that calls it is not testable locally.
+ * stand-in ({@link #ASSUMED}, or a call {@link #assume(String) marked} as assumed) or took a
+ * fallback ({@link #fallbacks()}) also gets a warning.
+ * {@code Formatter:calculateDateDifference} has no stand-in: its parameters are documented, but
+ * not the form of its result (sign, rounding, number format), so a stylesheet that calls it is
+ * not testable locally.
  */
 public final class InubitStandIns {
 
@@ -75,11 +80,14 @@ public final class InubitStandIns {
      * The stand-ins whose behaviour is assumed because the INUBIT documentation does not say
      * it; a run that uses one gets the warning {@code XSLT_STANDIN_ASSUMED} (review I2).
      */
-    static final Set<String> ASSUMED = Set.of("Misc.encode", "Misc.decode",
-        "Misc.encodeWithCompression", "Misc.stringToBranch", "Misc.setVariableStorage",
-        "Misc.setVariable", "Misc.getVariable", "Formatter.convertDateString",
-        "Formatter.formatNumber", "Formatter.parseSchemaDateToSQLTimestamp",
-        "ISFunctions.encode");
+    static final Set<String> ASSUMED = Set.of("Formatter.parseSchemaDateToSQLTimestamp");
+
+    /** Fraction digits of the datatype {@code double} in {@code Formatter:formatNumber}. */
+    private static final int DOUBLE_FRACTION_DIGITS = 5;
+    private static final int MILLIS_PER_HOUR = 3_600_000;
+    private static final TimeZone UTC = TimeZone.getTimeZone("UTC");
+    /** The default countries INUBIT documents for a locale given as a language alone. */
+    private static final Map<String, String> DEFAULT_COUNTRIES = Map.of("de", "DE", "en", "US");
 
     static final String MISC = "java:com.inubit.ibis.xsltext.Misc";
     static final String FORMATTER = "java:com.inubit.ibis.xsltext.Formatter";
@@ -93,6 +101,7 @@ public final class InubitStandIns {
     private final SortedSet<String> used = new TreeSet<>();
     private final SortedSet<String> assumed = new TreeSet<>();
     private final SortedSet<String> fallbacks = new TreeSet<>();
+    private final Set<String> storages = ConcurrentHashMap.newKeySet();
     private final Map<String, String> variables = new ConcurrentHashMap<>();
 
     /** @param now the instant of the date/time stand-ins; {@link #FIXED_NOW} if empty */
@@ -133,6 +142,13 @@ public final class InubitStandIns {
         }
     }
 
+    /** Marks one call of {@code standIn} as resting on assumed behaviour. */
+    private void assume(String standIn) {
+        synchronized (used) {
+            assumed.add(standIn);
+        }
+    }
+
     /** True if extension calls in {@code namespace} are served by stand-ins. */
     public static boolean serves(String namespace) {
         return namespace.equals(MISC) || namespace.equals(FORMATTER)
@@ -146,29 +162,55 @@ public final class InubitStandIns {
         // --- Misc --------------------------------------------------------------------------
         /* guid(): a fixed identifier instead of a random one. */
         define(processor, MISC, "Misc", "guid", 0, 0, false, (c, a) -> string(GUID));
-        /* encode(text[, charset]): assumed base64 of the text in the charset (default UTF-8). */
+        /* encode(text[, charset]): base64 of the text in the charset (default UTF-8). */
         define(processor, MISC, "Misc", "encode", 1, 2, false, (c, a) -> string(
             Base64.getEncoder().encodeToString(text(a, 0).getBytes(charset(a, 1)))));
-        /* decode(base64): assumed the inverse of encode, read as UTF-8. */
+        /* decode(base64[, charset]): the decoded bytes read in the charset (default UTF-8). */
         define(processor, MISC, "Misc", "decode", 1, 2, false, (c, a) -> string(new String(
             Base64.getMimeDecoder().decode(text(a, 0).strip()), charset(a, 1))));
-        /* encodeWithCompression(text): assumed base64 of the gzip-compressed UTF-8 text. */
-        define(processor, MISC, "Misc", "encodeWithCompression", 1, 1, false,
-            (c, a) -> string(Base64.getEncoder().encodeToString(gzip(text(a, 0)))));
-        /* stringToBranch(xml): assumed to parse the text into a document node. */
+        /* encodeWithCompression(text[, charset]): base64 of the gzip-compressed text. */
+        define(processor, MISC, "Misc", "encodeWithCompression", 1, 2, false,
+            (c, a) -> string(Base64.getEncoder().encodeToString(gzip(text(a, 0),
+                charset(a, 1)))));
+        /* stringToBranch(xml): the text parsed into a document node. */
         define(processor, MISC, "Misc", "stringToBranch", 1, 1, false,
             (c, a) -> parse(c, text(a, 0), "Misc.stringToBranch"));
-        /* setVariableStorage(storage): no storage is kept beyond the run; returns nothing. */
-        define(processor, MISC, "Misc", "setVariableStorage", 1, 1, true,
-            (c, a) -> EmptySequence.getInstance());
-        /* setVariable(name, value[, storage]): kept for this run only; returns nothing. */
-        define(processor, MISC, "Misc", "setVariable", 2, 3, true, (c, a) -> {
-            variables.put(text(a, 0), text(a, 1));
-            return EmptySequence.getInstance();
+        /*
+         * setVariableStorage(storage): creates the storage for this run (INUBIT keeps it in the
+         * server until removeVariableStorage); returns the storage name.
+         */
+        define(processor, MISC, "Misc", "setVariableStorage", 1, 1, true, (c, a) -> {
+            storages.add(text(a, 0));
+            return string(text(a, 0));
         });
-        /* getVariable(name[, storage]): the value set in this run, else the empty string. */
-        define(processor, MISC, "Misc", "getVariable", 1, 2, true,
-            (c, a) -> string(variables.getOrDefault(text(a, 0), "")));
+        /*
+         * setVariable(storage, name, value): returns the value; "" (INUBIT's answer to an error)
+         * with a fallback if the storage was not created in this run.
+         */
+        define(processor, MISC, "Misc", "setVariable", 3, 3, true, (c, a) -> {
+            String storage = text(a, 0);
+            if (!storages.contains(storage)) {
+                fallback("Misc.setVariable", "storage '" + storage
+                    + "' was not created in this run; nothing set");
+                return string("");
+            }
+            variables.put(variable(storage, text(a, 1)), text(a, 2));
+            return string(text(a, 2));
+        });
+        /*
+         * getVariable(storage, name): the value set in this run; "null" (INUBIT's answer to an
+         * error) with a fallback otherwise.
+         */
+        define(processor, MISC, "Misc", "getVariable", 2, 2, true, (c, a) -> {
+            String value = variables.get(variable(text(a, 0), text(a, 1)));
+            if (value == null) {
+                fallback("Misc.getVariable", "variable '" + text(a, 1)
+                    + "' was not set in storage '" + text(a, 0) + "' in this run; 'null'"
+                    + " returned");
+                return string("null");
+            }
+            return string(value);
+        });
 
         // --- Formatter ---------------------------------------------------------------------
         /* changeDateFormat(date, 'in|out'): an unparseable date is returned unchanged. */
@@ -182,49 +224,64 @@ public final class InubitStandIns {
             }
             return string(convert(
                 "Formatter.changeDateFormat", text(a, 0),
-                patterns.substring(0, bar), Locale.ROOT, "UTC", patterns.substring(bar + 1),
-                Locale.ROOT, "UTC"));
+                patterns.substring(0, bar), Locale.ROOT, UTC, patterns.substring(bar + 1),
+                Locale.ROOT, UTC));
         });
         /*
-         * convertDateString: assumed (date, inPattern, outPattern, timeZone) with four arguments
-         * and (date, inPattern, inLanguage, inCountry, inTimeZone, outPattern, outLanguage,
-         * outCountry, outTimeZone) with nine; an unparseable date is returned unchanged.
+         * convertDateString: (date, inFormat, outFormat, locale) with four arguments, (date,
+         * inFormat, outFormat, inLocale, outLocale) with five and (date, inFormat, inZone,
+         * inOffsetHours, inLocale, outFormat, outZone, outOffsetHours, outLocale) with nine.
+         * A locale is "language_COUNTRY" or a language with its default country; without a time
+         * zone both sides are UTC. How a non-zero offset combines with the zone is not
+         * documented: assumed added to the zone's own offset (the call is marked assumed). An
+         * unparseable date is returned unchanged.
          */
-        define(processor, FORMATTER, "Formatter", "convertDateString", 4, 9, false, (c, a) ->
-            a.length >= 9
-                ? string(convert("Formatter.convertDateString", text(a, 0), text(a, 1),
-                    locale(text(a, 2), text(a, 3)),
-                    text(a, 4), text(a, 5), locale(text(a, 6), text(a, 7)), text(a, 8)))
-                : string(convert("Formatter.convertDateString", text(a, 0), text(a, 1),
-                    Locale.ROOT, text(a, 3), text(a, 2),
-                    Locale.ROOT, text(a, 3))));
+        define(processor, FORMATTER, "Formatter", "convertDateString", 4, 9, false,
+            this::convertDateString);
         /* trim(text): leading and trailing white space removed. */
         define(processor, FORMATTER, "Formatter", "trim", 1, 1, false,
             (c, a) -> string(text(a, 0).strip()));
-        /* formatNumber(number, pattern, language): DecimalFormat; unparseable → unchanged. */
-        define(processor, FORMATTER, "Formatter", "formatNumber", 2, 3, false, (c, a) -> {
+        /*
+         * formatNumber(number, source, target): source and target are each a locale ("de",
+         * "en_GB") or one of the datatypes int, long and double. int and long cut the fraction
+         * off, double prints five fraction digits, a locale groups thousands. Beyond the
+         * documented examples (a negative fraction cut off, rounding beyond five fraction
+         * digits for double or three for a locale) the call is marked assumed; an unreadable
+         * number is returned unchanged.
+         */
+        define(processor, FORMATTER, "Formatter", "formatNumber", 3, 3, false,
+            (c, a) -> string(formatNumber(text(a, 0), text(a, 1), text(a, 2))));
+        define(processor, FORMATTER, "Formatter", "cr", 0, 0, false, (c, a) -> string("\r"));
+        define(processor, FORMATTER, "Formatter", "crlf", 0, 0, false, (c, a) -> string("\r\n"));
+        define(processor, FORMATTER, "Formatter", "lf", 0, 0, false, (c, a) -> string("\n"));
+        /* getDateTime(pattern[, locale[, timeZone]]): "now" in the pattern, UTC by default. */
+        define(processor, FORMATTER, "Formatter", "getDateTime", 1, 3, false,
+            (c, a) -> string(format(Date.from(now), text(a, 0),
+                a.length > 1 ? inubitLocale(text(a, 1)) : Locale.ROOT,
+                a.length > 2 ? zone(text(a, 2)) : UTC)));
+        /*
+         * getDateAsString(milliseconds): the instant in the format ddMMyyyy_HHmmss; the time
+         * zone is not documented, assumed UTC.
+         */
+        define(processor, FORMATTER, "Formatter", "getDateAsString", 1, 1, false, (c, a) -> {
+            assume("Formatter.getDateAsString");
             try {
-                Locale locale = a.length > 2 ? Locale.forLanguageTag(text(a, 2)) : Locale.ROOT;
-                return string(new DecimalFormat(text(a, 1), DecimalFormatSymbols.getInstance(
-                    locale)).format(new BigDecimal(text(a, 0).strip())));
-            } catch (IllegalArgumentException e) {
-                fallback("Formatter.formatNumber", "the number could not be read and was kept");
+                return string(format(new Date(new BigDecimal(text(a, 0).strip()).longValue()),
+                    "ddMMyyyy_HHmmss", Locale.ROOT, UTC));
+            } catch (NumberFormatException e) {
+                fallback("Formatter.getDateAsString", "the milliseconds could not be read; the"
+                    + " text was kept");
                 return string(text(a, 0));
             }
         });
-        define(processor, FORMATTER, "Formatter", "crlf", 0, 0, false, (c, a) -> string("\r\n"));
-        define(processor, FORMATTER, "Formatter", "lf", 0, 0, false, (c, a) -> string("\n"));
-        /* getDateTime(pattern) / getDateAsString(pattern): "now" in UTC in the pattern. */
-        define(processor, FORMATTER, "Formatter", "getDateTime", 1, 1, false,
-            (c, a) -> string(format(Date.from(now), text(a, 0), Locale.ROOT, "UTC")));
-        define(processor, FORMATTER, "Formatter", "getDateAsString", 1, 1, false,
-            (c, a) -> string(format(Date.from(now), text(a, 0), Locale.ROOT, "UTC")));
         /* isNumber(text): true if the trimmed text is a decimal number. */
         define(processor, FORMATTER, "Formatter", "isNumber", 1, 1, false,
             (c, a) -> BooleanValue.get(isNumber(text(a, 0))));
         /*
          * parseSchemaDateToSQLTimestamp(date): assumed the java.sql.Timestamp text
-         * ({@code yyyy-MM-dd HH:mm:ss.f}) of an xs:date or xs:dateTime; else unchanged.
+         * ({@code yyyy-MM-dd HH:mm:ss.f}) of an xs:date or xs:dateTime, its time-zone offset
+         * dropped (the documentation names a time zone but not what happens to it); else
+         * unchanged.
          */
         define(processor, FORMATTER, "Formatter", "parseSchemaDateToSQLTimestamp", 1, 1, false,
             (c, a) -> string(sqlTimestamp(text(a, 0))));
@@ -238,9 +295,9 @@ public final class InubitStandIns {
         /* deserialize(xml): the text parsed into a document node. */
         define(processor, IS_FUNCTIONS, "ISFunctions", "deserialize", 1, 1, false,
             (c, a) -> parse(c, text(a, 0), "ISFunctions.deserialize"));
-        /* encode(text): assumed base64 of the UTF-8 text, like Misc:encode. */
-        define(processor, IS_FUNCTIONS, "ISFunctions", "encode", 1, 1, false, (c, a) -> string(
-            Base64.getEncoder().encodeToString(text(a, 0).getBytes(StandardCharsets.UTF_8))));
+        /* encode(text[, charset]): base64 of the text in the charset (default UTF-8). */
+        define(processor, IS_FUNCTIONS, "ISFunctions", "encode", 1, 2, false, (c, a) -> string(
+            Base64.getEncoder().encodeToString(text(a, 0).getBytes(charset(a, 1)))));
 
         // --- Java classes ------------------------------------------------------------------
         define(processor, UUID, "UUID", "randomUUID", 0, 0, false, (c, a) -> string(GUID));
@@ -339,8 +396,179 @@ public final class InubitStandIns {
         }
     }
 
-    private static Locale locale(String language, String country) {
-        return language.isBlank() ? Locale.ROOT : new Locale(language, country);
+    /** The key of variable {@code name} in {@code storage}. */
+    private static String variable(String storage, String name) {
+        return storage + '\u0000' + name;
+    }
+
+    /**
+     * An INUBIT locale: "language_COUNTRY" (also with "-"), or a language alone with its
+     * default country (de: Germany, en: US); the root locale if blank.
+     */
+    private static Locale inubitLocale(String text) {
+        String[] parts = text.strip().split("[_-]", 3);
+        if (parts[0].isEmpty()) {
+            return Locale.ROOT;
+        }
+        if (parts.length > 1) {
+            return new Locale(parts[0], parts[1]);
+        }
+        String country = DEFAULT_COUNTRIES.get(parts[0].toLowerCase(Locale.ROOT));
+        return country == null ? new Locale(parts[0]) : new Locale(parts[0], country);
+    }
+
+    /** Time zone {@code id}; UTC if blank. */
+    private static TimeZone zone(String id) {
+        return TimeZone.getTimeZone(id.isBlank() ? "UTC" : id.strip());
+    }
+
+    /**
+     * {@code zone} moved by {@code hours}, its daylight saving time kept: the assumed meaning of
+     * a time zone with an offset in hours in {@code Formatter:convertDateString}.
+     */
+    private static TimeZone shifted(TimeZone zone, int hours) {
+        if (hours == 0) {
+            return zone;
+        }
+        int shift = hours * MILLIS_PER_HOUR;
+        return new TimeZone() {
+            {
+                setID(zone.getID() + (hours > 0 ? "+" : "") + hours + "h");
+            }
+
+            @Override
+            public int getOffset(int era, int year, int month, int day, int dayOfWeek,
+                int milliseconds) {
+                return zone.getOffset(era, year, month, day, dayOfWeek, milliseconds) + shift;
+            }
+
+            @Override
+            public int getOffset(long date) {
+                return zone.getOffset(date) + shift;
+            }
+
+            @Override
+            public void setRawOffset(int offsetMillis) {
+                throw new UnsupportedOperationException("a shifted time zone is fixed");
+            }
+
+            @Override
+            public int getRawOffset() {
+                return zone.getRawOffset() + shift;
+            }
+
+            @Override
+            public boolean useDaylightTime() {
+                return zone.useDaylightTime();
+            }
+
+            @Override
+            public boolean inDaylightTime(Date date) {
+                return zone.inDaylightTime(date);
+            }
+
+            @Override
+            public int getDSTSavings() {
+                return zone.getDSTSavings();
+            }
+        };
+    }
+
+    private Sequence convertDateString(XPathContext context, Sequence[] a)
+        throws XPathException {
+        String name = "Formatter.convertDateString";
+        switch (a.length) {
+            case 4:
+                return string(convert(name, text(a, 0), text(a, 1), inubitLocale(text(a, 3)),
+                    UTC, text(a, 2), inubitLocale(text(a, 3)), UTC));
+            case 5:
+                return string(convert(name, text(a, 0), text(a, 1), inubitLocale(text(a, 3)),
+                    UTC, text(a, 2), inubitLocale(text(a, 4)), UTC));
+            case 9:
+                int inOffset;
+                int outOffset;
+                try {
+                    inOffset = Integer.parseInt(text(a, 3).strip());
+                    outOffset = Integer.parseInt(text(a, 7).strip());
+                } catch (NumberFormatException e) {
+                    fallback(name, "a time zone offset is not a whole number of hours; the"
+                        + " date was kept");
+                    return string(text(a, 0));
+                }
+                if (inOffset != 0 || outOffset != 0) {
+                    assume(name);
+                }
+                return string(convert(name, text(a, 0), text(a, 1), inubitLocale(text(a, 4)),
+                    shifted(zone(text(a, 2)), inOffset), text(a, 5), inubitLocale(text(a, 8)),
+                    shifted(zone(text(a, 6)), outOffset)));
+            default:
+                throw new XPathException("Formatter:convertDateString takes 4, 5 or 9"
+                    + " arguments, not " + a.length);
+        }
+    }
+
+    /** {@code Formatter:formatNumber}; see {@link #register(Processor)}. */
+    private String formatNumber(String number, String source, String target) {
+        String name = "Formatter.formatNumber";
+        BigDecimal value = readNumber(number.strip(), source.strip());
+        if (value == null) {
+            fallback(name, "the number could not be read and was kept");
+            return number;
+        }
+        switch (target.strip().toLowerCase(Locale.ROOT)) {
+            case "int", "long" -> {
+                if (value.signum() < 0 && value.stripTrailingZeros().scale() > 0) {
+                    assume(name);
+                }
+                return value.setScale(0, RoundingMode.DOWN).toPlainString();
+            }
+            case "double" -> {
+                if (value.stripTrailingZeros().scale() > DOUBLE_FRACTION_DIGITS) {
+                    assume(name);
+                }
+                return value.setScale(DOUBLE_FRACTION_DIGITS, RoundingMode.HALF_UP)
+                    .toPlainString();
+            }
+            default -> {
+                NumberFormat format = NumberFormat.getNumberInstance(inubitLocale(target));
+                if (value.stripTrailingZeros().scale() > format.getMaximumFractionDigits()) {
+                    assume(name);
+                }
+                return format.format(value);
+            }
+        }
+    }
+
+    /** {@code text} read as datatype int, long or double or in a locale; null if unreadable. */
+    private static BigDecimal readNumber(String text, String source) {
+        switch (source.toLowerCase(Locale.ROOT)) {
+            case "int", "long", "double" -> {
+                try {
+                    return new BigDecimal(text);
+                } catch (NumberFormatException e) {
+                    return null;
+                }
+            }
+            default -> {
+                NumberFormat format = NumberFormat.getNumberInstance(inubitLocale(source));
+                if (format instanceof DecimalFormat decimal) {
+                    decimal.setParseBigDecimal(true);
+                }
+                ParsePosition position = new ParsePosition(0);
+                Number parsed = format.parse(text, position);
+                if (parsed == null || text.isEmpty() || position.getIndex() != text.length()) {
+                    return null;
+                }
+                if (parsed instanceof BigDecimal big) {
+                    return big;
+                }
+                try {
+                    return new BigDecimal(parsed.toString());
+                } catch (NumberFormatException e) {
+                    return null; // NaN or infinity
+                }
+            }
+        }
     }
 
     /**
@@ -364,22 +592,28 @@ public final class InubitStandIns {
     }
 
     private String convert(String standIn, String value, String inPattern, Locale inLocale,
-        String inZone, String outPattern, Locale outLocale, String outZone) {
+        TimeZone inZone, String outPattern, Locale outLocale, TimeZone outZone) {
         try {
             SimpleDateFormat in = new SimpleDateFormat(inPattern, inLocale);
             in.setLenient(false);
-            in.setTimeZone(TimeZone.getTimeZone(inZone.isBlank() ? "UTC" : inZone));
-            return format(in.parse(value.strip()), outPattern, outLocale, outZone);
+            in.setTimeZone(inZone);
+            String text = value.strip();
+            ParsePosition position = new ParsePosition(0);
+            Date date = in.parse(text, position);
+            if (date == null || position.getIndex() != text.length()) {
+                throw new ParseException(text, position.getErrorIndex());
+            }
+            return format(date, outPattern, outLocale, outZone);
         } catch (ParseException | IllegalArgumentException e) {
             fallback(standIn, "the date could not be read and was kept");
             return value;
         }
     }
 
-    private static String format(Date date, String pattern, Locale locale, String zone) {
+    private static String format(Date date, String pattern, Locale locale, TimeZone zone) {
         try {
             SimpleDateFormat out = new SimpleDateFormat(pattern, locale);
-            out.setTimeZone(TimeZone.getTimeZone(zone.isBlank() ? "UTC" : zone));
+            out.setTimeZone(zone);
             return out.format(date);
         } catch (IllegalArgumentException e) {
             return "";
@@ -428,10 +662,10 @@ public final class InubitStandIns {
             time.getSecond(), nanos.isEmpty() ? "0" : nanos);
     }
 
-    private static byte[] gzip(String text) {
+    private static byte[] gzip(String text, Charset charset) {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (GZIPOutputStream out = new GZIPOutputStream(bytes)) {
-            out.write(text.getBytes(StandardCharsets.UTF_8));
+            out.write(text.getBytes(charset));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

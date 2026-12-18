@@ -1254,7 +1254,7 @@ parent references, modules, variables, repository references), well-formedness a
 and stylesheet runs on Saxon-HE 10. INUBIT's own XSLT functions are served by **deterministic
 stand-ins**: GUIDs and `java.util.UUID` give `00000000-0000-0000-0000-000000000000`, date and time
 functions use `2000-01-01T00:00:00Z` (or the run's `now`), `sleep` returns at once; a stand-in
-whose INUBIT behaviour is undocumented (e.g. `Misc:encode`) or a fallback (e.g. an unreadable date
+whose INUBIT behaviour is undocumented (e.g. `Formatter:parseSchemaDateToSQLTimestamp`) or a fallback (e.g. an unreadable date
 kept) adds the warning `XSLT_STANDIN_ASSUMED`. **Not testable locally** (`XSLT_NOT_TESTABLE`):
 other Java extensions, `Formatter:calculateDateDifference`, licensed Saxon features,
 `xsl:result-document`, document type declarations, an unseeded `random-number-generator`. A run
