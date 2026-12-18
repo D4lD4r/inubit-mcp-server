@@ -7,6 +7,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.11.2] - 2026-12-18
+
+The XSLT stand-ins of `check_artifacts` follow the INUBIT documentation of the `xsltext`
+extension functions; git reads of the workspace start fewer git processes.
+
+### Changed
+
+- Reading a file version (`show`), the last server state and the local changes of a workspace
+  repository start one git process instead of two or three, with the same results (feature 027).
+
 ### Fixed
 
 - The XSLT stand-ins of `check_artifacts` now follow the INUBIT plugin API documentation of
@@ -1627,7 +1637,8 @@ First public release.
 - Version-specific REST and StartCLI adapters; an offline test suite with recorded fixtures.
 - Migration guide for configuration files of the earlier `stages`/`servers` format.
 
-[Unreleased]: https://github.com/D4lD4r/inubit-mcp-server/compare/v0.11.1...HEAD
+[Unreleased]: https://github.com/D4lD4r/inubit-mcp-server/compare/v0.11.2...HEAD
+[0.11.2]: https://github.com/D4lD4r/inubit-mcp-server/compare/v0.11.1...v0.11.2
 [0.11.1]: https://github.com/D4lD4r/inubit-mcp-server/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/D4lD4r/inubit-mcp-server/compare/v0.10.2...v0.11.0
 [0.10.2]: https://github.com/D4lD4r/inubit-mcp-server/compare/v0.10.1...v0.10.2
