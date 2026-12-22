@@ -1,30 +1,29 @@
-# Handoff — IMC-1 · Plan review · 2026-12-22 · findings of r9 worked in
+# Handoff — IMC-1 · Plan review · 2026-12-22 · blocked by IMC-60
 
 ## Status
-The two major and six minor findings of `specs/022-full-interface-coverage/reviews/plan-r9.md` are worked in. The card
-goes to Plan review (I15). The next review is `plan-r10.md`, round 4 of 4: the extra round granted by IMC-59
-(decisions/0023). It ends like the third: approval, or a new Question card and the flag. The ten mandates stay in Draft.
-The spec pin is unchanged (`4b4b97ac`). PR #143 (documents only) is open and is merged with the approval.
+Plan review r10 (round 4 of 4, the round granted by IMC-59) ended with **CHANGES_REQUESTED**: 0 blocker, 2 major,
+2 minor. No round is left, so there is no transition: the card stays in Plan review with the flag. Question: IMC-60
+(another plan review round, recommendation A). The ten mandates stay in Draft. The spec pin is unchanged (`4b4b97ac`).
+PR #143 (documents only) is open and is merged with the approval.
 
-## Where each finding of r9 is resolved
+- Review file: `specs/022-full-interface-coverage/reviews/plan-r10.md`, commit 99357650
+- Reviewed: commit 0ca354b6. All findings of r9 are resolved.
+
+## Open findings
 | Finding | Place |
 |---|---|
-| 1 (major) limits bypassed by `changeConfiguration` | research D-30 (list and "Settings with an action of their own"), contract `change_server_settings`, T090, LS-4 step 2a |
-| 2 (major) no field for export and import results | contract `transfer_runtime_data` "Result", data-model.md "RuntimeTransfer results", T072a, T073; `ChangeResult` is not changed, so touch set A stays as it is |
-| 3 limit of the change list | contract, data-model.md `ConfigurationChange`, T090 |
-| 4 order of T094 and T095 | T095 now stands before T094 |
-| 5 adapter methods not named | T100, T102a; touch set G gains `UserImportAnswerParser` |
-| 6 leak check of message texts | T102, touch set H |
-| 7 tool descriptions on 9.0 | T103, touch set I |
-| 8 old import form | research D-11, D-16, D-25 |
+| 1 (major) the fix for sessions with exit code 1 (T093, mandate F) is needed in mandate E already | T093, T088, T089, research D-31, plan.md "Across Intents", touch set E |
+| 2 (major) LS-7 records `msglist`, `msgread`, `msgdel` in a session, the server sends them in script mode | live-checks.md LS-7, T102, T102a, research D-20, D-33, L-17 |
+| 3 (minor) a refusal inside a 200 answer | T068, T078, research D-29 |
+| 4 (minor) `ExecuteQueuedProcesses` not mentioned | research D-30 |
 
-## Decisions of this run
-- `changeConfiguration` refuses the settings with an action of their own instead of repeating the limits.
-  `TracingIsActive` and `TracingLevel` are on the list for the same reason, beyond what the review asked for.
-- `SchedulerThreadsCount` stays refused with every answer of LS-4 step 2a; the answer decides only the error text.
+## Next
+When IMC-60 is answered, the plan review run applies it (QC5). If it grants a round and plan, tasks and cards are
+unchanged: I16 with the findings of r10, no new review file. The next review file is then `plan-r11.md`.
 
 ## Checked, and not checked
-- Every setting of D-30 exists in the recorded 8.1 and 9.0 `admin-configurations.json`.
+- Both major findings were checked against the code, the fixtures and the documents.
+- The touch set of every card is identical to plan.md; the `requires` chain is linked on the board.
 - Nothing was built or tested; no INUBIT system was contacted.
 
 ## Later
