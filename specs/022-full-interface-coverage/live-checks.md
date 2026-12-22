@@ -1,4 +1,4 @@
-# Live Checks for US5 to US7
+# Live Checks for US5 to US7 and the completion
 
 **Feature**: 022-full-interface-coverage. Decision: research D-26, D-28. This file is the exact
 request behind each Owner action: the commands, what they change and how to undo them.
@@ -27,13 +27,14 @@ request behind each Owner action: the commands, what they change and how to undo
 | Set | Task | Blocks mandate | Checks | Fixture prefix |
 |---|---|---|---|---|
 | LS-1 Run-time data | T069 | A | L-9, L-10, L-22, L-23 | `admin-runtime-*` |
-| LS-2 Objects | T079 | C | L-11 (deletes), L-14, L-24 | `admin-objects-*` |
+| LS-2 Objects | T079 | C | L-11 (deletes), L-14, L-20, L-24 | `admin-objects-*`, `admin-model-isconnector*` |
 | LS-3 Libraries, EDI rules, keys | T082 | D | L-21, L-25 | `admin-libraries-*` |
 | LS-4 Settings | T087 | E | L-11 (configuration), L-16, L-26 | `admin-settings-change-*` |
-| LS-5 Users, groups, roles, passwords | T092 | F | L-15, L-18, L-27, L-28 | `admin-users-change-*` |
+| LS-5 Users, groups, roles, passwords | T092 | F | L-15, L-18, L-27, L-28, L-30, L-31, L-32 | `admin-users-change-*` |
 | LS-6 Imports and directory | T099 | G | L-12, L-13 | `admin-users-import-*` |
-| LS-7 Messages | T101 | H | L-17, L-29 | `admin-messages-*` |
+| LS-7 Messages | T101 | H | L-17, L-29, L-33 | `admin-messages-*` |
 | LS-8 INUBIT 9.0 | T103 | I | every set above on 9.0 | `v9_0`, same prefixes |
+| LS-9 Completion and smoke | T103a | J | L-4, L-19; smoke steps of `quickstart.md` | `admin-model-metadata*`, `admin-tags-*` |
 
 ## LS-1 Run-time data (T069)
 
@@ -77,9 +78,13 @@ All are exported first; that export is the undo.
 | 5 | `DELETE /diagrams/L22_WF2`, `DELETE /modules?moduleName=`, `DELETE /modules/{id}` | all versions | answer; answer for an unknown name |
 | 6 | `DELETE /repository?repositoryFilePath=` for a file, then the folder | file, folder | does it take a folder? |
 | 7 | `import --importMetadata --importFile <registry export with L22_META changed>` | the metadata registry | replaces only the entries in the file, or the whole registry? protocol printed? |
-| 8 | `POST /isconnector` for `L22_ISC` with a payload built from the vendor page | starts the workflow | accepted, and with which login (L-14, L-20)? |
+| 7a | `GET /isconnector?workflowName=L22_ISC&moduleName=<connector>&type=validateWorkflow` with the REST login, once as it is, once with `userType=processEngineUser`, once with `userType=processUser`; then with the end-to-end login of the profile, if it has one | nothing | which login is accepted; answer (L-20) |
+| 8 | `POST /isconnector` for `L22_ISC` with a payload built from the vendor page | starts the workflow | accepted with the login of step 7a (L-14)? |
 
-Fallbacks: **L-14** the row is excluded: `cannot be built from the documentation`. The payload is a
+Fallbacks: **L-20** no login accepted: the row `GET /isconnector` is
+excluded: `cannot be built from the documentation: authentication not documented`. A login the profile cannot
+hold today counts as not accepted.
+**L-14** the row is excluded: `cannot be built from the documentation`. The payload is a
 serialized Java object of a vendor library; one attempt is enough. **L-24** the description says that
 references may break. **Step 6** folder refused: only files are offered. **Step 7** if the whole registry
 is replaced, the preview says so.
@@ -129,22 +134,36 @@ Needs: the credential store with a test entry; no real user is touched.
 
 | # | Command | Changes | Undo | Question |
 |---|---|---|---|---|
-| 1 | `create -cug L22_GROUP --parentgroup <test group>`; `create -cur L22_ROLE --basedon '<role>'`; `create -cur L22_EMPTY` | group, roles | step 8; roles: Workbench | answer; how are groups and roles read back? |
-| 2 | in a session: `create -cu l22user --email l22@example.test --group L22_GROUP --role L22_ROLE` | user | step 7 | accepted without `--password`? which password then (L-18)? |
+| 1 | `create -cug L22_GROUP --parentgroup <test group>`; `create -cug L22_SUB --parentgroup L22_GROUP`; `create -cur L22_ROLE --basedon '<role>'`; `create -cur L22_EMPTY`; then `create -cug L22_GROUP …` and `create -cur L22_EMPTY` again | groups, roles | step 8; roles: Workbench | answer; answer for an existing name: refused or changed? |
+| 1a | the help of `user`, `finger`, `create` and `delete` (`--help`); every read command it names for groups or roles, once | nothing | – | is there a list of all groups with parent, including `L22_SUB` (L-30), and of all roles, including `L22_EMPTY` (L-31)? |
+| 2 | in a session: `create -cu l22user --email 'l22+a_b@example.test' --group L22_GROUP --role L22_ROLE` | user | step 7 | accepted without `--password`? which password then (L-18)? is the quoted address with `+` stored unchanged? |
 | 3 | in a session: `create -cu l22pw … --password <test value>`, `passwd --password <test value> l22pw` | user, password | step 7 | does the process list, the session echo or the trace log show the value (L-28)? |
-| 4 | `user --setGroup`, `--setAdditionalGroups`, `--addAdditionalGroups`, `--removeAdditionalGroups` for `l22user` | groups | step 7 | answer; does `user l22user` show them? |
+| 4 | `user --setGroup`, `--setAdditionalGroups`, `--addAdditionalGroups`, `--removeAdditionalGroups` for `l22user` | groups | step 7 | answer; does `user l22user` show a row for the additional groups while it has one, and none after the removal (L-32)? |
 | 5 | `l22user` gets one workflow, one module, one repository file, and saves a version of an object of another test user | test data | – | – |
 | 6 | `DELETE /user/users/l22none` | nothing | – | 200 for an unknown user |
 | 7 | `DELETE /user/users/{name}` with `userReferences` false; for a second prepared user true; for a third both true | deletes the test users | import of the export of step 5 | what happens to owned and to only modified objects (L-27)? |
-| 8 | `delete --deleteUserGroup L22_GROUP` once with a member, once empty | group | – | refusal text; answer |
+| 8 | `delete --deleteUserGroup L22_GROUP` with a member; after step 7 with the subgroup; then `L22_SUB`, then `L22_GROUP` | groups | – | refusal texts; answer |
 | 9 | read the role list and the vendor help for a command that changes a role's rights | nothing | – | L-15 |
 
 Fallbacks: **L-18** `create -cu` refuses a missing password: `secretEntry` becomes required. **L-28** the
 value is visible: the password rows are excluded: `secret only on a visible command line`. **L-27** the
 objects a cleanup changes cannot be listed: that cleanup choice is refused, because no backup is possible
-(FR-018).
+(FR-018); the fate of owned workflows not shown: the preview says that it is not verified. **L-15** no such
+command: the rule "a role change can remove CLI login access" is documented as not reachable. **Step 1** an
+existing name is changed instead of refused: `createGroup` and `createRole` are offered only with the list
+of L-30 or L-31, and refuse an existing name; without the list their rows are excluded.
+
+Groups and roles that cannot be read (research D-32), per version:
+
+| Check | Fallback |
+|---|---|
+| **L-30** no group list | `createGroup`: the result says that the group could not be read back. `deleteGroup`, `importUsers` and `importGroups` are not offered; rows excluded: `cannot be made safe: INUBIT does not list the user groups` |
+| **L-31** no role list | `createRole`: the result says that the role could not be read back. `importUsers` and `importGroups` are not offered; rows excluded: `cannot be made safe: INUBIT does not list the roles` |
+| **L-32** no row for additional groups | they are unknown, not "none": `setGroups`, `addGroups`, `removeGroups`, `deleteGroup`, `importUsers` and `importGroups` are not offered on 8.1; rows excluded: `cannot be made safe: additional groups are not shown`. The directory synchronisation names them as not compared |
 
 ## LS-6 Imports and directory (T099)
+
+Steps 1 to 3 are left out if L-30, L-31 or L-32 ended in its fallback: the imports are then not offered.
 
 | # | Command | Changes | Undo | Question |
 |---|---|---|---|---|
@@ -161,19 +180,55 @@ checked: no test system with a directory service`.
 
 ## LS-7 Messages (T101)
 
-Only while no one but the tester is logged in to the test server (`--who`).
+Only while no one but the tester is logged in to the test server (`--who`). All commands run in one stdin
+session (research D-33). If the prompt does not come back because a quotation mark is still open, the session
+is ended and that form counts as failed.
 
 | # | Command | Changes | Question |
 |---|---|---|---|
 | 1 | `msgsend --help`; `msgsend -s 'L22 test' 'text'` | sends a message | who gets it? how is a recipient given (the vendor example puts a group name first; L-29)? |
+| 1a | the same subject and text, `L22 a'b` and `it's`, in three quoting forms, one message each: `'it'\''s'`, `'it\'s'`, `"it's"`; stop at the first form `msgread` returns unchanged | sends up to three messages | which form carries an apostrophe (L-33)? |
+| 1b | with that form: subject `-f x`, text `-a "b" \c %PATH% $HOME ü` | sends a message | is every character unchanged, and is a leading `-` not read as an option (L-33)? |
 | 2 | `msglist`, `msgread <id>`, `msglist` | maybe the read mark | row format; does reading mark it (L-17)? |
 | 3 | `msgdel <id>`; two more messages; `msgdel -a` | deletes the test messages | only the login user's messages, or everyone's (L-29)? |
 
 Fallbacks: **L-29** no form without a recipient: `recipients` becomes a required field if the vendor's form
-is recorded, else `msgsend` is excluded. **L-17** open: `deleteAllMessages` is not offered, because the
-preview cannot list the messages.
+is recorded, else `msgsend` is excluded. **L-17** open: the views `messages` and `message`, `deleteMessage` and
+`deleteAllMessages` are not offered, because the messages cannot be listed; rows excluded: `could not be
+checked: no message to read on a test system`. If `msgread` marks a message as read, the description says so
+(FR-008). **L-33** no form carries every character of step 1b unchanged, or `msgsend` is not a session command:
+`sendMessage` is not offered, its rows stay `planned`, and a Question card goes to the Product Engineer,
+because refusing characters would narrow FR-020.
 
 ## LS-8 INUBIT 9.0 (T103)
 
 The sets LS-1 to LS-7 on the 9.0 test server, plus the operate forms of T054a. Each set is approved on its
 own. A command that behaved differently on 8.1 than documented is run first.
+
+L-32 is answered for 9.0 (T024: a row `Additional user group`). L-30, L-31 and L-33 are asked again on 9.0.
+
+## LS-9 Completion and smoke (T103a)
+
+First step of mandate J: at that point the tools of US4 to US7 are delivered. One approval per server. Part 1
+answers the checks left open by US3 and US4; part 2 is the smoke test through the tools.
+
+Needs: `L22_META_WF`, a throw-away workflow with one metadata entry; for step 2 a test
+server with active tagging and a throw-away user `l22tag` with a tag `l22-tag` on one workflow of his own; for
+part 2 a throw-away workflow `L22_SMOKE`, a user `l22smoke` created for this set and a secret entry for it.
+
+| # | Command | Changes | Undo | Question |
+|---|---|---|---|---|
+| 1 | `GET /process/metadata/L22_META_WF` | nothing | – | media type, shape, secret values (L-19) |
+| 2 | `tag --tagSetActive 'l22-tag' --tagUser 'l22tag'`, `tag --tagRemoveActive --tagUser 'l22tag'`, each followed by the read of the active tag | the active tag of the test user | the second command | answers; the row of the active tag (L-4) |
+| 3 | `operate_server setTraceLevel` to another level (smoke step 5; also `AdministrationLiveTest`, T105) | trace level | set back to the level the preview showed | before and after |
+| 4 | `administer_objects deleteWorkflow` of `L22_SMOKE`, all versions (smoke step 7) | deletes the workflow | `restore_backup` on a development node, else import of the backup | backup path; gone in `list_inventory` |
+| 5 | `administer_users setPassword` for `l22smoke` with `secretEntry` (smoke step 8) | the password | `administer_users deleteUser` for `l22smoke`, both reference choices false | no password in result, process list and audit |
+
+Steps 3 to 5 run once per version line; each tool shows its preview and asks for its code as for any caller.
+The other smoke steps only read or are refused.
+
+Fallbacks: **L-19** no server with metadata: the row `GET /process/metadata/{name}` is excluded: `cannot be built
+from the documentation: answer form not recordable`. **L-4** no server with active tagging: `setActiveTag` and `removeActiveTag`
+are not offered and their rows are excluded: `could not be checked: no test system with active tagging`.
+**Steps 3 to 5** not approved: the smoke test is noted as not run in the validation record and in
+`reviews/implementation.md`.

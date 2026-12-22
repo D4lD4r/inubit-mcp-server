@@ -13,7 +13,8 @@ US1 to US4 are delivered. The spec of US5 to US7 was revised and approved (`revi
 PR #142). This revision changes the plan for the open work only. What is new:
 
 - **Live checks first**: eight command sets with undo and fallback in [live-checks.md](live-checks.md),
-  one Owner action each (D-28). They settle L-9 to L-18, L-21 and the new L-22 to L-29.
+  one Owner action each (D-28). They settle L-9 to L-18, L-20, L-21 and the new L-22 to L-33;
+  LS-9 holds L-4, L-19 and the changing smoke steps of the last mandate.
 - **Ten mandates** instead of three increments (section "Mandates", D-27).
 - **Unknown outcome** as a result of its own (D-29).
 - **Configuration changes send only the changed settings** (D-23). The first plan would have sent the
@@ -22,6 +23,8 @@ PR #142). This revision changes the plan for the open work only. What is new:
 - **User imports** corrected after the StartCLI help: `importUsers` and `importGroups` with parent group and
   overwrite choice; the former action `overwriteRoles` does not exist (D-25).
 - **Remembered archive paths dropped**; the bare file name only (D-4).
+- **Plan review r7**: groups and roles have named checks and a fallback per action (D-32); message texts are
+  sent in the session form with a recorded quoting (D-33); every input field has a rule (data-model.md).
 - Five minor findings of `spec-r6` are planned in their stricter reading (D-14, D-16, D-24); the spec is
   not changed.
 
@@ -171,7 +174,7 @@ touched).
 | IV. Use-Case-Oriented Tools | ⚠️ "All methods" invites one tool per command. | ✅ Nine task tools with `action` enums, one per story and protection, plus one extension. Each has a description, a typed schema and an output shape (contracts). The tool count stays ≤ 10 (FR-006). Every tool states its use case in the spec. |
 | V. Adapter Isolation & Version Compatibility | ⚠️ About 200 entries, none recorded yet; 9.0 differs from 8.1 in places (`--who`), and some documented entries are absent on 8.1.17 (`nodeByName`, `fetchXSLT1.0`, T039). | ✅ <ul><li>REST first, StartCLI only without a REST form (D-6).</li><li>New ports behind `GatewayFactory` and `PortSet`; tool logic has no HTTP or process details.</li><li>Version differences live in the coverage list and the adapters, never in tool logic (D-2).</li><li>An entry is offered for a version only after its recording; 6.1 gets nothing new.</li><li>CLI: argument arrays, explicit timeouts, exit code and `n-OK` evaluation, tested parsers. The session form needs L-1.</li></ul> |
 | VI. Bounded, Structured Output | ✅ | ✅ Paged lists (`offset`/`nextOffset`, ≤ 25 users, ≤ 100 items); configuration by section; texts ≤ `ItemBounds`; previews list ≤ 50 ids with a count; files through `export_archives`. Errors use `ToolError` with cause and next step. |
-| VII. Observability & Auditability | ✅ | ✅ Every change, executed or refused, and the run-time data reads are audited: `REFUSED`, `CHALLENGE_ISSUED`, `PENDING` (forced before sending), then `EXECUTED`/`FAILED`. Inputs are sanitized; secret entries appear by name and uploads by path, size and hash (FR-023). |
+| VII. Observability & Auditability | ✅ | ✅ Every change, executed or refused, and the run-time data reads are audited: `REFUSED`, `CHALLENGE_ISSUED`, `PENDING` (forced before sending), then `EXECUTED`, `FAILED` or, for US5 to US7, `UNKNOWN` (D-29). Inputs are sanitized; secret entries appear by name and uploads by path, size and hash (FR-023). |
 | Tech constraints: TLS, pins | ✅ | ✅ No certificate pin is changed by this feature (FR-019). `PUT /keys` goes to module keystores only. StartCLI TLS handling (feature 017) is unchanged. |
 | Tech constraints: minimal dependencies, single artifact | ✅ | ✅ No new dependency; multipart is built on the JDK HTTP client. |
 
@@ -202,8 +205,8 @@ Tracking).
 ```text
 specs/022-full-interface-coverage/
 ├── plan.md
-├── research.md                 # D-1…D-31, live checks L-1…L-29
-├── live-checks.md              # command sets LS-1…LS-8 for US5 to US7 (Owner actions)
+├── research.md                 # D-1…D-33, live checks L-1…L-33
+├── live-checks.md              # command sets LS-1…LS-9 for US5 to US7 (Owner actions)
 ├── data-model.md
 ├── quickstart.md               # offline table per increment, live checks, smoke, validation record
 ├── contracts/
@@ -296,8 +299,8 @@ could not be run, with the action not offered, as FR-004 allows.
    - `find_processes` `userColumn` from the REST `queueLog` field `userDefined<i>` (`ps -u`
      covered, L-8);
    - the PR delivers 8.1; 9.0 stays "not yet verified" (`waits` `9.0-followup`) and follows in a
-     separate 9.0 PR (T039a, T046a, T047a), as for US1 and US2, with T046b–T046d only where
-     L-19, L-20 or L-7 on 9.0 record a working form; L-21 is recorded in T082 (US6), after the
+     separate 9.0 PR (T039a, T046a, T047a), as for US1 and US2, with T046b and T046c only where
+     L-19 or L-20 record a working form (T046d is closed: no `fetchXSLT1.0` on 9.0.10); L-21 is recorded in T082 (US6), after the
      test upload.
 4. **Increment 4 – US4**:
    - `ChangeGuard`, `ChangeLocks`, `ChangePreview`/`ChangeResult`, `ChangeAudit`, preview-state
@@ -325,9 +328,9 @@ Accountable human for all: Daniel Decker (Product Engineer).
 | **E – server settings** (IMC-54) | T087–T091 | US6 AS5–AS7, AS11, AS13, AS18, AS19, AS21; FR-019, FR-020, FR-022 | LS-4 | D | high |
 | **F – users, groups, roles, passwords** (IMC-5) | T092–T098b | US7 AS1–AS5, AS9, AS10, AS14; FR-018, FR-019, FR-022 | LS-5 | E | critical |
 | **G – user imports and directory** (IMC-55) | T099–T100c | US7 AS6, AS7, AS11–AS13; FR-017, FR-019b, FR-024 | LS-6 | F | critical |
-| **H – messages** (IMC-56) | T101–T102a | US7 AS8; US2 AS6; FR-008, FR-017, FR-020 | LS-7 | G | high |
-| **I – INUBIT 9.0** (IMC-57) | T054a, T066a, T103 | FR-025, FR-026 on 9.0 for US4 to US7 | LS-8 | H | high |
-| **J – completion** (IMC-58) | T046b–T046d, T104–T107 | FR-002, FR-027; SC-001–SC-009 | – | I | high |
+| **H – messages** (IMC-56) | T101–T102b | US7 AS8; US2 AS6; FR-008, FR-017, FR-020 | LS-7 | G | high |
+| **I – INUBIT 9.0** (IMC-57) | T054a, T066a, T103 | FR-025, FR-026 on 9.0 for US4 to US7 | LS-8 | H | critical |
+| **J – completion** (IMC-58) | T103a, T046b, T046c, T104–T107 | FR-002, FR-027; SC-001–SC-009 | LS-9 | I | high |
 
 **Why a chain.** All mandates extend the same registries (list below), so two at a time would collide on
 every one of them. Changing these registries first in a contract mandate was rejected: it would announce
@@ -342,7 +345,7 @@ architecture or of a tool contract beyond `contracts/` needs a Question card. No
 
 **Risk** (P2-22, the highest factor wins; IMC-1 names no preliminary class, IMC-2 was `high`):
 
-| Factor | A–E, H–J | F, G |
+| Factor | A–E, H, J | F, G, I |
 |---|---|---|
 | Reversibility | high: the code is reverted by redeploy, but a released tool deletes or changes objects on INUBIT servers; every area is off by default | the same |
 | Data | low to medium: backups and audit records | **critical: personal data** (user records) |
@@ -351,11 +354,13 @@ architecture or of a tool contract beyond `contracts/` needs a Question card. No
 | Blast radius | medium: one system, shared registries | medium |
 | Verification | high: key behaviour only checkable in the live sets, with the operator | high |
 
-J has no write path of its own; it is `high` because it decides the final state of every coverage row.
+I is `critical` because it offers the user administration of F and G on 9.0. J has no write path of its own; it is `high` because it decides the final state of every coverage row.
 
-**Known unknowns** are the checks of the live sets, each with its fallback in `live-checks.md`. Two of
-them can change the spec and then lead to a Question card: L-10 (where an import reads the archive from)
-and L-11 (whether a partial configuration changes other settings).
+**Known unknowns** are the checks of the live sets, each with its fallback in `live-checks.md`. Three of
+them can change the spec and then lead to a Question card: L-10 (where an import reads the archive from),
+L-11 (whether a partial configuration changes other settings) and L-33 (whether a message text can be passed
+unchanged). L-30 to L-32 (whether INUBIT lists groups, roles and additional groups) decide which user
+actions of F and G exist at all (D-32).
 
 ### Touch sets
 
@@ -438,7 +443,7 @@ B:
     - M/config/{UploadsConfig,CredentialNames}.java
     - M/domain/model/SecretEntryName.java
     - M/domain/port/SecretEntryPort.java
-    - M/application/{UploadFiles,UploadFile,PrivateUploadCopy}.java
+    - M/application/{UploadFiles,UploadFile,UploadType,PrivateUploadCopy}.java
     - M/adapter/NodeSecrets.java
     - M/adapter/rest/Multipart.java
     - T/config/UploadsConfigTest.java
@@ -465,16 +470,18 @@ C:
     - T/mcp/tools/AdministerObjectsToolTest.java
     - T/security/AdministrationSecretLeakTest.java
   contracts: [R/schemas/administer_objects.input.json, R/schemas/administer_objects.output.json]
-  data: [X/fixtures/v8_1/cli/admin-objects-*, X/fixtures/v8_1/rest/admin-objects-*]
+  data: [X/fixtures/v8_1/cli/admin-objects-*, X/fixtures/v8_1/rest/admin-objects-*, X/fixtures/v8_1/rest/admin-model-isconnector*]
   environments: [8.1 test server (LS-2)]
 D:
   shared: [port, tool, rest]
   modules:
+    - M/domain/model/AdministrationInputs.java
     - M/domain/port/LibraryAdministrationPort.java
     - M/application/{LibraryAdministrationService,AdministrationBackups,ModelDetailService}.java
     - M/adapter/rest/v81/V81LibraryAdministrationAdapter.java
     - M/adapter/cli/admin/{CliLibraryRunner,LibraryListParser}.java
     - M/mcp/tools/{AdministerObjectsTool,ReadModelDetailsTool}.java
+    - T/domain/model/AdministrationInputsTest.java
     - T/application/LibraryAdministrationServiceTest.java
     - T/adapter/LibrariesV81ContractTest.java
     - T/adapter/rest/v81/V81LibraryAdministrationAdapterTest.java
@@ -506,12 +513,14 @@ E:
 F:
   shared: [port, capability, tool, rest]
   modules:
+    - M/domain/model/AdministrationInputs.java
     - M/domain/port/UserAdministrationPort.java
     - M/application/{OwnAccess,UserAdministrationService,AdministrationBackups}.java
     - M/adapter/cli/{CliSessionCommand,CliSessionParser,CliRunner}.java
     - M/adapter/cli/admin/{CliUserRunner,CliSettingsRunner,CliTagAdminRunner,CliUserAdministrationRunner}.java
     - M/adapter/rest/v81/V81UserAdministrationAdapter.java
     - M/mcp/tools/AdministerUsersTool.java
+    - T/domain/model/AdministrationInputsTest.java
     - T/application/{OwnAccessTest,UserAdministrationServiceTest,UserDeletionServiceTest,UserPasswordServiceTest,AdministrationBackupsTest}.java
     - T/adapter/UserAdminV81ContractTest.java
     - T/adapter/cli/{CliSessionCommandTest,CliSessionParserTest,CliRunnerSessionTest}.java
@@ -545,10 +554,12 @@ H:
     - M/domain/model/MessageRequest.java
     - M/domain/port/{UserAdministrationPort,UserDirectoryPort}.java
     - M/application/{UserMessageService,UserReadService}.java
+    - M/adapter/cli/CliSessionCommand.java
     - M/adapter/cli/admin/{CliUserAdministrationRunner,CliUserRunner,MessageListParser}.java
     - M/mcp/tools/{AdministerUsersTool,ReadUsersTool}.java
     - T/application/{UserMessageServiceTest,UserReadServiceTest}.java
     - T/adapter/MessagesV81ContractTest.java
+    - T/adapter/cli/CliSessionCommandTest.java
     - T/adapter/cli/admin/**
     - T/mcp/tools/{AdministerUsersToolTest,ReadUsersToolTest,ReadUsersOutputSchemaTest}.java
     - T/security/UserAdminSecretLeakTest.java
@@ -567,22 +578,24 @@ I:
   data: [X/fixtures/v9_0/cli/admin-*, X/fixtures/v9_0/rest/admin-*]
   environments: [9.0 test server (LS-8)]
 J:
-  shared: []
+  shared: [port]
   modules:
     - M/domain/model/{ProcessMetadata,IsConnectorCheck}.java
     - M/domain/port/ModelDetailPort.java
     - M/application/ModelDetailService.java
     - M/adapter/rest/v81/**
     - M/adapter/rest/RestEndpoint.java
-    - M/mcp/tools/{ReadModelDetailsTool,ExportArchivesTool}.java
+    - M/adapter/cli/admin/{ActiveTagParser,CliTagAdminRunner}.java
+    - M/mcp/tools/ReadModelDetailsTool.java
     - T/adapter/**
     - T/application/**
     - T/mcp/tools/**
+    - T/security/ModelDetailsSecretLeakTest.java
     - T/live/AdministrationLiveTest.java
-  contracts: [R/schemas/read_model_details.input.json, R/schemas/read_model_details.output.json, R/schemas/export_archives.input.json]
+  contracts: [R/schemas/read_model_details.input.json, R/schemas/read_model_details.output.json]
   data: [X/fixtures/v8_1/**, X/fixtures/v9_0/**]
   other: [README.md, docs/live-tests.md]
-  environments: [8.1 and 9.0 test servers (smoke steps of quickstart.md)]
+  environments: [8.1 and 9.0 test servers (LS-9)]
 ```
 
 **Across Intents.** IMC-12 changes `CliUserRunner` and `CliSettingsRunner` (T093); whichever comes first

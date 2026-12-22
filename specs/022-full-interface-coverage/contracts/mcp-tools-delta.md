@@ -111,7 +111,8 @@ each tool's test, as for the existing tools. Types and validation: [data-model.m
   `GET /process/metadata/{name}`, L-19) and `checkIsConnector` (`workflow` + `module`;
   `GET /isconnector?…type=validateWorkflow`, L-20). If their live check records a working form,
   T046b / T046c add them to the `action` enum with their output shapes (`ProcessMetadata`,
-  `IsConnectorCheck`); otherwise their rows are excluded in T104 with the FR-002 reasons
+  `IsConnectorCheck`; the checks are in LS-9 and LS-2 of `live-checks.md`); otherwise their rows are
+  excluded in T104 with the FR-002 reasons
   "cannot be built from the documentation: answer form not recordable" and "…: authentication
   not documented".
 
@@ -134,8 +135,7 @@ each tool's test, as for the existing tools. Types and validation: [data-model.m
   that `metadata` exports registry entries and accepts unknown names, and the check-in comment
   trace (FR-008).
 - **Not offered**: `xslt10Report` (`fetchXSLT1.0 -ef`): the command is not found on INUBIT
-  8.1.17 (L-7 fallback, T039); 9.0 is open until recorded (T039a), and T046d adds it for 9.0
-  only if the command exists there and the owner decides so.
+  8.1.17 (T039) or on 9.0.10 (T039a); its rows are excluded.
 
 ## `find_processes` (extended, US3)
 
@@ -221,6 +221,10 @@ each tool's test, as for the existing tools. Types and validation: [data-model.m
   - `export` → `RuntimeExport`, `import` → `RuntimeImport`, inside `ChangeResult`;
   - `resume`, `deleteBlocked` → `ChangeResult` with the number INUBIT reports, or its answer, and the
     re-read list;
+  - `validate` → `validation: ArchiveValidation` with `{node, fileName, source: "CLI"}`: `accepted` and at most
+    50 masked `problems`; a file INUBIT does not find is an error, not a result;
+  - `listBlocked` → `{node, operationId, page: Page<BlockedProcess>, source: "CLI"}`: `processId`, `workflow?`,
+    `state?`, `limit` 1–100 (default 100), `nextOffset` while more follow;
   - an id without blocked processes → "this server reports no blocked processes for that id" (AS10);
   - no answer or no readable id → `outcome: UNKNOWN` with the text of AS13.
 - **Description**: the archive stays on the INUBIT hosts and the operator moves it; the order export →
@@ -228,6 +232,9 @@ each tool's test, as for the existing tools. Types and validation: [data-model.m
   to find a lost operation id, or that there is none.
 
 ## `administer_objects` (US6, areas objects and libraries)
+
+The rules of the fields of this tool and of `administer_users` are in data-model.md "Inputs of US6 and US7";
+a value that breaks one is refused before any call to INUBIT (FR-020).
 
 **Objects area**:
 
@@ -313,10 +320,14 @@ each tool's test, as for the existing tools. Types and validation: [data-model.m
     read completely;
   - `syncLdapUsers` and `importLdapDetails` when the login user is directory-managed or this cannot be
     determined;
+  - a change that needs the additional groups while INUBIT does not show them (research D-32); a new group or
+    role with the name of a group or role of the login user;
   - a group with members, subgroups or owned objects, with the numbers, or when one cannot be read (AS14);
   - a cleanup choice whose affected objects cannot be listed (D-15);
-  - a subject or text outside the limits of FR-020.
+  - a subject or text outside the limits of FR-020; an apostrophe, a quotation mark or a leading `-` is
+    allowed (research D-33).
 - **Preview**: per AS1, AS5 and AS8 to AS14. `sendMessage` names the logged-in users and says that the
   message goes to everyone logged in when it is sent.
-- **Result**: no password field anywhere. The state comes from a re-read (AS5, AS9 to AS14). The audit names
+- **Result**: no password field anywhere. The state comes from a re-read (AS5, AS9 to AS14); a new group or role
+  that INUBIT cannot list is reported as "could not be read back" with the reason. The audit names
   the `secretEntry`.

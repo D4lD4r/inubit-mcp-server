@@ -284,8 +284,42 @@ Parked until their live check (not built in US3; owner decision 2026-11-14):
 | `RenameRequest` | `newName` | `^[A-Za-z0-9_. -]{1,200}$`, no path |
 | `ConfigurationChange` | `path` | the configuration path rule below; a leaf the read shows; not in research D-30 |
 | | `value` / `secretEntry` | exactly one; ≤ 2,000 characters, no control characters; a masked setting takes `secretEntry` only |
-| `MessageRequest` | `subject` | 1 … 200 characters, no control characters or `'` |
-| | `text` | 1 … 1,000 characters, no control characters |
+| `MessageRequest` | `subject` | 1 … 200 characters, no control characters; every other character is allowed and quoted per research D-33 |
+| | `text` | 1 … 1,000 characters, the same rule |
+
+`domain/model/AdministrationInputs` holds the rules of the single fields; every rule is checked before any call
+to INUBIT. "Name pattern" is `CliCommand.VALUE` (see "Validation rules").
+
+| Tool | Field | Rule |
+|---|---|---|
+| `administer_objects` | `name` (workflow, module), `workflow`, `module`, `owner` | name pattern |
+| | `version` | whole number 1 … 999,999,999 |
+| | `path` | `CliCommand.REPOSITORY_PATH` |
+| | `name` for `deleteLibrary` | `^[A-Za-z0-9_][A-Za-z0-9_.+ -]{0,199}$`, no path; it must be in the library list |
+| | `libraryType` | `driver` or `plugin` |
+| | `pluginName`, `pluginGroup` | name pattern |
+| | `serverClass`, `clientClass` | a Java class name: `^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$`, ≤ 200 characters |
+| | `ruleFileName` | `^[A-Za-z0-9_][A-Za-z0-9_. -]{0,199}$`, no path |
+| | `alias` | 1 … 200 characters, no control characters (multipart field, never on a command line) |
+| | `propertyName` | name pattern (multipart field) |
+| `administer_users` | `login`, `group`, `groups`, `additionalGroups`, `role`, `processRole`, `parentGroup`, `basedOn`, `name` | name pattern; lists 1 … 20 names |
+| | `email` | `^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}@[A-Za-z0-9][A-Za-z0-9.-]{0,189}$`; sent in single quotes |
+| | `messageId` | whole number of up to 19 digits, unless LS-7 records another form |
+| all | `secretEntry` | `SecretEntryName` (research D-10) |
+| | `file` | `UploadFiles` (research D-11) with the type below |
+
+### UploadType (new, US6 and US7)
+
+| Value | Used by | Limit key in `uploads.maxBytes` | Default |
+|---|---|---|---|
+| `LICENSE` | `uploadLicense` | `license` | 1 MiB |
+| `KEYSTORE` | `deployKeys` | `keystore` | 1 MiB |
+| `USER_IMPORT` | `importUsers`, `importGroups` | `userImport` | 10 MiB |
+| `LDAP_DETAILS` | `importLdapDetails` | `userImport` | 10 MiB |
+| `EDI_RULES` | `deployEdiRules` | `ediRules` | 50 MiB |
+| `METADATA_IMPORT` | `importMetadata` | `metadataImport` | 50 MiB |
+| `IS_CONNECTOR_INPUT` | `startIsConnector` | `isConnectorInput` | 50 MiB |
+| `LIBRARY` | `uploadLibrary` | `library` | 200 MiB |
 
 ### Backup manifest (extended)
 
@@ -320,8 +354,9 @@ upload by path, size and SHA-256. Outcomes:
 | repository paths | `CliCommand.REPOSITORY_PATH` |
 | numbers | threads 1 … licensed; privileged share 0 … 99; tolerance ranges from L-5 |
 | enumerations | fixed lists in the input schemas |
+| fields of `administer_objects` and `administer_users` | the table in "Inputs of US6 and US7" |
 | message text | 1 … 1,000 characters, no control characters |
-| subject | 1 … 200 characters, no control characters or `'` |
+| subject | 1 … 200 characters, no control characters |
 | process ids | `CliCommand.PROCESS_ID` |
 | module id (`read_model_details` `module`) | `^[0-9]{1,10}$` (the `id` of `ns4:Node`, T039) |
 | user-defined column (`find_processes` `userColumn`) | integer 1 … 5 (`userDefined1..5` of the `queueLog` row) |
