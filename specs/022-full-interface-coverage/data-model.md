@@ -31,8 +31,9 @@ Unique key: (`channel`, `entry`).
 - `Excluded(reason)`
 
 Transitions: `Planned` → `Reachable` (in the commit with the recording, D-26), `Planned` →
-`Excluded` (live check failed, reason recorded), `Planned` → `Covered`. No transition leaves
-`Reachable` or `Covered` except by a spec change.
+`Excluded` (live check failed, reason recorded), `Planned` → `Covered`, `Excluded` → `Reachable` (only in the
+commit with a new recording that removes the recorded reason; planned for the 9.0 row `-who`, research D-34).
+No transition leaves `Reachable` or `Covered` except by a spec change.
 
 ### InterfaceCoverage (new)
 

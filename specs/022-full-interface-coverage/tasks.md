@@ -1597,8 +1597,12 @@ takes or returns a password; the login user cannot be changed (US7 AS1–AS14).
   - research.md "Live recording T103 (9.0, <date>)": the answers per set, and every difference from the 8.1 form with
     the parser or adapter it concerns; T103b to T103d take their failing tests from this list;
   - a difference the caller must know goes into the description of the tool, with its test (T066a, T103b to T103d). A
-    difference that changes a schema or an action needs a Question card, except the two results of L-36, which D-34
-    decides (T103d).
+    difference that changes a schema or an action needs a Question card. Excepted are only the results of L-36 that D-34
+    decides, and `sendMessage` only if mandate H built it (T103d);
+  - **not built on 8.1, possible on 9.0** (D-34): an action or a view that A to H did not build, because its 8.1 check
+    ended in the fallback, is not built here, even if the same check is answered with yes on 9.0. A Question card decides
+    first, with the 9.0 recording as evidence; until the answer its 9.0 rows stay `planned` with the check in `waits`, and
+    the gate refuses it. The card blocks mandate J, because T104 allows no `planned` row; the rest of mandate I goes on.
 - [ ] T103b [US5] 9.0 for run-time data [BLOCKED: T103]: parser and adapter differences; the `v9_0` rows of US5 flipped,
   or excluded with the reason found; `RUNTIME_TRANSFER` on 9.0 (capability recipe); the version lines of
   `docs/tools.md` and the delivery recipe.
@@ -1610,16 +1614,24 @@ takes or returns a password; the login user cannot be changed (US7 AS1–AS14).
 - [ ] T103d [US7] 9.0 for users, imports and messages [BLOCKED: T103]: the same for the rows of US7 and
   `USER_ADMINISTRATION`; the fallbacks of LS-5 to LS-7 decided for 9.0 on their own.
   - Recipients of `sendMessage` on 9.0 (L-36, D-34), one of two results:
-    - Workbench login listed by its INUBIT login: the 9.0 row `-who` becomes `reachable:read_users/logins`;
+    - Workbench login listed by its INUBIT login, for the view: the 9.0 row `-who` becomes `reachable:read_users/logins`;
       `adapter/cli/admin/WhoParser.java` takes the column widths from the header line (64 on 8.1, 65 on 9.0); `application/UserReadService.java` and
-      `mcp/tools/ReadUsersTool.java` offer the view `logins` on 9.0 and say that StartCLI's own connection is not listed;
-      the preview of `application/UserMessageService.java` says that the login of this call is not in the list;
+      `mcp/tools/ReadUsersTool.java` offer the view `logins` on 9.0 and say that StartCLI's own connection is not listed.
+      For the action, if mandate H built `sendMessage`: it is offered, and the preview of
+      `application/UserMessageService.java` says that the login of this call is not in the list. If H did not build it
+      (L-36 or L-33 ended in its fallback on 8.1): Question card by the rule "not built on 8.1" of T103, no work on it before;
     - otherwise: `sendMessage` is not offered on 9.0, the 9.0 row `msgsend -s` is excluded with the reason of D-34, the
       view `logins` stays refused, and the description of `administer_users` names the missing action on 9.0.
+  - `importUsers` and `importGroups` are built in T100a only if L-30, L-31 and L-32 were answered with yes on 8.1. L-32 is
+    already yes on 9.0 (T024). If they were not built and all three are yes on 9.0, the same rule of T103 applies.
+  - Another quoting form on 9.0 (L-33) changes `adapter/cli/CliSessionCommand.java` (the form per version, the 8.1 form
+    unchanged), another session answer `adapter/cli/CliSessionParser.java`, another format of the import file (L-12)
+    `adapter/archive/v81/UserImportFileParser.java`. A difference that needs a file outside touch set I needs a Question card.
   - Failing tests first: `adapter/UserAdminV90ContractTest`, `adapter/UserImportV90ContractTest`,
-    `adapter/MessagesV90ContractTest`; one test per difference. For L-36 on the 9.0 recording: listed →
+    `adapter/MessagesV90ContractTest`; one test per difference (`CliSessionCommandTest`,
+    `CliSessionParserTest` and `UserImportFileParserTest` where their class changes). For L-36 on the 9.0 recording: listed →
     `WhoParserTest`, `UsersV90ContractTest`, `UserReadServiceTest`, `UserMessageServiceTest` (the preview names the login
-    and the missing own connection); not listed → `AdministerUsersToolTest` (`sendMessage` on 9.0 →
+    and the missing own connection; only if H built the action); not listed → `AdministerUsersToolTest` (`sendMessage` on 9.0 →
     `UNSUPPORTED_VERSION` with the reason, nothing sent) and `UsersV90ContractTest` as today. Then open the PR.
 - [ ] T103a [LIVE-W] [OWNER] Live set LS-9 (`live-checks.md`, mandate J), steps 1 and 2: L-4 and L-19. The
   smoke steps 3 to 5 follow in T107. Recordings into `src/test/resources/fixtures/{v8_1,v9_0}/{cli,rest}/` under the prefixes named
@@ -1630,8 +1642,8 @@ takes or returns a password; the login user cannot be changed (US7 AS1–AS14).
   `InterfaceCoverageCheckTest` runs with all seven stories delivered. No `planned` row and no `waits` value other than `-` are left: every row is
   `reachable`, `covered`, `undocumented` or `excluded`. A live check still open here gets its
   fallback from `live-checks.md` (L-4 and L-19: LS-9, L-20: LS-2, the others in the set of their story). A fallback that raises
-  a Question card (L-10, L-11, L-33) is applied only after the answer. Remove the backlog entry "Further read access to
-  INUBIT" from `docs/backlog.md`.
+  a Question card (L-10, L-11, L-33, and the rule "not built on 8.1" of T103) is applied only after the answer. Remove the
+  backlog entry "Further read access to INUBIT" from `docs/backlog.md`.
 - [ ] T105 [P] `live/AdministrationLiveTest.java` (`@Tag("live")`, opt-in, refused for production
   groups):
   - reads of US1–US3;

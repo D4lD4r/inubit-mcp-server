@@ -240,13 +240,19 @@ own. A command that behaved differently on 8.1 than documented is run first.
 L-32 is answered for 9.0 (T024: a row `Additional user group`). L-30, L-31, L-33, L-35 and L-36 are asked again on 9.0.
 
 **L-36 on 9.0** is the first command of this set (step 0 of LS-7). The 9.0 recording of T028b listed no login, not even
-StartCLI's own connection, and no Workbench was connected then. Its answer decides about 9.0 on its own, whatever 8.1 showed:
+StartCLI's own connection, and no Workbench was connected then. Its answer decides
+about 9.0 on its own, whatever 8.1 showed; only an action that A to H did not build needs a Question card first (below):
 
-- **Workbench login listed**: LS-7 runs in full. `sendMessage` and the view `logins` of `read_users` are offered on 9.0
-  (research D-34).
+- **Workbench login listed**: LS-7 runs in full, also if L-36 was answered with no on 8.1. The view `logins` of
+  `read_users` is offered on 9.0, and `sendMessage` too if mandate H built it (research D-34).
 - **Not listed**: `sendMessage` is not offered on 9.0 and its row is excluded (fallback L-36 of LS-7); the view `logins`
   stays refused as today. Before LS-7 only the operator's confirmation in the approval says that nobody else is logged
   in; without it LS-7 does not run on 9.0, and the message rows get the fallback of L-17.
+
+**Not built on 8.1, possible on 9.0** (research D-34, T103): `sendMessage` if L-36 or L-33 ended in its fallback on 8.1,
+`importUsers` and `importGroups` if L-30, L-31 or L-32 did, and every other action or view that A to H left out for its
+8.1 answer. If 9.0 answers the check with yes, the commands are still recorded in this set, and a Question card to the
+Product Engineer decides whether the action is built for 9.0. Until then its 9.0 rows stay `planned`, and the card blocks mandate J (T104).
 
 ## LS-9 Completion and smoke (T103a, T107)
 

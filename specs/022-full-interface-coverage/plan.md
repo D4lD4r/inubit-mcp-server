@@ -38,6 +38,9 @@ PR #142). This revision changes the plan for the open work only. What is new:
   the Workbench logins, checked by the new L-36 on 8.1 and on 9.0, else it is excluded (D-34); LS-7 needs the operator's
   confirmation that nobody else is logged in; the contract names L-35 beside L-17; `InubitRefusal` keeps its type when
   the node or warnings are added (D-29); the files of T087a move with it.
+- **Plan review r12**: an action or view that A to H did not build because of its 8.1 answer is not built for 9.0 without
+  a Question card (`sendMessage`, `importUsers`, `importGroups`; T103, D-34); touch set I gains the session and import file
+  classes a 9.0 difference can change; the data model has the transition `Excluded` → `Reachable`.
 - Five minor findings of `spec-r6` are planned in their stricter reading (D-14, D-16, D-24); the spec is
   not changed.
 
@@ -378,7 +381,8 @@ L-11 (whether a partial configuration changes other settings) and L-33 (whether 
 unchanged). L-30 to L-32 (whether INUBIT lists groups, roles and additional groups) decide which user
 actions of F and G exist at all (D-32), and L-35 (whether a later StartCLI run still lists a message) decides about the
 message views and deletions of H (D-20). L-36 (whether `--who` lists a Workbench login by its INUBIT login) decides on
-each version whether `sendMessage` is offered: on 8.1 in H, on 9.0 in I (D-34).
+each version whether `sendMessage` is offered: on 8.1 in H, on 9.0 in I (D-34). If a check is answered with yes only on
+9.0, the action is missing after A to H, and a Question card decides before I works on it (T103); that card blocks J.
 
 ### Touch sets
 
@@ -605,7 +609,9 @@ I:
   shared: [port, capability]
   modules:
     - M/application/{UserMessageService,UserReadService}.java
+    - M/adapter/cli/{CliSessionCommand,CliSessionParser}.java
     - M/adapter/cli/admin/**
+    - M/adapter/archive/v81/UserImportFileParser.java
     - M/adapter/rest/v81/**
     - M/mcp/tools/{OperateServerTool,TransferRuntimeDataTool,AdministerObjectsTool,ChangeServerSettingsTool,AdministerUsersTool,ReadUsersTool,ReadModelDetailsTool}.java
     - T/application/{UserMessageServiceTest,UserReadServiceTest}.java

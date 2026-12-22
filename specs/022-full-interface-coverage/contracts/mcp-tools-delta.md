@@ -82,6 +82,8 @@ each tool's test, as for the existing tools. Types and validation: [data-model.m
     `-who`, never answered with an empty page: the 9.0 `--who` lists no client connection (owner
     decision 2026-11-14). If L-36 shows on 9.0 that a Workbench login is listed by its INUBIT login, the view is offered
     there; the description then says that StartCLI's own connection is not listed (research D-34);
+  - `logins` on 8.1 stays offered whatever L-36 shows. If it shows there that Workbench logins are not listed, or that the
+    listed name is not the INUBIT login, the description says so (research D-34);
   - the description names the `msgread` side effect found by L-17 once the message views are
     offered; until then it says that the messages are not offered yet. If L-35 found a message listed only while
     another session of its recipient is open, the description and an empty page of `messages` say so.
@@ -324,7 +326,8 @@ a value that breaks one is refused before any call to INUBIT (FR-020).
     overwriteRoles}` (all required);
   - `importLdapDetails {file}`, `syncLdapUsers {}`;
   - `sendMessage {subject, text}` (`recipients` only if L-29 shows that INUBIT needs one; then required, rule in
-    data-model.md; offered on a version only if L-36 showed there that `--who` lists the Workbench logins),
+    data-model.md; offered on a version only if L-36 showed there that `--who` lists the Workbench logins; if only
+    9.0 lists them, a Question card decides first, research D-34),
     `deleteMessage {messageId}`, `deleteAllMessages {}` (both once L-17 and L-35 are recorded, as the view `messages`).
 - **Refused before any call**:
   - every change of the login user, its password, its groups (adding one included) or its roles (D-16);

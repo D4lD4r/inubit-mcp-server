@@ -1177,11 +1177,12 @@ parentheses is the INUBIT login or the operating-system user (T028a). On 9.0 it 
 was connected (T028b).
 
 **Decision**: `sendMessage` is offered on a version only if L-36 showed there that `--who` lists a Workbench login by its
-INUBIT login. L-36 is answered per version, in step 0 of LS-7 and again on 9.0 as the first command of LS-8.
+INUBIT login. L-36 is answered per version, in step 0 of LS-7 and again on 9.0 as the first command of LS-8. Mandate H
+builds the action only after a yes on 8.1; for a yes on 9.0 alone see "Yes on 9.0 only" below.
 
 | L-36 | `sendMessage` | View `logins` of `read_users` |
 |---|---|---|
-| Workbench login listed with the INUBIT login | offered | 8.1: as today. 9.0: offered, the row `-who` becomes `reachable:read_users/logins` |
+| Workbench login listed with the INUBIT login | offered; on 9.0 only if mandate H built it, else a Question card first | 8.1: as today. 9.0: offered, the row `-who` becomes `reachable:read_users/logins` |
 | not listed | not offered, row `msgsend -s` `excluded:cannot be made safe: INUBIT does not list who is logged in` | 8.1: offered as today, its description says that Workbench logins are not listed. 9.0: refused as today |
 | could not be checked (no Workbench login on a test system) | not offered, row `msgsend -s` `excluded:could not be checked: no Workbench login on a test system` | as today on both versions |
 | listed, but with another name than the INUBIT login | not offered, the same reason | 8.1: offered as today, its description says what the name is. 9.0: refused; the reason in the row `-who` names what was found |
@@ -1193,6 +1194,15 @@ INUBIT login. L-36 is answered per version, in step 0 of LS-7 and again on 9.0 a
   listed", never left out.
 - On 9.0 StartCLI's own connection is not listed. The preview then says that the list leaves out the login of this call.
 - The names are not part of the confirmation (D-14), because logins change all the time.
+
+**Yes on 9.0 only (plan review r12).** If L-36 is answered with yes on 9.0 but not on 8.1, mandate H has not built
+`sendMessage`. Mandate I then does not build it on its own: a Question card asks the Product Engineer, with the 9.0
+recording of LS-7 as evidence, whether the action is built for 9.0 (in a mandate with its own touch set) or its 9.0 row
+is excluded, which FR-002 does not cover today and which is therefore a spec decision. Until the answer the 9.0 row
+`msgsend -s` stays `planned` with `waits` `L-36`, and the card blocks mandate J, whose T104 allows no `planned` row. The view `logins` does not wait: mandate I offers it. The same rule holds
+for every action or view that A to H left out for its 8.1 answer, above all `importUsers` and `importGroups` (L-30 to
+L-32; L-32 is already yes on 9.0). Rejected: building `sendMessage` in H in any case. The action would then stand in the
+code without a version that offers it if 9.0 also says no, and LS-7 would send the messages of L-33 on 8.1 for nothing.
 
 **The view `logins` on 9.0.** The owner decided on 2026-11-14 to refuse it, because the listing showed no client connection
 at all. If L-36 shows a Workbench login on 9.0, that reason is gone, and FR-002 leaves no other one for an exclusion.
