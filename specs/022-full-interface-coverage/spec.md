@@ -156,6 +156,24 @@ creator (owner may override):
 - A StartCLI import that prints no readable protocol is judged by reading the result back, the rule
   of feature 028; it applies to the metadata import and the user, group and role imports (FR-024).
 
+### Spec review round 4, 2026-12-22
+
+Round 4 is the first review of the revision above. Decisions taken by the creator (owner may
+override):
+
+- The operation id of an export and that of an import are treated alike: listing, resuming and
+  deleting work on the source and on the target (US5 AS5 to AS10). The server sees only the server
+  a call names, so the previews say what it cannot know about the other system.
+- A run-time data export without a condition is refused, because it would block every process of
+  the server; `--excludeModel` is a stated choice of the caller (US5 AS1, AS11, AS12).
+- The preview of a file import lists what the file holds and what of it exists on the server; the
+  caller says whether existing roles are overwritten (US7 AS11, AS12).
+- A directory synchronisation cannot be previewed user by user; the preview says so, and the result
+  compares the user list before and after (US7 AS13).
+- A user group that still has members, subgroups or owned objects is not deleted (US7 AS14).
+- A state-changing capability is offered only after its recording (FR-025, constitution,
+  Principle V).
+
 **Input**: User description: "I would like to add all missing methods of StartCLI and REST, both
 reading and writing, to the MCP."
 
@@ -246,8 +264,8 @@ bounded (Principle VI), every change is audited (Principle VII).
 An operator (or an agent working for them) wants to know how a server is set up without opening
 the Workbench: when the license expires and how many threads it allows, how many workflow threads
 are configured and how many are reserved for privileged workflows, which workflows are
-privileged, the tolerance for database connection errors, the size of the blocking queue, and the
-server configuration; and the small facts StartCLI shows about the server (server time, version
+privileged (these three as far as INUBIT gives them to the login user, AS1), the tolerance for
+database connection errors, the size of the blocking queue, and the server configuration; and the small facts StartCLI shows about the server (server time, version
 string, memory share, maintenance state).
 
 **Why this priority**: read only, no risk, and these are the facts asked for most often in support
@@ -449,8 +467,8 @@ audit record. Testable offline.
 ### User Story 5 - Transfer and repair run-time data (Priority: P3)
 
 An operator moves the run-time data of running processes from one system to another (export on
-the source, import on the target), checks an export archive, lists the processes the import left
-blocked, and resumes or deletes them.
+the source, import on the target), checks an export archive, lists the processes an export left
+blocked on the source or an import left blocked on the target, and resumes or deletes them.
 
 **Why this priority**: rare (migrations), with large files and a multi-step flow, but there is no
 other way than the CLI.
@@ -459,6 +477,12 @@ The archive stays on the INUBIT hosts: the export writes it into the backup fold
 server, and the import and the validation read it from the backup folder of the server they run
 on. Moving the file between the hosts is the operator's step; the server names the file and the
 host.
+
+The usual flow is: export on the source, move the archive, import on the target, resume on the
+target, delete the blocked processes on the source. If the transfer is given up, the operator
+resumes them on the source instead. The server sees only the server a call names. It cannot tell
+whether the same processes were already resumed on the other system, where they would then run
+twice.
 
 **Independent Test**: With a fake StartCLI, an export names the archive file and returns the
 operation id and the host; an import names an archive file of the target's backup folder and
@@ -469,25 +493,47 @@ returns the operation id; every change needs the confirmation. Testable offline.
 1. **Given** a source server with write enablement and the run-time data opt-in, **When** the
    run-time data is exported with a file name and a filter given as structured conditions on the
    user-defined Queue Manager columns (equals one value or is one of several values, all
-   conditions joined), **Then** the preview says that the matching processes are blocked on the
-   source until they are resumed or deleted; after the confirmation the result names the
+   conditions joined), **Then** the preview names the conditions, the number of matching processes
+   (or says that INUBIT does not report it before the export) and whether model data is left out
+   (AS12), and says that every matching process is blocked on the source until it is resumed or
+   deleted; after the confirmation the result names the
    archive's path on the INUBIT host, the host and the operation id.
 2. **Given** a production source without the production opt-in, **When** the export is requested,
    **Then** it is refused as every change is (FR-014).
-3. **Given** an archive file name in the backup folder of a server, **When** it is validated,
+3. **Given** a stage with the run-time data opt-in and an archive file name in the backup folder of
+   a server, **When** it is validated,
    **Then** the result says whether INUBIT accepts it and names the problems INUBIT reports,
    without importing it.
 4. **Given** an archive file name in the backup folder of a target server with write enablement
-   and the run-time data opt-in, **When** the import is confirmed, **Then** the result names the
-   operation id and the number of blocked processes.
+   and the run-time data opt-in, **When** the import is requested, **Then** the preview names the
+   file and the target server and says that the imported processes stay blocked until they are
+   resumed, and that the server cannot see whether the file exists; after the confirmation the
+   result names the operation id and the number of blocked processes. If INUBIT does not find the
+   file, the result is an error that names the file and the host; the same holds for AS3.
 5. **Given** a stage with the run-time data opt-in and the operation id of an earlier run-time
-   data import on that server, **When** the
+   data export or import on that server, **When** the
    blocked processes are listed, **Then** the result is a bounded page of those processes.
 6. **Given** that operation id, **When** the blocked processes are to be resumed, **Then** the
-   preview names their number; the execution reports how many were resumed and re-reads the
-   list.
+   preview names the server and their number and says that the same processes run twice if they are
+   also resumed on the other system of the transfer, which the server cannot check; the execution
+   reports how many were resumed and re-reads the list.
 7. **Given** that operation id, **When** the blocked processes are to be deleted, **Then** the
-   preview names their number and the execution reports how many were deleted.
+   preview names the server and their number, says that they are removed from this server only and
+   that there is no backup, and the execution reports how many were deleted and re-reads the list.
+8. **Given** an export whose archive was imported on the target, **When** the blocked processes on
+   the source are to be deleted with the operation id of the export, **Then** AS7 applies and the
+   preview also says that the server cannot check whether the import on the target succeeded.
+9. **Given** an export whose transfer was given up, **When** the blocked processes on the source are
+   to be resumed with the operation id of the export, **Then** AS6 applies.
+10. **Given** an operation id the named server does not know, or one without blocked processes,
+    **When** its processes are to be listed, resumed or deleted, **Then** the result says that this
+    server reports no blocked processes for that id, and nothing is changed.
+11. **Given** an export without a condition, **When** it is requested, **Then** it is refused before
+    any call to INUBIT, with the reason that it would block every process of the server.
+12. **Given** an export request, **When** it does not say whether model data (the diagrams and
+    modules of the processes) goes into the archive, **Then** it is refused as incomplete; if model
+    data is left out (`--excludeModel`), the preview says that the archive holds none and that the
+    target must already have the matching diagrams and modules.
 
 ---
 
@@ -513,7 +559,10 @@ before the deletion. Testable offline.
    **When** a workflow is to be deleted, **Then** the call is refused and the next step names the
    opt-in.
 2. **Given** the opt-in is set, **When** a workflow is to be deleted, **Then** the preview names
-   the workflow, its owner, its versions and tags and whether it is active; the execution first
+   the workflow, its owner, its versions and tags and whether it is active. The call names either
+   one version or all versions, with no default, and the preview says which are deleted; for an
+   active workflow it adds that the workflow stops being available and names the number of its
+   running processes as far as the server can read it. The execution first
    stores an export of the workflow in the backup location and then deletes it; the result names
    the backup.
 3. **Given** a library file in an allowed local folder, **When** it is uploaded as a driver,
@@ -528,7 +577,9 @@ before the deletion. Testable offline.
    to 80, **Then** the call is refused before any change, with the licensed number in the message;
    the same holds when the licensed number cannot be read, with that reason.
 6. **Given** a configuration change, **When** it is previewed, **Then** the preview shows the
-   current and the new value of each changed setting, with secret values masked on both sides.
+   current and the new value of each changed setting, with secret values masked on both sides, and
+   says that a wrong value can cut off the server's own access and that the server cannot detect
+   this for every setting (FR-019).
 7. **Given** a license file in an allowed upload folder, **When** it is uploaded, **Then** the
    preview shows the current expiry date and licensed threads and the file's name, size and
    checksum; the result shows the expiry date and licensed threads read after the upload.
@@ -563,7 +614,8 @@ before the deletion. Testable offline.
 16. **Given** a repository file or directory to delete, **When** the preview is shown, **Then** it
     names the path and, for a directory, the number of files in it; a backup is stored first.
 17. **Given** a module to delete, **When** the preview is shown, **Then** it names the workflows
-    that use the module as far as the server can read them; a backup is stored first.
+    that use the module as far as the server can read them; the call names one version or all
+    versions as in AS2; a backup is stored first.
 18. **Given** the login user is not the INUBIT root user, **When** the number of workflow threads
     or the share for privileged workflows is to be set to an allowed value, **Then** the preview
     names the new value and says that the current one cannot be read and why; the confirmation is
@@ -616,14 +668,37 @@ offline.
    synchronisation is requested, **Then** it is refused; **Given** the login user is an internal
    INUBIT user, **Then** the synchronisation is previewed and executed as other changes.
 8. **Given** a message text, **When** it is sent to the logged-in users, **Then** the preview names
-   the recipients and the text; deleting a message names it by id. A text longer than 1,000
-   characters or with control characters is refused (FR-020).
+   the recipients and the text; one message is deleted by its id, and all messages the message list
+   shows (US2 AS6) are deleted as a bulk change (FR-017). A message goes to all logged-in users; a
+   choice of recipients is offered only if a check on a test system shows that the command has one.
+   A text longer than 1,000 characters or with control characters is refused (FR-020).
 9. **Given** a new user group with a parent group, or a new role based on an existing role,
    **When** it is created, **Then** the preview names the parent group or base role and the
    result re-reads the group or role list.
 10. **Given** a user with additional groups, **When** an additional group is added or removed,
     **Then** the preview names the groups before and after; removing the login user's own groups
     is refused (FR-019).
+11. **Given** a user or group import file in an allowed upload folder that does not touch the
+    server's own access (AS6), **When** the import is requested, **Then** the call names the parent
+    group and says whether roles that exist on the server are overwritten by those in the file, with
+    no default; the preview names the parent group, that choice, the numbers of users, groups and
+    roles in the file and their names, each marked as new or existing, with the existing ones that
+    will be changed first. After the confirmation the result names INUBIT's answer and the re-read
+    state of the names in the file.
+12. **Given** a file with directory server details, **When** its import is requested, **Then** the
+    preview names the directory servers in the file with secret values masked, and says whether the
+    server has such details already or that this cannot be read; it is refused under the same
+    condition as the synchronisation (AS7, FR-019b).
+13. **Given** a directory synchronisation that AS7 allows, **When** it is previewed, **Then** the
+    preview names the number of users on the server and, where INUBIT reports it, how many of them
+    the directory manages; it says that the affected users cannot be known beforehand and that there
+    is no backup. After the confirmation the result names INUBIT's answer and the users added,
+    removed or changed in group or role, from the user list read before and after.
+14. **Given** a user group, **When** it is to be deleted, **Then** the call is refused if the group
+    has members, subgroups or owned workflows or repository entries, and the error names their
+    numbers; it is also refused if one of these cannot be read, with that reason. For an empty group
+    the preview names the group and its parent group and says that there is no backup; the result
+    comes from re-reading the group list.
 
 ### Edge Cases
 
@@ -749,8 +824,8 @@ offline.
   start), **libraries** (libraries, plug-ins, EDI rules, module keys), **settings** (threads,
   privileged share, database connection tolerance, configuration, license, backup start
   options), **users** (users, groups, roles, imports, messages), **run-time data** (run-time data
-  import, resume, delete). The operational changes of User Story 4, the tag operations included,
-  need the write enablement only.
+  export, import, resume, delete). The operational changes of User Story 4, the tag operations
+  included, need the write enablement only.
 - **FR-016a**: The run-time data export (User Story 5) blocks the exported processes on the source
   (vendor documentation), so it is a change under FR-014 and FR-015 with the run-time data opt-in,
   like the import. The archive is named by a file name only (no path): the export writes it into
@@ -761,7 +836,8 @@ offline.
   a check on a test system shows that the validation changes the server, it is governed by FR-014
   instead.
 - **FR-017**: A bulk change (`processdelete error`, deleting all libraries of a type, resuming or
-  deleting the blocked processes of an operation) MUST show in its preview what and how many
+  deleting the blocked processes of an operation, the run-time data export, a user or group import,
+  a directory synchronisation) MUST show in its preview what and how many
   objects it will affect. The execution re-reads the set right before sending; if it differs from
   the preview (a different set of ids, or a different count where INUBIT reports no ids),
   the call is refused with a new preview. Where the set holds more than 10,000 processes, the count
@@ -769,7 +845,16 @@ offline.
   more than one message (`msgdel -a`) is a bulk change too. The result names the number INUBIT
   reports as affected, which may include objects that entered the set after the re-read; where INUBIT
   reports no number (`processdelete error` on 8.1.17), the result names INUBIT's answer and the
-  set read afterwards, and no number.
+  set read afterwards, and no number. Three of these changes have a rule of their own for what is
+  compared:
+  - the run-time data export compares the number of matching processes; where INUBIT does not report
+    it before the export, the preview says that the number is unknown and that every matching process
+    will be blocked, and the confirmation is valid only for the same conditions;
+  - a user or group import compares the checksum of the file and which of its names exist on the
+    server;
+  - a directory synchronisation compares the user list of the server.
+  Where a preview cannot name every object within the result limit, it names the total and the number
+  left out.
 - **FR-018**: Before an object that INUBIT can export (workflow, module, metadata, repository file
   or directory) is deleted, renamed or replaced, the server MUST store an export in the existing
   backup location; replacing includes a metadata import, an EDI rule file deployed over an
@@ -779,13 +864,15 @@ offline.
   (FR-019a), so no tag is backed up. `restore_backup` restores these backups only where its
   own rules allow it (development nodes); this feature does not widen `restore_backup`, and on
   other stages the backup is imported by hand. Objects INUBIT cannot export (libraries, license,
-  configuration values, users) get no backup; their preview shows the current state instead
-  (file name and checksum, expiry date, current value), or says why it cannot be read.
+  configuration values, users, groups, blocked run-time data) get no backup; their preview shows
+  the current state instead (file name and checksum, expiry date, current value), or says why it cannot be read.
 - **FR-019**: The server MUST refuse every change that would remove its own access: deleting,
   regrouping or re-passwording its login user, deleting that user's group, and removing the role
   or right that grants it CLI access. `PUT /keys` deploys keys to a module keystore and does not
   touch the server's own TLS certificate; this feature changes no certificate pin (feature 006
-  stays the only way to rotate a pin).
+  stays the only way to rotate a pin). A configuration change that the server recognises as a change
+  of the REST or StartCLI access it uses is refused; for every other one the preview carries the
+  warning of US6 AS6.
 - **FR-019a**: All tag operations of this feature (setting or removing the active tag of a user)
   MUST be offered by one tool of their own for User Story 4, governed by FR-014 (write enablement,
   production opt-in), not by the development-stage rules of `tag_artifacts`, which is not changed.
@@ -801,10 +888,13 @@ offline.
   file, as the vendor documents it, so a role missing from the file is not changed.) A directory
   synchronisation MUST be refused when the user record INUBIT reports for the login user marks it
   as managed by the directory service, and also when this cannot be determined; it is allowed
-  when the login user is an internal INUBIT user.
+  when the login user is an internal INUBIT user. The import of directory server details follows the
+  rule of the synchronisation. An import file the server cannot read completely is refused.
 - **FR-020**: Values MUST be validated before any call to INUBIT: numbers against the limits
-  INUBIT reports (threads against the license), names against the patterns of the existing tools,
-  enumerations against fixed lists. Filters (the `ps` filter, the run-time data export filter) are
+  INUBIT reports (threads against the license) or documents (the share for privileged workflows is
+  0 to 99 percent; the drop rate is a percentage; the fault threshold and the drop interval are
+  positive whole numbers within the documented limits), names against the patterns of the existing
+  tools, enumerations against fixed lists. Filters (the `ps` filter, the run-time data export filter) are
   given as structured fields; the server builds the filter expression from validated values only
   and never accepts a raw expression. A message text (`msgsend`) is at most 1,000 characters
   without control characters and is passed as one argument. No free text of the caller reaches a
@@ -838,9 +928,10 @@ offline.
 
 **Versions and evidence**
 
-- **FR-025**: Every capability MUST be offered for INUBIT 8.1 and 9.0 where the vendor documents
-  it for that version. A capability is declared supported for a version only after its command
-  output or response has been recorded on a non-production system of that version.
+- **FR-025**: The feature covers INUBIT 8.1 and 9.0, each where the vendor documents the function
+  for that version. A capability is offered for a version only after its command output or response
+  has been recorded on a non-production system of that version; until then a call is refused as not
+  yet verified and nothing is sent.
 - **FR-026**: Recordings of state-changing commands MUST be made only on a non-production system
   and only with the operator's approval for that command.
 - **FR-027**: The tool reference, the setup guide and the interface research note MUST be updated
@@ -870,7 +961,7 @@ offline.
 - **SC-001**: 100 % of the entries of the documentation pages named in FR-001 appear in the
   coverage list with one state per INUBIT version; when the feature is complete, no entry is
   without a state or still "planned".
-- **SC-002**: An operator gets each fact of User Stories 1 and 2 (license expiry, configured
+- **SC-002**: An operator gets each fact of User Stories 1 and 2 (license expiry, licensed
   threads, users of a server, logins) with one request to the agent and without opening the
   Workbench or a shell.
 - **SC-003**: With a profile that enables no write access, none of the new state-changing
@@ -909,7 +1000,7 @@ offline.
   belong to User Story 6 and are classified (reachable or excluded) after a check on a
   non-production system.
 - Secret sources are those of features 010 and 011; this feature adds no new kind of source.
-- Feature 021 is merged before the implementation of this feature starts; the trace download of
+- Feature 021 is merged; the trace download of
   021 and the trace switches of this feature stay separate capabilities.
 
 ## Out of Scope
