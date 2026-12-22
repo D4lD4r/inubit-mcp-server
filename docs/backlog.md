@@ -74,9 +74,9 @@ feature 018 (2026-11-09): not part of 018, a later feature.
 for all seven stories. US1–US3 are delivered on INUBIT 8.1 and 9.0 (`get_server_settings`,
 `read_users`, `read_model_details`, the `export_archives` content forms, `find_processes`
 `userColumn`). The owner paused the feature after US3; the stories below stay specified in
-spec, plan and tasks. US4 resumed on 2026-11-17 (`tasks.md` Phase 6); US5–US7 resume from
-`tasks.md` Phase 7. Every story changes the server, so each
-needs the shared change infrastructure (T048–T050: preview, confirmation, audit, `ChangeGuard`)
+spec, plan and tasks. US4 resumed on 2026-11-17 (`tasks.md` Phase 6) and is delivered on 8.1;
+US5–US7 resumed on 2026-12-22 with a revised spec and continue from `tasks.md` Phase 7.
+Every story changes the server, so each needs the shared change infrastructure (T048–T050: preview, confirmation, audit, `ChangeGuard`)
 and live recordings with write commands on a non-production server, approved per command set.
 
 | Story | Tools | What it does | Live checks before parsers |

@@ -133,6 +133,29 @@ Facts from the 8.1 recordings of User Story 3 and the owner's decisions, details
   tag removal and deletion are excluded, `manage_tags` keeps only the active-tag actions, and
   their entries stay planned as not yet verified (research D-18).
 
+### Resumption with User Stories 5 to 7, 2026-12-22
+
+The owner moved the Intent IMC-1 back to work. User Stories 1 to 4 are delivered; the open scope is
+in "Delivery state" (Background). Facts found since the planning, and decisions taken by the
+creator (owner may override):
+
+- The reads `threads showNumberOfWorkflowThreads`, `privilegedWorkflows showThreadsPercentage` and
+  `showWorkflowList` are refused for every login but the INUBIT root user (recorded on 8.1.17 and
+  9.0.10; the owner decided on 2026-11-13 to keep the profile's account). They are excluded with
+  that reason. User Story 6 therefore cannot read the current thread number or privileged share:
+  the preview says so, and the result does not claim a value (US6 AS5, AS18). If INUBIT refuses the
+  matching change for the same reason, its entry is excluded (US6 AS19).
+- The active tag entries stay planned until a server with active tagging is available (IMC-7). If
+  there is none at the end of the feature, they are excluded with an FR-002 reason, as the
+  reviewed plan already provides (SC-001).
+- `passwd --encryptedPassword` is excluded: its value can be made only with `--encryptString`,
+  which takes the clear secret on a command line (FR-022).
+- Above 10,000 processes in error state only their number is compared, not their ids; the delivered
+  tool does this and the preview says it (FR-017).
+- INUBIT 7.4, supported read-only since feature 025, gets nothing new from this feature.
+- A StartCLI import that prints no readable protocol is judged by reading the result back, the rule
+  of feature 028; it applies to the metadata import and the user, group and role imports (FR-024).
+
 **Input**: User description: "I would like to add all missing methods of StartCLI and REST, both
 reading and writing, to the MCP."
 
@@ -151,7 +174,7 @@ exactly one user story.
 
 | Area | Kind | Entries | Story | Protection |
 |---|---|---|---|---|
-| A. Server state and settings | read | `license -td\|-ts`, `GET /license`, `threads showNumberOfWorkflowThreads`, `privilegedWorkflows showThreadsPercentage\|showWorkflowList`, `dbconnectiontolerance show`, `getBlockingQueueSize`, `GET /configurations`, `date`, `-sv`, `-pctmem`, `-maintenanceState` | US1 | none (read) |
+| A. Server state and settings | read | `license -td\|-ts`, `GET /license`, `threads showNumberOfWorkflowThreads`, `privilegedWorkflows showThreadsPercentage\|showWorkflowList`, `dbconnectiontolerance show`, `getBlockingQueueSize`, `GET /configurations`, `date`, `-sv`, `-pctmem`, `-maintenanceState` (the `threads` and `privilegedWorkflows` reads are excluded: they need the INUBIT root user) | US1 | none (read) |
 | A. Server state and settings | write | `maintenance on\|off [-eq true\|false]`, `POST /ready/{on\|off}`, `trace on\|off`, `trace -l <level>`, `triggerMidnightTask` | US4 | write enablement |
 | A. Server state and settings | write | `threads setNumberOfWorkflowThreads`, setting the share of threads for privileged workflows, `dbconnectiontolerance set`, `PUT\|POST /configurations`, `PUT /license` | US6 | write enablement + settings opt-in |
 | B. Users and groups | read | `finger <login>`, `user <name>`, `-who`, `-nwho`, `GET /user/users`, `msglist`, `msgread` | US2 | none (read) |
@@ -199,8 +222,17 @@ Four groups of documented functions get no new access:
   administration login. `GET /process/metadata/{name}` stays in area E because it describes a
   workflow for operation.
 
-None of the missing commands has been run against a real system for this feature. Their output
-formats, exit codes and required roles are known from the documentation only.
+**Delivery state** (2026-12-22):
+
+| Story | State | Open |
+|---|---|---|
+| US1, US2, US3 | delivered on 8.1 and 9.0 | `msglist` and `msgread`, `GET /process/metadata/{name}` and `GET /isconnector` wait for their checks on a test system |
+| US4 | delivered on 8.1; the active tag actions refuse every call until they are checked | 9.0 recordings; active tag on a server with active tagging |
+| US5, US6, US7 | not started | everything |
+
+The commands of User Stories 5 to 7 have not been run against a real system for this feature. Their
+output formats, exit codes and required roles are known from the documentation only, so each one is
+offered only after its check (FR-025).
 
 The project constitution sets the frame: write access is off by default and protected on
 production (Principle I), secrets never pass through tool parameters or results (Principle II),
@@ -228,8 +260,9 @@ one server: the result contains each fact as a named field with its source. Test
 
 1. **Given** a server with a configured StartCLI client, **When** the settings of that server are
    requested, **Then** the result contains the license expiry date, the licensed threads, the
-   configured workflow threads, the share and list of privileged workflows, the database
-   connection tolerance and the blocking queue size, each as a typed field.
+   database connection tolerance and the blocking queue size, each as a typed field; the
+   configured workflow threads and the share and list of privileged workflows are reported as
+   unavailable, because INUBIT gives them to its root user only (FR-013).
 2. **Given** the server configuration contains passwords or other secret values, **When** the
    configuration is requested, **Then** every secret value is replaced by the mask token and the
    result says how many values were masked.
@@ -491,9 +524,9 @@ before the deletion. Testable offline.
    list. Until the format of the library list is recorded with libraries present, the preview
    names only their number and says that the list format is not verified, and the confirmation
    is valid only for that number (FR-017).
-5. **Given** the number of workflow threads is 20 and the license allows 50, **When** it is to be
-   set to 80, **Then** the call is refused before any change, with the licensed number in the
-   message.
+5. **Given** the license allows 50 threads, **When** the number of workflow threads is to be set
+   to 80, **Then** the call is refused before any change, with the licensed number in the message;
+   the same holds when the licensed number cannot be read, with that reason.
 6. **Given** a configuration change, **When** it is previewed, **Then** the preview shows the
    current and the new value of each changed setting, with secret values masked on both sides.
 7. **Given** a license file in an allowed upload folder, **When** it is uploaded, **Then** the
@@ -531,6 +564,14 @@ before the deletion. Testable offline.
     names the path and, for a directory, the number of files in it; a backup is stored first.
 17. **Given** a module to delete, **When** the preview is shown, **Then** it names the workflows
     that use the module as far as the server can read them; a backup is stored first.
+18. **Given** the login user is not the INUBIT root user, **When** the number of workflow threads
+    or the share for privileged workflows is to be set to an allowed value, **Then** the preview
+    names the new value and says that the current one cannot be read and why; the confirmation is
+    valid only for that new value, and the result names INUBIT's answer, says that the value could
+    not be read back, and says that a restart of the process engine is needed.
+19. **Given** the check on a test system shows that INUBIT refuses such a change for every login but
+    its root user, **When** the change is requested, **Then** it is refused as excluded with that
+    reason and nothing is sent.
 
 ---
 
@@ -591,7 +632,7 @@ offline.
   (`/model/nodeByName` and `fetchXSLT1.0` on 8.1.17, T039): the capability is offered only for
   the versions that have it; an absent entry is excluded for that version with the reason found,
   and a call for another version is refused with the existing version error.
-- INUBIT 6.1: no new write access. New read access on 6.1 is not part of this feature.
+- INUBIT 6.1 and 7.4: no new write access. New read access on them is not part of this feature.
 - The login user lacks the role "System Administrator" or the right "CLI login access": the
   refusal names the missing role and is not reported as a login failure.
 - A change is confirmed after the state shown in the preview has changed (another person deleted
@@ -607,6 +648,13 @@ offline.
   access): the change is refused (FR-019).
 - A file to upload is missing, outside the allowed upload folders, a symbolic link, not a regular
   file or larger than the limit for its type: refused before any call to INUBIT (FR-021).
+- A change of User Stories 5 to 7 gets no answer in time, or the connection breaks after it was
+  sent: the result says that the outcome is unknown, never that the change failed or succeeded; it
+  names the read that shows the state, the audit record holds the same outcome, and the server does
+  not send the change again by itself.
+- A run-time data export names a file that already exists in the backup folder: the server cannot
+  see that folder. What INUBIT does then is found by a check on a test system and named in the
+  tool description; if it overwrites the file, the preview says so.
 - A command prints a text the parser does not know (new patch level): the result is an error that
   says the output was not understood, with a masked and bounded excerpt, never a guessed value.
 - A stage id is given for a change: refused; a change always names exactly one server.
@@ -633,9 +681,11 @@ offline.
 - **FR-002**: When the feature is complete, every entry of the Background table MUST be reachable
   through a tool, or covered by one, or excluded. An exclusion reason comes from the documentation
   (the command is interactive only, the portal functions) or from a check on a test system (the
-  command does not exist in that version, cannot be built from the documentation, or cannot be
-  made safe). Where REST and StartCLI offer the same function for a version, the capability uses
-  REST and the StartCLI entry gets the state "covered by" that tool. Facts that `get_health`
+  command does not exist in that version, cannot be built from the documentation, cannot be
+  made safe, needs the INUBIT root user, or could not be checked because no test system has what
+  it needs). An option the Background table does not name belongs to the story of its command and
+  gets its state the same way. Where REST and StartCLI offer the same function for a version, the
+  capability uses REST and the StartCLI entry gets the state "covered by" that tool. Facts that `get_health`
   already returns are not fetched again by another channel.
 - **FR-003**: A test MUST fail when a command or endpoint the server can send is missing from the
   coverage list, and when an entry names a tool that does not exist.
@@ -714,8 +764,10 @@ offline.
   deleting the blocked processes of an operation) MUST show in its preview what and how many
   objects it will affect. The execution re-reads the set right before sending; if it differs from
   the preview (a different set of ids, or a different count where INUBIT reports no ids),
-  the call is refused with a new preview. The result names the number INUBIT reports as
-  affected, which may include objects that entered the set after the re-read; where INUBIT
+  the call is refused with a new preview. Where the set holds more than 10,000 processes, the count
+  is compared instead of the ids and the preview says that no ids are listed. A call that deletes
+  more than one message (`msgdel -a`) is a bulk change too. The result names the number INUBIT
+  reports as affected, which may include objects that entered the set after the re-read; where INUBIT
   reports no number (`processdelete error` on 8.1.17), the result names INUBIT's answer and the
   set read afterwards, and no number.
 - **FR-018**: Before an object that INUBIT can export (workflow, module, metadata, repository file
@@ -728,7 +780,7 @@ offline.
   own rules allow it (development nodes); this feature does not widen `restore_backup`, and on
   other stages the backup is imported by hand. Objects INUBIT cannot export (libraries, license,
   configuration values, users) get no backup; their preview shows the current state instead
-  (file name and checksum, expiry date, current value).
+  (file name and checksum, expiry date, current value), or says why it cannot be read.
 - **FR-019**: The server MUST refuse every change that would remove its own access: deleting,
   regrouping or re-passwording its login user, deleting that user's group, and removing the role
   or right that grants it CLI access. `PUT /keys` deploys keys to a module keystore and does not
@@ -772,13 +824,17 @@ offline.
   configured secret source; the server reads the value and passes it to INUBIT in a way that no
   other process can see. A missing or unreadable entry is refused before any call to INUBIT. If
   INUBIT accepts the secret of a command only on a visible command line, that command is excluded
-  with this reason. A configuration value that FR-010 masks can be changed only through a named
+  with this reason; `passwd --encryptedPassword` is excluded, because its value can be made only
+  that way. A configuration value that FR-010 masks can be changed only through a named
   secret-source entry; a plain value for it is refused.
 - **FR-023**: Every state-changing call, executed or refused, MUST leave one audit record with
   time, stage and server, tool, action, cleaned parameters, the reason the caller gave and the
   outcome.
 - **FR-024**: After an executed change the server MUST read the affected state again and return
-  it, or say that the re-read failed.
+  it, or say that the re-read failed or is not possible, with the reason. An import over StartCLI
+  that ends without an error but prints no readable protocol is judged by this re-read and
+  reported with a warning; if the re-read cannot show the imported state either, the result says
+  that the outcome is unknown.
 
 **Versions and evidence**
 
@@ -842,7 +898,12 @@ offline.
   without a client gets only the REST-based capabilities.
 - Reading the license and changing settings over REST needs the role "System Administrator" for
   the login user. The feature reports a missing role; it does not grant roles.
-- INUBIT 6.1 stays read-only and gets no new capabilities from this feature.
+- INUBIT 6.1 and 7.4 stay read-only and get no new capabilities from this feature.
+- User Stories 1 to 4 added five tools; User Stories 5 to 7 add four (run-time data; objects and
+  libraries; settings; users), nine in total, within the limit of FR-006.
+- User Story 7 reads users the way `read_users` does. The defect IMC-12 (a complete StartCLI
+  session on 8.1 that ends with exit code 1 is taken for a failure) must not affect the previews
+  and re-reads of User Story 7, whether it is fixed before or with that story.
 - `processLog` stays excluded until a version exists on which the endpoint works.
 - The start options `--backupFile` and `--backupRepository` are documented only by name. They
   belong to User Story 6 and are classified (reachable or excluded) after a check on a
@@ -858,5 +919,6 @@ offline.
 - Starting or stopping the process engine, and the offline scripts `backup.sh` and `restore.sh`.
 - The cache mode of StartCLI and `validateMigrationBackup`.
 - Granting roles or rights to the login user so that a capability works.
-- Changes on INUBIT 6.1.
+- Changes on INUBIT 6.1 and 7.4.
+- Running the server with the INUBIT root user so that a root-only command works.
 - New access through internal Workbench interfaces.
