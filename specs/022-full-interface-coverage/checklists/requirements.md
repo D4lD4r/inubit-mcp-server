@@ -45,3 +45,12 @@
   `lls` entry; recorded in the Clarifications section "Planning". All items still pass.
 - None of the commands is verified against a real system; FR-002 and FR-025 make that a condition
   of delivery.
+- Validation run 3 (2026-12-22, resumption with US5 to US7, IMC-1): the spec was compared with the
+  delivered stories and the live recordings; the differences are recorded in the Clarifications
+  section "Resumption with User Stories 5 to 7". No [NEEDS CLARIFICATION] marker. All items pass.
+- Validation run 4 (2026-12-22, after spec review round 4): the three major and nine minor findings
+  are worked into the spec; the decisions are recorded in the Clarifications section "Spec review
+  round 4". No [NEEDS CLARIFICATION] marker. All items pass.
+- Validation run 5 (2026-12-22, after spec review round 5): the major and the five minor findings
+  are worked into the spec; the decisions are recorded in the Clarifications section "Spec review
+  round 5". No [NEEDS CLARIFICATION] marker. All items pass.
