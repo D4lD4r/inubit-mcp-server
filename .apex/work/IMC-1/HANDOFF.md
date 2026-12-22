@@ -1,27 +1,26 @@
-# Handoff — IMC-1 · Specifying → Spec review (I12) · 2026-12-22 · specify run 2
+# Handoff — IMC-1 · Spec review → Specifying (I13) · 2026-12-22 · spec review run 2
 
 ## Status
-Findings of spec review r4 (3 major, 9 minor) worked into the spec, commit `0ae38e45`, branch
-`022-full-interface-coverage-us5-us7`, PR #142 (open, not merged). The changes are listed in the
-Clarifications section "Spec review round 4".
+Spec review of the revision for US5–US7: **CHANGES_REQUESTED**, 0 blocker, 1 major, 5 minor.
+Reviewed commit `1d83bab3`, branch `022-full-interface-coverage-us5-us7`, PR #142 (open, not merged).
+Review file: `specs/022-full-interface-coverage/reviews/spec-r5.md`. The three major findings of r4 are
+resolved.
 
 ## Round count
-`spec-r4.md` was round 1 of 3 of this revision. The next review writes `spec-r5.md` and is round 2;
-r6 is round 3, the last one without a granted extra round. `spec-r1.md` to `spec-r3.md` belong to the
-first specification of November 2026.
-
-## Where the findings are resolved
-- Major 1 (source side of a transfer): US5 intro, flow paragraph, AS5 to AS10.
-- Major 2 (export without a filter, extent, `--excludeModel`): US5 AS1, AS11, AS12, FR-017.
-- Major 3 (imports, synchronisation, group deletion): US7 AS11 to AS14, FR-017, FR-019b.
-- Minor: US1 intro, SC-002, FR-025, FR-016, US5 AS3 and AS4, US6 AS2, AS6 and AS17, US7 AS8,
-  FR-019, FR-020, Assumptions.
+`spec-r5.md` is **round 2 of 3** of this revision (r4 was round 1). r6 is round 3, the last one
+without a granted extra round. `spec-r1.md` to `spec-r3.md` belong to the first specification of
+November 2026, which ended with APPROVED in r3 and was merged.
 
 ## Next step
-Spec review of the revised spec (round 2). Approved: merge PR #142, I14.
+Specify run: resolve the major finding in `spec.md`, then I12 again.
+1. Edge case "gets no answer in time", US5: after a run-time data export or import whose answer was
+   lost, the operation id is unknown, so the blocked processes cannot be listed, resumed or deleted.
+   State what the result says and how the id is found, or that there is no way.
+
+The minor findings are logged in the review file; they do not block.
 
 ## Open questions
-- None. All decisions stay within the Intent; the owner may override them.
+- None raised by the review. What only a human can decide becomes a Question card.
 
 ## Assumptions, risks, gotchas
 - `plan.md`, `research.md`, `tasks.md` and `contracts/` are unchanged and lag behind the spec: at
