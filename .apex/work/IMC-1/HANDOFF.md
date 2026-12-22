@@ -3,7 +3,7 @@
 ## Status
 Plan review round 9 (round 3 of 3 for this revision) ended with CHANGES_REQUESTED: 0 blocker, 2 major, 6 minor
 (`specs/022-full-interface-coverage/reviews/plan-r9.md`). No round is left, so there is no transition: IMC-1 stays in
-Plan review with the flag, and a Question card asks for an extra round (decisions/0023). The ten mandates stay in
+Plan review with the flag, and Question card IMC-59 asks for an extra round (decisions/0023). The ten mandates stay in
 Draft. The spec pin is unchanged (`4b4b97ac`). PR #143 (documents only) is open and not merged.
 
 ## Open major findings
@@ -13,7 +13,7 @@ Draft. The spec pin is unchanged (`4b4b97ac`). PR #143 (documents only) is open 
    which has no such component. The choice decides the touch set of mandate A.
 
 ## Next step
-- The human answers the Question card linked to IMC-1.
+- The human answers IMC-59.
 - If it grants an extra round and plan, tasks and cards are unchanged: the next plan review run applies the answer
   (QC5), clears the flag and takes I16 with the findings of r9, without a new round. The plan run fixes them; the
   granted round is `plan-r10.md`.
