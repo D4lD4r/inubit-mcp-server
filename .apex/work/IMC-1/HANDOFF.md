@@ -1,38 +1,30 @@
-# Handoff — IMC-1 · Planning → Plan review (I15) · 2026-12-22 · plan run
+# Handoff — IMC-1 · Plan review → Planning (I16) · 2026-12-22 · plan review run
 
 ## Status
-`plan.md`, `research.md`, `data-model.md`, `contracts/`, `quickstart.md` and `tasks.md` are revised for
-US5 to US7 against the merged spec `4b4b97ac`. New: `live-checks.md` with the command sets LS-1 to LS-8.
-The work is cut into ten mandates A to J (plan.md "Mandates"), each a Draft card linked to IMC-1
-(A IMC-3, B IMC-52, C IMC-4, D IMC-53, E IMC-54, F IMC-5, G IMC-55, H IMC-56, I IMC-57, J IMC-58). No code
-was changed; no build and no test was run. No review of this revision exists yet.
+Plan review round 1 of 3 of the revision for US5 to US7: CHANGES_REQUESTED, 0 blocker, 6 major, 4 minor.
+Review file: `specs/022-full-interface-coverage/reviews/plan-r7.md`. Reviewed commit: 7433ea71. Plan, tasks
+and the ten Draft mandate cards were not changed by the review. No mandate is `Mandate ready`.
 
 ## Next step
-Plan review, first round of this revision: write `reviews/plan-r7.md` (`plan-r1` to `plan-r6` belong to the
-plan of November). Then I16 or I17.
+Plan run: resolve the major findings in plan, research, data model, contracts, live-checks and tasks, and
+update the cards they name (IMC-5, IMC-55, IMC-56, IMC-57, IMC-58). Then I15; the next review is
+`plan-r8.md`, round 2 of 3.
 
-## What the reviewer should look at first
-- The mandate cut: a chain of ten, because every mandate extends the same registries (plan.md "Why a chain").
-- Risk: `high`, and `critical` for F and G (personal data). IMC-1 names no preliminary class.
-- D-23: a configuration change sends only the changed settings. D-30: the refused settings.
-- D-25: the import actions were corrected after the StartCLI help.
-- D-29: the new outcome `UNKNOWN`.
+## Major findings
+1. Reading groups, roles and additional groups is an unnamed assumption (LS-5; F and G).
+2. The fallbacks of L-10 and L-11 in research.md contradict D-4, D-23 and live-checks.md; T104 points there.
+3. Contract fields without a validation rule; `UploadType` values; results of `validate` and `listBlocked`.
+4. Apostrophe in `msgsend`: one rule for both fields, quoting decided or recorded in LS-7.
+8. IMC-57 is `critical` by the plan's own rule (user administration on 9.0).
+9. IMC-58: live steps without a command set, T046d no longer applicable, touch set incomplete.
 
 ## Open questions
-- None for a human now. L-10 (where an import reads the archive from) and L-11 (whether a partial
-  configuration changes other settings) can lead to a Question card after their live set.
+- None for a human now. Finding 4 leads to the spec phase only if FR-020 has to be narrowed.
 
 ## Assumptions, risks, gotchas
-- The tasks T067 to T102 were rewritten and renumbered; earlier reviews use the old numbers.
-- Every mandate with a live set waits for an Owner action (approval per set, FR-026). No Owner
-  action card exists yet, on purpose: the command sets are not reviewed. After I17 they are raised from
-  `live-checks.md`, at the latest by the run that claims the mandate (M13).
-- US7 joins `delivered-stories` only in T104: the coverage check allows no `planned` row once all stories
-  are delivered.
-- The five minor findings of `spec-r6` are planned in their stricter reading; the spec is unchanged.
-- IMC-12 is fixed in T093 unless it is released before.
-- The vendor facts used (help output of StartCLI, vendor pages of 8.1) were read on 2026-12-22; nothing was
-  checked on a real system.
+- `plan-r1` to `plan-r6` belong to the plan of November; they do not count for the round limit.
+- The Owner actions for the live sets are not raised yet; the command sets are still under review.
+- No build, no test and no contact to a real system in this run.
 - The repository is public: no customer or artifact names.
 
 ## Budget
