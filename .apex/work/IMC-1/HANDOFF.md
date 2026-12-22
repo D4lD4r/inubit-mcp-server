@@ -1,10 +1,11 @@
-# Handoff — IMC-1 · Plan review · 2026-12-22 · blocked by IMC-60
+# Handoff — IMC-1 · Planning · 2026-12-22 · extra plan review round granted (IMC-60)
 
 ## Status
 Plan review r10 (round 4 of 4, the round granted by IMC-59) ended with **CHANGES_REQUESTED**: 0 blocker, 2 major,
-2 minor. No round is left, so there is no transition: the card stays in Plan review with the flag. Question: IMC-60
-(another plan review round, recommendation A). The ten mandates stay in Draft. The spec pin is unchanged (`4b4b97ac`).
-PR #143 (documents only) is open and is merged with the approval.
+2 minor. Daniel Decker answered IMC-60 with option A: one more plan review round (decisions/0023). Plan, tasks and
+mandate cards are unchanged since r10, so no new round was held: IMC-60 is Applied, the flag is cleared and the card
+is back in Planning (I16) with the findings of r10. The ten mandates stay in Draft. The spec pin is unchanged
+(`4b4b97ac`). PR #143 (documents only) is open and is merged with the approval.
 
 - Review file: `specs/022-full-interface-coverage/reviews/plan-r10.md`, commit 99357650
 - Reviewed: commit 0ca354b6. All findings of r9 are resolved.
@@ -18,8 +19,10 @@ PR #143 (documents only) is open and is merged with the approval.
 | 4 (minor) `ExecuteQueuedProcesses` not mentioned | research D-30 |
 
 ## Next
-When IMC-60 is answered, the plan review run applies it (QC5). If it grants a round and plan, tasks and cards are
-unchanged: I16 with the findings of r10, no new review file. The next review file is then `plan-r11.md`.
+- Plan run: resolve the findings of r10 as the reviewer proposes, update plan, tasks, live checks and the cards
+  (IMC-54, IMC-5 and IMC-56 change with the major findings), then take I15.
+- Then plan review `plan-r11.md`, round 5 of 5, the round granted by IMC-60. It ends like the third: approval, or a new
+  Question card and the flag.
 
 ## Checked, and not checked
 - Both major findings were checked against the code, the fixtures and the documents.
