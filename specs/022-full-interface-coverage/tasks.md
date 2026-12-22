@@ -1,7 +1,7 @@
 # Tasks: Full Coverage of the StartCLI and REST Interfaces
 
 **Input**: Design documents from `specs/022-full-interface-coverage/`: spec, plan, research
-D-1…D-33 and L-1…L-34, `live-checks.md`, data-model, `contracts/mcp-tools-delta.md`,
+D-1…D-33 and L-1…L-35, `live-checks.md`, data-model, `contracts/mcp-tools-delta.md`,
 `contracts/configuration-delta.md`, `contracts/coverage-list.md`, quickstart, reviews/.
 
 ## Conventions
@@ -66,7 +66,7 @@ The implementer stops at a gate and reports what is needed.
 - Feature 021 must be merged first.
 
 **Mandates** (plan.md "Mandates"): from Phase 7 on, a PR is one mandate, not one story. A = T067–T074,
-B = T075–T078a, C = T079–T081c, D = T082–T086, E = T087–T091, F = T092–T098b, G = T099–T100c,
+B = T075–T078a, C = T079–T081c, D = T082–T086, E = T087–T091 (with T087a, the former T093), F = T092–T098b, G = T099–T100c,
 H = T101–T102b, I = T054a, T066a, T103, T103b–T103d, J = T103a, T046b, T046c, T104–T107. The tasks T067–T102 were
 rewritten and renumbered on 2026-12-22 for the revised spec of US5 to US7; earlier reviews use the old
 numbers.
@@ -95,6 +95,8 @@ numbers.
   `config/NodeToolsDocsTest`, `mcp/tools/ArchiveToolReferenceTest`, `mcp/tools/DevelopmentToolsReferenceTest`,
   `mcp/tools/KnowledgeToolsReferenceTest`, `mcp/tools/ArtifactToolsReferenceTest`; test doubles go to
   `application/Fake*.java`; description, typed input and result shape as in `contracts/` (FR-007).
+- **Refusal rule** (D-29; T071, T080, T083, T088, T095, T100, T102a): the adapter or runner turns the refusal texts its live
+  set recorded into `InubitRefusal`, with one test per text; any other error text stays `UNEXPECTED_RESPONSE`.
 - **Delivery recipe**: the contract test on the recorded fixtures; the rows of
   `src/main/resources/coverage/interface-coverage.tsv` to `reachable` (FR-025), `covered` or `excluded`, with
   `waits` where a row stays `planned`; `docs/interface-coverage.md` (generated); `CapabilityMatrix`;
@@ -1122,12 +1124,15 @@ change needs the confirmation (US5 AS1–AS13).
 - [ ] T068 [US5] Unknown outcome (D-29; edge case "gets no answer in time", FR-023, FR-024):
   - `UNKNOWN` in `domain/model/ChangeOutcome.java` and `domain/model/AuditOutcome.java`;
     `ChangeAudit.Call.unknown(text)` closes a `PENDING` record;
-  - `application/SendFailure.java` decides `FAILED` or `UNKNOWN` from the error (table in D-29);
+  - `domain/model/InubitRefusal.java`: a recorded refusal by INUBIT, a `ToolErrorException` of its own type (D-29);
+  - `application/SendFailure.java` decides `FAILED` or `UNKNOWN` from the type of the error, then from its code (table in
+    D-29);
   - `adapter/rest/InubitHttpClient.java` marks a connection that was never opened, so it is
     `FAILED`, not `UNKNOWN`;
   - `operate_server`, `manage_tags` and their schemas stay unchanged (SC-009);
-  - `WAITS_ITEM` in `domain/model/CoverageEntry.java` admits `L-1` … `L-34`.
-  - Failing tests first: `SendFailureTest` (every `ErrorCode` has a decision), `ChangeAuditTest`,
+  - `WAITS_ITEM` in `domain/model/CoverageEntry.java` admits `L-1` … `L-35`.
+  - Failing tests first: `SendFailureTest` (every `ErrorCode` has a decision; `UNEXPECTED_RESPONSE` as
+    `InubitRefusal` → `FAILED`, plain → `UNKNOWN`), `ChangeAuditTest`,
     `ChangeRecordsTest` (data-model.md `ChangeResult.outcome`), `InterfaceCoverageTest`,
     `InubitHttpClientTest` (refused connection against timeout after sending).
 - [ ] T069 [LIVE-W] [OWNER] [US5] Live set LS-1 (`live-checks.md`): L-9, L-10, L-22, L-23. Neutralize
@@ -1234,8 +1239,11 @@ changes, and where INUBIT can export the object a backup exists before the chang
     review; the tests that send GET to `RestEndpoint.LOG` use `MODEL_EXPORT`);
   - `adapter/rest/Multipart.java` streams file parts from an open channel and adds field parts; a
     secret field is never logged;
-  - a 200 answer with an error text in `responsedata` → `UNEXPECTED_RESPONSE`.
-  - Failing tests first: `InubitHttpClientWriteTest` (WireMock multipart matching; a generated 50 MiB
+  - `adapter/rest/ResponseData.java` reads a 200 answer with an error text in `responsedata` for the adapters: a text in the
+    recorded refusals the adapter passes → `InubitRefusal` (T068), any other error text → `UNEXPECTED_RESPONSE` (D-8,
+    D-29). The lists are filled by the mandates that record them.
+  - Failing tests first: `ResponseDataTest` (no error text; a listed refusal; an unknown error text; an empty list),
+    `InubitHttpClientWriteTest` (WireMock multipart matching; a generated 50 MiB
     file streamed without loading it; 401/403/404/503; secret field not in the log).
 - [ ] T078a [US6] `docs/setup.md` (`uploads`, secret entries, none on AWS nodes), `SECURITY.md`,
   `docs/backlog.md` ("Secret entries for nodes with an AWS Parameter Store source"), `CHANGELOG.md`; the
@@ -1336,7 +1344,14 @@ changes, and where INUBIT can export the object a backup exists before the chang
 
 - [ ] T087 [LIVE-W] [OWNER] [US6] Live set LS-4: L-11 (configuration), L-16, L-26, L-34, into
   `src/test/resources/fixtures/v8_1/{cli,rest}/admin-settings-change-*` and `research.md`.
-- [ ] T088 [US6] Forms, adapter and port [BLOCKED: T087]:
+- [ ] T087a [US6] Complete sessions that end with exit code 1 (IMC-12, D-31; the former T093, needs no recording):
+  `CliSettingsRunner.session` and `CliUserRunner.session` judge a session as `CliTagAdminRunner` does; its `ranToExit`
+  moves to `adapter/cli/CliSessionParser.java`. `CHANGELOG.md` names the fix for `get_server_settings` and `read_users`.
+  Skipped if IMC-12 was released before.
+  - Failing tests first: `CliSettingsRunnerTest` (a session with only `dbconnectiontolerance show` and exit code 1 → the
+    values are read), `CliUserRunnerTest` (only `user` and `finger`, exit code 1 → read), both with an incomplete session
+    → error as today; `CliSessionParserTest`.
+- [ ] T088 [US6] Forms, adapter and port (after T087a) [BLOCKED: T087]:
   - `CliCommand`: `threads setNumberOfWorkflowThreads <n>`, `privilegedWorkflows
     setThreadsPercentage <p>`, `dbconnectiontolerance set …` from `domain/model/DbToleranceChange.java` (data-model.md,
     with the limits L-34 recorded); the backup start option only if L-16 found
@@ -1406,11 +1421,6 @@ takes or returns a password; the login user cannot be changed (US7 AS1–AS14).
 - [ ] T092 [LIVE-W] [OWNER] [US7] Live set LS-5: L-15, L-18, L-27, L-28, L-30, L-31, L-32, into
   `src/test/resources/fixtures/v8_1/{cli,rest}/admin-users-change-*` (session `.stdin` with the password
   replaced) and `research.md`.
-- [ ] T093 [US7] Complete sessions that end with exit code 1 (IMC-12): `CliUserRunner.session` and
-  `CliSettingsRunner.session` judge a session as `CliTagAdminRunner` does; its `ranToExit` moves to
-  `adapter/cli/CliSessionParser.java`. Skipped if IMC-12 was released before.
-  - Failing tests first: `CliUserRunnerTest`, `CliSettingsRunnerTest` (complete session with exit code
-    1 → read; incomplete one → error as today).
 - [ ] T093a [US7] Command and session forms (D-7, D-25) [BLOCKED: T092]:
   - `adapter/cli/CliSessionCommand.java` admits `create -cu` with and without `--password` (one form, D-25) and
     `passwd --password <value> <login>`, the password with a value form that takes a `Secret`, so `text()` and `toString()` never hold
@@ -1526,10 +1536,13 @@ takes or returns a password; the login user cannot be changed (US7 AS1–AS14).
 
 ### Mandate H – messages
 
-- [ ] T101 [LIVE-W] [OWNER] [US7] Live set LS-7: L-17, L-29, L-33, into
+- [ ] T101 [LIVE-W] [OWNER] [US7] Live set LS-7: L-17, L-29, L-33, L-35, into
   `src/test/resources/fixtures/v8_1/cli/admin-messages-*` and `research.md`.
 - [ ] T102 [US7] Message reads (US2 AS6) [BLOCKED: T101]:
-  - `CliCommand`: `msglist`, `msgread <id>`; the id per data-model.md `messageId`;
+  - `CliCommand`: `msglist`, `msgread <id>`, sent in script mode, the form of LS-7 step 2 (D-20; the session form named in
+    T032 is not used); the id per data-model.md `messageId`;
+  - built only if L-35 shows a message in a later client run; if only while another session of the recipient is open, the
+    description and an empty page say so; otherwise the rows are excluded (LS-7) and this task ends there;
   - `adapter/cli/admin/MessageListParser.java` and `CliUserRunner`; `UserDirectoryPort`;
     `application/UserReadService.java`; the views `messages` and `message` of `read_users` with `messageId`
     in its schemas, once L-17 is recorded; the text is masked and bounded, and the description names the
@@ -1541,7 +1554,8 @@ takes or returns a password; the login user cannot be changed (US7 AS1–AS14).
   - `adapter/cli/CliSessionCommand.java` admits `msgsend -s <subject> <text>` through one method of its own that
     quotes both values with the form L-33 recorded (research D-33); `CliCommand` never admits `msgsend`;
     `msgsend -f` is never admitted (row `excluded:reads a file on the StartCLI client`);
-  - `CliCommand`: `msgdel <id>`, `msgdel -a`;
+  - `CliCommand`: `msgdel <id>`, `msgdel -a`, in script mode as recorded in LS-7 step 4; not built, rows excluded, if L-17 or
+    L-35 ended in its fallback without a message list;
   - `UserAdministrationPort` gains `sendMessage`, `deleteMessage` and `deleteAllMessages`;
     `adapter/cli/admin/CliUserAdministrationRunner.java` sends the first through the session and the other two as commands;
   - `domain/model/MessageRequest.java` and `application/UserMessageService.java` through
@@ -1624,7 +1638,7 @@ takes or returns a password; the login user cannot be changed (US7 AS1–AS14).
   follows T103a, T046c uses the answer of T079.
 - **Mandates**: A → B → C → D → E → F → G → H → I → J, one at a time. Real needs: C needs B (uploads, REST
   DELETE) and A (opt-in, unknown outcome); D needs C (tool, backups); E needs B; F needs B (secret
-  entries) and C (backups); G and H need F. The rest of the order avoids parallel work on the shared
+  entries), C (backups) and T087a of E (sessions); G and H need F. The rest of the order avoids parallel work on the shared
   files named in plan.md.
 - **PR merges**: a PR may merge with rows still `planned` while its live check is open (the
   action is then not offered). Phase 10 needs all of them.

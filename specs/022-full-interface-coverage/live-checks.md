@@ -18,6 +18,9 @@ request behind each Owner action: the commands, what they change and how to undo
   into the approval, a card or a fixture. On a shared host no secret goes on a command line; LS-5
   says how the check for a visible secret is done.
 - StartCLI commands are written without `--execCommand`. `<…>` is filled in by the operator.
+- A command is recorded in the form the server will send it: script mode (`--execCommand`), one client run with its own
+  login per command, unless the step says "in a session". The reads `user`, `finger` and
+  `dbconnectiontolerance show` run in a session, as the server sends them today.
 - After a set: neutralize (`tools/neutralize.py`, `tools/check-identifiers.py`), copy the cases to
   `src/test/resources/fixtures/v8_1/{cli,rest}/` under the prefix named, and write the answers into
   research.md under "Live recording <task> (8.1, <date>)".
@@ -32,7 +35,7 @@ request behind each Owner action: the commands, what they change and how to undo
 | LS-4 Settings | T087 | E | L-11 (configuration), L-16, L-26, L-34 | `admin-settings-change-*` |
 | LS-5 Users, groups, roles, passwords | T092 | F | L-15, L-18, L-27, L-28, L-30, L-31, L-32 | `admin-users-change-*` |
 | LS-6 Imports and directory | T099 | G | L-12, L-13 | `admin-users-import-*` |
-| LS-7 Messages | T101 | H | L-17, L-29, L-33 | `admin-messages-*` |
+| LS-7 Messages | T101 | H | L-17, L-29, L-33, L-35 | `admin-messages-*` |
 | LS-8 INUBIT 9.0 | T103 | I | every set above on 9.0 | `v9_0`, same prefixes |
 | LS-9 Completion and smoke | T103a (steps 1, 2), T107 (steps 3 to 5) | J | L-4, L-19; smoke steps of `quickstart.md` | `admin-model-metadata*`, `admin-tags-*` |
 
@@ -191,23 +194,31 @@ checked: no test system with a directory service`.
 
 ## LS-7 Messages (T101)
 
-Only while no one but the tester is logged in to the test server (`--who`). All commands run in one stdin
-session (research D-33). The recording names the operating system of the StartCLI client. If the prompt does not come back because a quotation mark is still open, the session
-is ended and that form counts as failed.
+Only while no one but the tester is logged in to the test server (`--who`). The forms are those the server will send:
+`msgsend` in a stdin session of its own that ends with `exit` (research D-33); `msglist`, `msgread` and `msgdel` after
+that session has ended, in script mode, one client run each, with the same login (research D-20). The recording names the
+operating system of the StartCLI client. If the prompt does not come back because a quotation mark is still open, the
+session is ended and that form counts as failed.
 
 | # | Command | Changes | Question |
 |---|---|---|---|
-| 1 | `msgsend --help`; `msgsend -s 'L22 test' 'text'` | sends a message | who gets it? how is a recipient given (the vendor example puts a group name first; L-29)? |
-| 1a | the same subject and text, `L22 a'b` and `it's`, in three quoting forms, one message each: `'it'\''s'`, `'it\'s'`, `"it's"`; stop at the first form `msgread` returns unchanged | sends up to three messages | which form carries an apostrophe (L-33)? |
-| 1b | with that form: subject `-f x`, text `-a "b" \c %PATH% $HOME ü` | sends a message | is every character unchanged, and is a leading `-` not read as an option (L-33)? Once more from a Windows client, if the operator has one |
-| 2 | `msglist`, `msgread <id>`, `msglist` | maybe the read mark | row format; does reading mark it (L-17)? |
-| 3 | `msgdel <id>`; two more messages; `msgdel -a` | deletes the test messages | only the login user's messages, or everyone's (L-29)? |
+| 1 | `msgsend --help`; then in a session `msgsend -s 'L22 test' 'text'` and `exit` | sends a message | who gets it? how is a recipient given (the vendor example puts a group name first; L-29)? |
+| 2 | after that session has ended: `msglist`, `msgread <id>`, `msglist` | maybe the read mark | is the message still listed in a later client run (L-35)? row format; does reading mark it (L-17)? |
+| 2a | only if step 2 lists no message: the tester logs in to the Workbench with the login of the profile and stays logged in; then steps 1 and 2 again | sends a message | is it listed while another session of its recipient is open (L-35)? |
+| 2b | only if step 2a lists no message either: in one session `msgsend -s 'L22 test' 'text'`, `msglist`, `msgread <id>`, `exit` | sends a message | does the message exist inside the sending session at all? Used only to read back steps 3 and 3a |
+| 3 | in a session: the same subject and text, `L22 a'b` and `it's`, in three quoting forms, one message each: `'it'\''s'`, `'it\'s'`, `"it's"`; each read back with `msgread` in the way that worked in step 2, 2a or 2b; stop at the first form that comes back unchanged | sends up to three messages | which form carries an apostrophe (L-33)? |
+| 3a | in a session, with that form, read back in the same way: subject `-f x`, text `-a "b" \c %PATH% $HOME ü` | sends a message | is every character unchanged, and is a leading `-` not read as an option (L-33)? Once more from a Windows client, if the operator has one |
+| 4 | only if step 2 or 2a listed a message: `msgdel <id>`; two more messages as in step 1; `msgdel -a`; `msglist` | deletes the test messages | only the login user's messages, or everyone's (L-29)? |
 
 Fallbacks: **L-29** no form without a recipient: `recipients` becomes a required field (rule in data-model.md) if the vendor's form
 is recorded, else `msgsend` is excluded. **L-17** open: the views `messages` and `message`, `deleteMessage` and
 `deleteAllMessages` are not offered, because the messages cannot be listed; rows excluded: `could not be
-checked: no message to read on a test system`. If `msgread` marks a message as read, the description says so
-(FR-008). **L-33** no form carries every character of step 1b unchanged, or `msgsend` is not a session command:
+checked: no message to read on a test system`. **L-35** listed only while another session of the recipient is open
+(step 2a): offered; the description and an empty list say so. Listed in neither case: the same two views and two
+actions are not offered; rows excluded: `cannot be built from the documentation: a later StartCLI run lists no message`;
+`sendMessage` does not depend on it. If `msgread` marks a message as read, the description says so
+(FR-008). **L-33** no form carries every character of step 3a unchanged, no message can be read back in any way, or
+`msgsend` is not a session command:
 `sendMessage` is not offered, its rows stay `planned`, and a Question card goes to the Product Engineer,
 because refusing characters would narrow FR-020. Not recorded with a Windows client: on Windows a subject or text
 with a non-ASCII character is refused before any call as not yet verified there (FR-025); the description says so.
@@ -217,7 +228,7 @@ with a non-ASCII character is refused before any call as not yet verified there 
 The sets LS-1 to LS-7 on the 9.0 test server, plus the operate forms of T054a. Each set is approved on its
 own. A command that behaved differently on 8.1 than documented is run first.
 
-L-32 is answered for 9.0 (T024: a row `Additional user group`). L-30, L-31 and L-33 are asked again on 9.0.
+L-32 is answered for 9.0 (T024: a row `Additional user group`). L-30, L-31, L-33 and L-35 are asked again on 9.0.
 
 ## LS-9 Completion and smoke (T103a, T107)
 

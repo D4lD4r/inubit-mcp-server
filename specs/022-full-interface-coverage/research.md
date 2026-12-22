@@ -8,7 +8,7 @@ and the code at the base of this branch (0.9.1 + feature 021). Class names refer
 `src/main/java/de/dadecker/inubit/mcp/`.
 
 Every decision has the form Decision / Rationale / Alternatives. The open points that only a test
-system can settle are collected as live checks L-1 … L-34 at the end; each names what happens if
+system can settle are collected as live checks L-1 … L-35 at the end; each names what happens if
 the check fails.
 
 ## D-1 Tool set (FR-005, FR-006, SC-007)
@@ -270,7 +270,8 @@ then run one script call per user, with a page size of 10.
   `architecture/PackageBoundaryTest` style (`RestEndpointRegistryTest`) fails when a class outside
   `RestEndpoint` contains the literal `/ibis/rest`.
 - Error mapping stays in `statusError`. A 200 answer with an error text in `responsedata` (vendor
-  pattern for PUT) is mapped by the adapter.
+  pattern for PUT) is mapped by the adapter, with the helper `adapter/rest/ResponseData`: a refusal text recorded for
+  that endpoint becomes an `InubitRefusal`, any other error text `UNEXPECTED_RESPONSE` (D-29).
 
 **Rationale**: FR-003 needs a list of what the server can send. Today the paths are literals
 spread over the adapters.
@@ -687,8 +688,10 @@ changed is still listed, with the placeholder (T043 round 2).
   fails because the client takes `-who` as its own option (T028). `CliSessionCommand.SESSION_OPTIONS` therefore admits neither form; the
   coverage entries keep their keys `-who` / `-nwho`. `--who` shows no login time, only an idle
   time per row (see "Live recording T028a").
-- **Messages**: `msglist`, then `msgread <id>`. The text is masked and limited to
-  `ItemBounds.MAX_ITEM_CHARS`.
+- **Messages**: `msglist`, then `msgread <id>`, each in script mode as a client run of its own (`CliCommand`; T028
+  ran `msglist` in this form). The text is masked and limited to `ItemBounds.MAX_ITEM_CHARS`. A message goes to
+  logged-in users, so it is open whether a later run still lists it once the session that received it has ended:
+  L-35, recorded in LS-7 in the same form.
 
 The spec's "cursor" (US2 AS1) is the project's `nextOffset`, the paging form of every other tool.
 
@@ -1041,8 +1044,16 @@ US7. `SendFailure` maps the error of a sent change:
 | Error of the send | Outcome |
 |---|---|
 | a refusal before contact, or a connection that was never opened | `FAILED` |
-| INUBIT answered with a refusal (`AUTH_FAILED`, `FORBIDDEN`, `NOT_FOUND`, `MAINTENANCE_MODE`, a recorded refusal text) | `FAILED` |
-| `TIMEOUT`, a connection that broke after sending, an answer the parser does not know, an unexpected error | `UNKNOWN` |
+| INUBIT answered with a refusal (`AUTH_FAILED`, `FORBIDDEN`, `NOT_FOUND`, `MAINTENANCE_MODE`, or an `InubitRefusal`) | `FAILED` |
+| `TIMEOUT`, a connection that broke after sending, an answer the parser does not know (every other `UNEXPECTED_RESPONSE`), an unexpected error | `UNKNOWN` |
+
+**Refusal or unreadable answer** (plan review r10). Both can arrive as a 200 answer with an error text, or as a StartCLI
+block that starts with `EXECUTION ERROR`, and the error code alone does not tell them apart. The adapter or runner that
+knows the command decides: only a refusal text its live set recorded for that endpoint or command becomes
+`domain/model/InubitRefusal`, a `ToolErrorException` of its own type (like `InubitHttpClient.EndpointMissing`) with the
+code `UNEXPECTED_RESPONSE` and the masked text. `SendFailure` looks at the type first, then at the code. Every other
+error text stays a plain `UNEXPECTED_RESPONSE` and gives `UNKNOWN`, because INUBIT may have changed something before it
+failed. No new error code is needed.
 
 After `UNKNOWN` the state is read again where a read exists. The result names that read, or says that there
 is none. The server never sends the change again. For a run-time data export or import the text of US5 AS13
@@ -1066,6 +1077,7 @@ the recorded 8.1 answer). `/**` means the whole section.
 | `ServerMaintenanceMode`, `NodeMaintenanceModeMap/**` | REST answers 503; `operate_server` does this |
 | `PrivilegedWorkflowThreadsPercentage`, `PrivilegedWorkflowThreadsAbsolute`, `PrivilegedWorkflowThreadsSelectionType` | an action of its own with a limit: `setPrivilegedShare`, 0 … 99 (US6 AS11) |
 | `SchedulerThreadsCount` | probably the number of workflow threads: `setWorkflowThreads`, limited by the license (US6 AS5) |
+| `ExecuteQueuedProcesses` | probably the value of `maintenance -eq`: `operate_server` (`setMaintenance` with `executeQueued`) |
 | `TracingIsActive`, `TracingLevel` | an action of its own: `operate_server` (`setTrace`, `setTraceLevel`) |
 
 **Settings with an action of their own** (plan review r9). The list holds two kinds of settings: those that can cut off
@@ -1079,6 +1091,10 @@ as well. No document says that it is the value `threads setNumberOfWorkflowThrea
 that command. The setting is refused in every case; the answer decides only the text of the error. `GUIThreadsCount` is
 not a workflow thread number and stays changeable.
 
+`ExecuteQueuedProcesses` is `false` in both recorded configurations. By its name it is the value `maintenance -eq` sets;
+no document says so, and the error says that this is not verified. `setMaintenance` takes `executeQueued` only when it
+switches the maintenance mode on; to change the setting alone, the error points to the Workbench.
+
 **Alternative**: the same limits inside `changeConfiguration` (rejected: two ways to one setting, with the license read
 and the restart notice built twice).
 
@@ -1088,8 +1104,13 @@ names; T090 tests the list against both fixtures. For every other setting the pr
 
 ## D-31 IMC-12 (sessions with exit code 1)
 
-**Decision**: fixed first in mandate F (T093), unless IMC-12 is released before. The previews and re-reads
-of US7 use these sessions. The pattern exists in `CliTagAdminRunner` (`ranToExit`).
+**Decision**: fixed in mandate E, before its first change method (T087a), unless IMC-12 is released before. Mandate E is
+the first one that needs it: on 8.1 the preview and the re-read of `setDbConnectionTolerance` (US6 AS13) are a session
+with `dbconnectiontolerance show` alone. Such a session is complete, has no refused command and can still end with exit
+code 1; today `CliSettingsRunner` takes that for a failure. The previews and re-reads of US7 (mandates F to H) use the
+same sessions through `CliUserRunner`. Mandates A to D start no such session. The session runs of `CliUserAdministrationRunner`
+(F and H) judge a session by the same rule. The spec names only US7; it allows the fix before that story, so it does not
+change. The pattern exists in `CliTagAdminRunner` (`ranToExit`).
 
 ## D-32 Reading groups and roles (US7 AS9 to AS11, AS14)
 
@@ -1126,6 +1147,8 @@ members or an unassigned role would be reported as new, and `deleteGroup` would 
   mark, a backslash and a leading `-` are allowed, because FR-020 forbids only control characters.
 - `msgsend` is sent as a line of the stdin session (D-7), not as an argument of the client. The text then
   never reaches a process list or the Windows batch file of the client.
+- Only `msgsend` uses the session. `msglist`, `msgread` and `msgdel` carry no free text and run in script mode (D-20);
+  LS-7 records every command in the form in which it is sent.
 - `CliSessionCommand` gets one method for this command that quotes both values. The quoting form is the one
   L-33 records in LS-7; it is not guessed from other shells.
 - If no form carries every allowed text unchanged, `sendMessage` is not offered, its rows stay `planned`,
@@ -1187,8 +1210,9 @@ check marked (W) changes the server and runs only after the operator's approval 
 | L-32 (W) | Does `user <login>` on 8.1 show the additional groups of a user who has some (9.0: yes, T024)? | LS-5 |
 | L-33 (W) | Which quoting form carries an apostrophe, a quotation mark, a backslash, a leading `-` and a non-ASCII letter unchanged through `msgsend` in a session? | LS-7 |
 | L-34 | Arguments of `dbconnectiontolerance set` and the documented limits of its three values | LS-4 |
+| L-35 (W) | Is a message still listed by a later StartCLI run after the session that received it has ended, or only while another session of the recipient is open? | LS-7 |
 
-L-9 to L-18 and L-21 to L-34 are recorded as the sets LS-1 to LS-7, L-20 with LS-2, L-4 and L-19 with LS-9 (D-28).
+L-9 to L-18 and L-21 to L-35 are recorded as the sets LS-1 to LS-7, L-20 with LS-2, L-4 and L-19 with LS-9 (D-28).
 
 ## Live recording T014 (8.1, 2026-11-13)
 
