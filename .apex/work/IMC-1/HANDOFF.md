@@ -1,42 +1,26 @@
-# Handoff — IMC-1 · Spec review → Planning (I14) · 2026-12-22 · spec review run 3
+# Handoff — IMC-1 · Plan review · 2026-12-22 · plan approved in round 7 of 7
 
 ## Status
-Spec review round 3 of 3 of this revision (`reviews/spec-r6.md`): **APPROVED**, 0 blocker, 0 major,
-5 minor findings. The spec revision is merged with PR #142 (squash); the card moves to `Planning`
-after the merge. The merge commit is named in the I14 comment on IMC-1.
+Plan review r13: APPROVED (0 blocker, 0 major, 3 minor), `specs/022-full-interface-coverage/reviews/plan-r13.md`.
+Reviewed commit e38bdcb6, spec pin `4b4b97ac`. All ten mandate cards meet the mandate-ready checklist. PR #143
+(documents only) is merged with the approval; then the mandates go to Mandate ready (M1) and IMC-1 to In execution (I7).
+The board shows whether these moves are done. No open Question.
 
-## Next step
-Plan run: revise `plan.md` and `tasks.md` for US5 to US7 on a new branch from main, adapt the
-mandate cards IMC-3, IMC-4 and IMC-5 and pin them to the merge commit, then I15.
+## Minor findings, to resolve in mandate I (IMC-57)
+| Finding | What to do | Place |
+|---|---|---|
+| 1 `waits` on US7 rows | US7 is not in `delivered-stories` before T104, so a `waits` value on its rows breaks the load of the coverage list. Keep `-`; name the open check in the comment line and on the Question card | T103, D-34 |
+| 2 refusal of an action that was not built | Without an `ActionSpec` the call is `INVALID_INPUT`, not `UNSUPPORTED_VERSION`. Limit the test and the contract sentence to the case that mandate H built the action, or keep the action name with its `ActionSpec` (to settle in H, T102a) | T103, T103d, contract `administer_users` |
+| 3 login listed under another name on 9.0 | New reason text in the 9.0 row `-who`, with `UsersV90ContractTest` | T103d |
 
-## Minor findings of r6, logged and not fixed
-- US7 AS10 vs FR-019: may the login user be given an additional group? The spec does not say it
-  outright. If allowed, the server could widen its own rights.
-- US6 AS3: the upload preview does not say what happens to a library with the same name.
-- US6 AS20 vs AS4: is deleting one library refused until the list format is recorded?
-- US6 AS10: the content of the preview for `POST /isconnector` is not described.
-- US7 AS8: does a changed set of logged-in users invalidate the confirmation of a message?
+## Next
+- Mandate A (IMC-3) is the first: its first step is the live set LS-1, with an Owner action for the approval of the
+  command set. The other mandates follow in the chain A to J.
+- The Owner actions for LS-1 to LS-9 are not raised yet; each mandate raises its own.
 
-## Open questions
-- None.
+## Checked, and not checked
+- By script: the block of each mandate on its card is identical to plan.md; all ten cards name e38bdcb6.
+- Nothing was built or tested; no INUBIT system was contacted.
 
-## Assumptions, risks, gotchas
-- `plan.md`, `research.md`, `tasks.md` and `contracts/` lag behind the spec: at least T072, T079,
-  T088, T093, T100, T102 and the coverage rows `passwd --encryptedPassword`, `msgsend -f`,
-  `msgdel -a`, `create -o` need work. New for the plan: `conditions` and `excludeModel` of the
-  export become required, `version` or all versions is stated for a delete, the user and group
-  import takes the parent group and the overwrite choice, the refused configuration settings are
-  listed by name.
-- New live checks for the plan: how the operation id of a run-time data export or import can be found
-  without INUBIT's answer (for example the archive, the server log or `listBlocked` without an id);
-  what happens to the workflows of a deleted user.
-- Not checked on a real system: how INUBIT answers for the operation id of an export, whether the
-  number of matching processes can be read before an export (L-9), the import file formats (L-12)
-  and how a directory-managed user is marked (L-13).
-- IMC-1 names no preliminary risk class. M1 needs one for IMC-3, IMC-4 and IMC-5; IMC-2 was high.
-- The mandate cards IMC-3 to IMC-5 are still pinned to `915f2aef`.
-- The live checks T069, T079 and T092 need the owner's approval per command set (FR-026).
-- The repository is public: no customer or artifact names.
-
-## Budget
-Not tracked by the pilot setup.
+## Later
+- IMC-12 (open) is the same defect as T087a; whichever is delivered first makes the other void.

@@ -33,7 +33,7 @@ its rows then change to `workflows`.
     parameters left out (`DELETE /modules` for `?moduleName=`).
 - **Scope**: all documented entries, including those the server already sends (features
   001–021) and the excluded portal entries. Today's entries are `reachable` with their tool.
-- **`waits`**: `-`, or one or more of `L-1` … `L-21`, `9.0-pin` and `9.0-followup` joined by `+`
+- **`waits`**: `-`, or one or more of `L-1` … `L-36`, `9.0-pin` and `9.0-followup` joined by `+`
   (for example `L-1+9.0-pin` when 8.1 waits on L-1 and 9.0 on the pin); set only on `planned`
   rows of a delivered story (check 5), `-` everywhere else. `9.0-followup`: the story's PR
   delivered 8.1, and its 9.0 recordings and flips come in the story's 9.0 follow-up PR (US3 on,

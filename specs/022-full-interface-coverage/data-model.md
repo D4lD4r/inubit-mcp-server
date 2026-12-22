@@ -31,8 +31,9 @@ Unique key: (`channel`, `entry`).
 - `Excluded(reason)`
 
 Transitions: `Planned` → `Reachable` (in the commit with the recording, D-26), `Planned` →
-`Excluded` (live check failed, reason recorded), `Planned` → `Covered`. No transition leaves
-`Reachable` or `Covered` except by a spec change.
+`Excluded` (live check failed, reason recorded), `Planned` → `Covered`, `Excluded` → `Reachable` (only in the
+commit with a new recording that removes the recorded reason; planned for the 9.0 row `-who`, research D-34).
+No transition leaves `Reachable` or `Covered` except by a spec change.
 
 ### InterfaceCoverage (new)
 
@@ -247,7 +248,7 @@ Parked until their live check (not built in US3; owner decision 2026-11-14):
 | Field | Content |
 |---|---|
 | `node`, `tool`, `action`, `target` | |
-| `outcome` | `EXECUTED`, `NOTHING_TO_DO` or `FAILED` |
+| `outcome` | `EXECUTED`, `NOTHING_TO_DO` or `FAILED`; for the changes of US5 to US7 also `UNKNOWN` (research D-29) |
 | `inubitAnswer` | masked, ≤ 2,000 characters |
 | `before`, `after` | the re-read state, or `reReadFailed: <reason>` |
 | `affectedCount` | the number INUBIT reports, for bulk actions |
@@ -257,15 +258,80 @@ Parked until their live check (not built in US3; owner decision 2026-11-14):
 
 ### RuntimeTransfer results (new, US5)
 
-- `RuntimeExport`: `operationId`, `host`, `archivePath`, `fileName`.
-- `RuntimeImport`: `operationId`, `blockedCount`.
-- `BlockedProcess`: `processId`, `workflow` (optional), `state` (optional), paged.
-- `ArchiveValidation`: `accepted`, `problems[]` (masked, ≤ 50, each ≤ 500 characters).
+| Entity | Field | Content |
+|---|---|---|
+| `RuntimeExport` | `operationId` | UUID, or empty: then the outcome is `UNKNOWN` |
+| | `host`, `fileName` | the INUBIT host that ran the export; the name of the call |
+| | `archivePath` | from INUBIT's answer, ≤ 500 characters, or empty |
+| `RuntimeImport` | `operationId` | as above |
+| | `blockedCount` | from `listBlocked` after the import, or empty with the reason |
+| `BlockedProcess` | `processId`, `workflow?`, `state?` | paged, ≤ 100 |
+| `ArchiveValidation` | `accepted` | boolean |
+| | `problems` | masked, ≤ 50, each ≤ 500 characters |
 
-### ExportCondition (new, US5)
+The answer of a change is `RuntimeTransferService.Response.Completed`: `result` (`ChangeResult`, unchanged),
+`runtimeExport?` (`RuntimeExport`), `runtimeImport?` (`RuntimeImport`) and `warnings`. At most one of the two optional
+fields is set, by the rule in the contract. The record is nested in the service, like `Response.Completed` of
+`ServerOperationService`. `ChangeResult`, `operate_server` and `manage_tags` do not change.
 
-Either `{column, equals}` or `{column, in[]}`, validated by D-5. `ExportFilter` holds 1–10
-conditions and renders the vendor expression.
+### ExportCondition, ExportFilter (new, US5)
+
+| Entity | Field | Rule (research D-5) |
+|---|---|---|
+| `ExportCondition` | `column` | `^[A-Za-z][A-Za-z0-9_]{0,63}$` |
+| | `equals` | one value, `^[A-Za-z0-9]{1,200}$`; exactly one of `equals` and `in` |
+| | `in` | 1–50 such values |
+| `ExportFilter` | `conditions` | 1–10; never empty (US5 AS11) |
+
+### Inputs of US6 and US7 (new)
+
+| Entity | Field | Rule |
+|---|---|---|
+| `RenameRequest` | `kind` | `workflow`, `module`, `metadata`, `file` or `directory` |
+| | `name` | per `kind`: `workflow`, `module` and `metadata` the name pattern; `file` and `directory` the full path, `CliCommand.REPOSITORY_PATH` |
+| | `newName` | the name pattern, and not `.` or `..`; never a path. The pattern refuses a leading `-` or space, as for every other name |
+| `ConfigurationChange` | (list) | 1 … 20 changes per call; each `path` once, a repeated path is refused before any call |
+| | `path` | the configuration path rule below; a leaf of the document just read, not inside a list; not in research D-30 |
+| | `value` / `secretEntry` | exactly one; ≤ 2,000 characters, no control characters; a masked setting takes `secretEntry` only; the value must fit the JSON type of the current value ("Type of a configuration value" below) |
+| `DbToleranceChange` | `faultThreshold`, `dropIntervalSeconds` | whole number 1 … 2,147,483,647, or the narrower documented limits that L-34 records |
+| | `dropRatePercent` | whole number 0 … 100, or the narrower documented limits that L-34 records |
+| `MessageRequest` | `subject` | 1 … 200 characters, no control characters; every other character is allowed and quoted per research D-33 |
+| | `text` | 1 … 1,000 characters, the same rule |
+
+`domain/model/AdministrationInputs` holds the rules of the single fields; every rule is checked before any call
+to INUBIT. "Name pattern" is `CliCommand.VALUE` (see "Validation rules").
+
+| Tool | Field | Rule |
+|---|---|---|
+| `administer_objects` | `name` (workflow, module), `workflow`, `module`, `owner` | name pattern |
+| | `version` | whole number 1 … 999,999,999 |
+| | `path` | `CliCommand.REPOSITORY_PATH` |
+| | `name` for `deleteLibrary` | `^[A-Za-z0-9_][A-Za-z0-9_.+ -]{0,199}$`, no path; it must be in the library list |
+| | `libraryType` | `driver` or `plugin` |
+| | `pluginName`, `pluginGroup` | name pattern |
+| | `serverClass`, `clientClass` | a Java class name: `^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$`, ≤ 200 characters |
+| | `ruleFileName` | `^[A-Za-z0-9_][A-Za-z0-9_. -]{0,199}$`, no path |
+| | `alias` | 1 … 200 characters, no control characters (multipart field, never on a command line) |
+| | `propertyName` | name pattern (multipart field) |
+| `administer_users` | `login`, `group`, `groups`, `additionalGroups`, `role`, `processRole`, `parentGroup`, `basedOn`, `name` | name pattern; lists 1 … 20 names |
+| | `email` | `^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}@[A-Za-z0-9][A-Za-z0-9.-]{0,189}$`; sent in single quotes |
+| | `messageId` | whole number of up to 19 digits, unless LS-7 records another form |
+| | `recipients` | in the schema only if L-29 shows that INUBIT needs a recipient; then required: 1 … 20 names (exactly 1 if the recorded form takes one), each the name pattern; the description says whether they are users or groups, as recorded |
+| all | `secretEntry` | `SecretEntryName` (research D-10) |
+| | `file` | `UploadFiles` (research D-11) with the type below |
+
+### UploadType (new, US6 and US7)
+
+| Value | Used by | Limit key in `uploads.maxBytes` | Default |
+|---|---|---|---|
+| `LICENSE` | `uploadLicense` | `license` | 1 MiB |
+| `KEYSTORE` | `deployKeys` | `keystore` | 1 MiB |
+| `USER_IMPORT` | `importUsers`, `importGroups` | `userImport` | 10 MiB |
+| `LDAP_DETAILS` | `importLdapDetails` | `userImport` | 10 MiB |
+| `EDI_RULES` | `deployEdiRules` | `ediRules` | 50 MiB |
+| `METADATA_IMPORT` | `importMetadata` | `metadataImport` | 50 MiB |
+| `IS_CONNECTOR_INPUT` | `startIsConnector` | `isConnectorInput` | 50 MiB |
+| `LIBRARY` | `uploadLibrary` | `library` | 200 MiB |
 
 ### Backup manifest (extended)
 
@@ -285,7 +351,8 @@ upload by path, size and SHA-256. Outcomes:
 
 - `CHALLENGE_ISSUED` (preview);
 - `PENDING` (forced before sending);
-- `EXECUTED` / `FAILED`;
+- `EXECUTED` / `FAILED`, and `UNKNOWN` for US5 to US7 (research D-29); a run-time data export or import
+  names the operation id, or that it is unknown (FR-023);
 - `REFUSED`.
 
 `NOTHING_TO_DO` is recorded as `EXECUTED` with details `nothing-to-do` (spec edge case).
@@ -295,12 +362,13 @@ upload by path, size and SHA-256. Outcomes:
 | Input | Rule |
 |---|---|
 | server ids | the existing `target` / `node` patterns; changes take exactly one server |
-| workflow, module, group, role, user, tag names | the existing name patterns (`^[A-Za-z0-9_.][A-Za-z0-9_.\- ]{0,199}$`); rename targets `^[A-Za-z0-9_. -]{1,200}$` |
+| workflow, module, group, role, user, tag names | the existing name patterns (`^[A-Za-z0-9_.][A-Za-z0-9_.\- ]{0,199}$`); rename targets the same, without `.` and `..` |
 | repository paths | `CliCommand.REPOSITORY_PATH` |
-| numbers | threads 1 … licensed; privileged share 0 … 99; tolerance ranges from L-5 |
+| numbers | threads 1 … licensed; privileged share 0 … 99; tolerance per `DbToleranceChange` (limits: L-34) |
 | enumerations | fixed lists in the input schemas |
+| fields of `administer_objects` and `administer_users` | the table in "Inputs of US6 and US7" |
 | message text | 1 … 1,000 characters, no control characters |
-| subject | 1 … 200 characters, no control characters or `'` |
+| subject | 1 … 200 characters, no control characters |
 | process ids | `CliCommand.PROCESS_ID` |
 | module id (`read_model_details` `module`) | `^[0-9]{1,10}$` (the `id` of `ns4:Node`, T039) |
 | user-defined column (`find_processes` `userColumn`) | integer 1 … 5 (`userDefined1..5` of the `queueLog` row) |
@@ -308,4 +376,20 @@ upload by path, size and SHA-256. Outcomes:
 | excluded diagram groups (`excludeGroups`) | 1 … 20 group names (the name pattern), joined with commas |
 | operation id | UUID |
 | archive file name | D-4 |
-| configuration path | `^[A-Za-z][A-Za-z0-9_.]{0,199}(/[A-Za-z0-9_.]{1,200}){0,9}$` (JSON path of the leaf) |
+| configuration path | the section name, followed by the path `get_server_settings` shows for the leaf (`AlarmSystem/AlarmSystemInterval`, `MimetypesFileType/application~1wsdl+xml`; for a section that is a single value only its name). 1 … 10 segments joined by `/`, each of 1 … 200 characters without control characters; `/` and `~` in a key are written `~1` and `~0`, any other `~` is refused |
+
+### Type of a configuration value (`changeConfiguration`, research D-23)
+
+The format rules above are checked before any call. The rules of this table need the current document; they are
+checked right after it is read, for the preview and again before sending, and nothing is sent if one fails.
+
+| Current value in the document (before masking) | Accepted `value` | Sent as |
+|---|---|---|
+| number | `-?[0-9]{1,18}`; with a fraction only if the current value has one | JSON number |
+| boolean | `true` or `false` | JSON boolean |
+| text, also a text that holds digits or `True` | every text within the length rule | JSON text |
+| `null` | refused: the type is not known | – |
+| an element of a list, or a path through a list | refused: a list is changed in the Workbench | – |
+| an object, or a path the document does not hold | refused as unknown | – |
+
+A value from a `secretEntry` follows the same table; the error names the entry and the expected type, never the value.

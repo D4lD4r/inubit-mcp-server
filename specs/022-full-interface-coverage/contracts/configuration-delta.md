@@ -18,6 +18,8 @@ groups:
       runtimeData: false   # run-time data export, import, resume, delete, validate, list blocked
 ```
 
+- **Areas before their tool**: an area whose tool is not delivered yet is accepted and has no effect;
+  `docs/setup.md` names the delivered ones.
 - **Allowed place**: groups only. On a node the key is an error, as for `archives` and
   `unsupported`.
 - **Values**: strict booleans; `"yes"` or `1` is an error, as for `unsupported.*`.

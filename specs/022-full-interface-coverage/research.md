@@ -8,7 +8,7 @@ and the code at the base of this branch (0.9.1 + feature 021). Class names refer
 `src/main/java/de/dadecker/inubit/mcp/`.
 
 Every decision has the form Decision / Rationale / Alternatives. The open points that only a test
-system can settle are collected as live checks L-1 … L-21 at the end; each names what happens if
+system can settle are collected as live checks L-1 … L-36 at the end; each names what happens if
 the check fails.
 
 ## D-1 Tool set (FR-005, FR-006, SC-007)
@@ -118,36 +118,40 @@ production without the write enablement.
 
 ## D-4 Run-time data archives stay on the INUBIT hosts
 
-**Decision**: the export takes a file name (`^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.zip$`), never a
-path. INUBIT writes it to `<install>/ibis_root/ibis_data/backup` of the server it runs on. Import
-and validation take a file name the same way. The server builds the path INUBIT expects:
+**Decision** (revised 2026-12-22): export, validation and import take a file name
+(`^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.zip$`), never a path, and send exactly that name. INUBIT writes the
+archive to `<install>/ibis_root/ibis_data/backup` of the server it runs on. The result of an export
+names the host and the path from INUBIT's answer (`The export file is located at: …`) and the operation
+id.
 
-- the absolute path reported by an earlier export of that server, if there is one;
-- otherwise the name relative to the server's backup folder, if INUBIT accepts that (L-10).
+The vendor page documents the bare name for the export only. For the import it says "the archive is
+available via path", which can also mean a path the StartCLI client sees. L-10 settles it. If a bare
+name is not read from the backup folder of the server, `import` and `validate` are not offered and a
+Question card is raised, because spec US5 would change.
 
-The result of an export names the host and the path from INUBIT's answer
-(`The export file is located at: …`) and the operation id.
+**Rationale**: a path from the caller would reach a command line on the INUBIT host; the archive never
+passes through the MCP machine.
 
-**Rationale**: StartCLI runs these commands on the INUBIT server; the archive is never on the MCP
-machine. A path from the caller would reach a command line on the INUBIT host.
-
-**Alternatives**: copying the archive through the server (no documented download for that
-folder); an upload folder for the archive (the file does not pass through the MCP machine).
+**Alternatives**: remembering the absolute path of an earlier export (dropped: it helps only the
+validation on the source, and is lost at a restart); copying the archive through the server (no
+documented download); an upload folder for the archive (FR-016a).
 
 ## D-5 Run-time data export filter grammar (FR-020)
 
-**Decision**: input `conditions`: a list of 1–10 entries `{column, equals}` or `{column, in[]}`.
+**Decision** (revised 2026-12-22): `conditions` is required: a list of 1–10 entries `{column, equals}` or
+`{column, in[]}`. An export without a condition is refused before any call (US5 AS11). `excludeModel` is
+a required boolean without a default (AS12).
 
 - `column` must match `^[A-Za-z][A-Za-z0-9_]{0,63}$`.
-- A value must match `^[^'(),\u0000-\u001F\u007F]{1,200}$` (no quote, no parentheses, no comma,
-  no control character); an `in` list holds 1–50 values.
+- A value must match `^[A-Za-z0-9]{1,200}$`: the vendor allows only letters and digits in a filter
+  value. LS-1 may show that more characters work (`-`, `_`, `.`); they are added only if recorded.
+- An `in` list holds 1–50 values.
 
 The server builds `'c1=v1 AND c2 in (a, b)'`, single-quoted as the vendor requires, through
 `CliCommand.Builder`. `inFile` and `--filterProcessIds` are not offered (spec, exclusions).
-`excludeModel` is an optional boolean for `--excludeModel`.
 
-**Rationale**: the vendor grammar is `AND` plus `=` and `in`; the excluded characters are its
-separators. Structured fields keep free text off the command line.
+**Rationale**: the vendor grammar is `AND` plus `=` and `in`. Structured fields keep free text off the
+command line.
 
 **Alternatives**: a raw expression checked by a parser (FR-020 forbids raw expressions).
 
@@ -183,10 +187,9 @@ a story not delivered yet therefore stays `planned` with that story, and changes
 |---|---|---|
 | `license -td`, `license -ts` | `covered:get_server_settings` | T025 / T026 (US1) |
 | `-nwho` (owner decision 2026-11-13: the `logins` page `total`) | `covered:read_users` | T037 (US2) |
-| `-nwho` (owner decision 2026-11-13: the `logins` page `total`) | `covered:read_users` | T037 (US2) |
-| `delete --deleteWorkflow`, `delete --deleteModule`, `library --upload`, `library --delete`, `POST /edirules` | `covered:administer_objects` | T091 (US6) |
+| `delete --deleteWorkflow`, `delete --deleteModule`, `library --upload`, `library --delete`, `POST /edirules` | `covered:administer_objects` | T081c, T086 (US6) |
 | `POST /configurations` | `covered:change_server_settings` | T091 (US6) |
-| `delete --deleteUser` | `covered:administer_users` | T102 (US7) |
+| `delete --deleteUser` | `covered:administer_users` | T098b (US7) |
 
 **Entries outside the spec's lists** (classified while building the list, T007):
 
@@ -229,7 +232,8 @@ forbids reading them twice.
 - **Stdin session**: StartCLI is started without `--execCommand`. The commands go to stdin one
   per line, after the login password, ending with `exit`, as `V61Connection.session` does for
   6.1. The session form is used for:
-  - commands that carry a secret: `passwd --password`, `create -cu … --password` (FR-022);
+  - commands that carry a secret: `passwd --password`, `create -cu … --password` (FR-022), and `create -cu`
+    without a password as well, so that one recorded form serves both (D-25);
   - batches of reads for one page: `user <name>` and `finger <name>` for up to 25 users, and the
     settings reads of US1 in one run.
 
@@ -266,7 +270,8 @@ then run one script call per user, with a page size of 10.
   `architecture/PackageBoundaryTest` style (`RestEndpointRegistryTest`) fails when a class outside
   `RestEndpoint` contains the literal `/ibis/rest`.
 - Error mapping stays in `statusError`. A 200 answer with an error text in `responsedata` (vendor
-  pattern for PUT) is mapped by the adapter.
+  pattern for PUT) is mapped by the adapter, with the helper `adapter/rest/ResponseData`: a refusal text recorded for
+  that endpoint becomes an `InubitRefusal`, any other error text `UNEXPECTED_RESPONSE` (D-29).
 
 **Rationale**: FR-003 needs a list of what the server can send. Today the paths are literals
 spread over the adapters.
@@ -296,6 +301,9 @@ uploads are local to the MCP machine and so belong to the profile.
 
 **Alternatives**: one flag for all areas (the spec wants one per area); node-level opt-ins (the
 existing opt-ins are group-only, and a stage is the unit of risk).
+
+**Revision 2026-12-22**: the block arrives with mandate A, before the tools of the other areas. An area
+whose tool is not delivered yet is accepted and has no effect; `docs/setup.md` names the delivered ones.
 
 ## D-10 Named secret entries (FR-022, Principle II)
 
@@ -347,7 +355,7 @@ The file is hashed while it is checked. Then:
 
 - **REST uploads** are sent as a stream from the checked file handle, opened once, so a swap after
   the check cannot change what is sent.
-- **StartCLI uploads** (`import --importMetadata`, `--importUserGroup`, `--overwriteUserRoles`,
+- **StartCLI uploads** (`import --importMetadata`, `--importUser`, `--importUserGroup`,
   `--importLDAPDetails`) need a path, and StartCLI opens the file again. Here the checked bytes
   are copied from the open handle into a private file (owner-only directory through
   `OwnerOnlyFolders`, file `rw-------`). The copy's SHA-256 is verified against the check, and
@@ -359,6 +367,10 @@ log.
 
 **Rationale**: the spec edge case lists exactly these refusals. One open handle avoids a gap
 between the check and the read.
+
+**Upload types** (`application/UploadType`): each type names its key of `uploads.maxBytes`; the values are in
+data-model.md "UploadType". The file with directory server details uses the limit `userImport`: it is a
+user administration import as well, and a key of its own would add a setting for one rare action.
 
 **Alternatives**: for REST uploads, a private copy first was rejected: it doubles the I/O for
 200 MiB libraries without a gain over the open handle. For StartCLI uploads the private copy is
@@ -429,6 +441,18 @@ state is read again and returned (`after`), or the result says `reReadFailed` wi
 **Rationale**: FR-017 defines "differs" this way; `WriteChallengeRegistry.redeem` already returns
 the stored state for this comparison.
 
+**Revision 2026-12-22** (spec FR-017, FR-024), the preview state of the changes of US5 to US7:
+
+| Change | Compared before sending |
+|---|---|
+| run-time data export | the number of matching processes; where INUBIT does not report it, only the inputs |
+| resume, delete blocked processes | the ids; above 10,000 the count |
+| user or group import | the checksum of the file, and which of its names exist |
+| directory synchronisation | login, group, additional groups and roles of every user; a part that cannot be read for all users is named |
+| threads, privileged share without root | the new value only (the current one cannot be read) |
+| message | subject and text; not the logged-in users, who change all the time (minor finding of `spec-r6`) |
+| all messages | the message ids |
+
 ## D-15 Backups (FR-018)
 
 **Decision**: `BackupStore` gets `Manifest.Kind.ADMINISTRATION` with `scope` (node, object kind,
@@ -454,6 +478,12 @@ Other administration backups are listed in the result with their path for a manu
 **Rationale**: reuses the export runners and the manifest. The spec forbids widening
 `restore_backup` to other stages.
 
+**Revision 2026-12-22**: the deletion of a user backs up the user's workflows, modules and repository
+folder first (`export --exportWorkflowUser`, `--exportModuleUser`, `--exportRepositoryPath`). A cleanup
+choice (`userReferences`, `userRepoReferences`) also changes objects of other owners. It is offered only
+if L-27 shows that the server can list them; otherwise the choice is refused, because no backup is
+possible (FR-018).
+
 ## D-16 The server's own access (FR-019, FR-019b)
 
 **Decision**: `application/OwnAccess` reads the login user (`WritePolicy.account`), its group and
@@ -465,7 +495,7 @@ and again right before sending. It refuses:
 - deleting its primary group or a role it holds;
 - removing "CLI login access" from its role (if a change can express that; see L-15).
 
-File imports (`--importUserGroup`, `--overwriteUserRoles`, `--importLDAPDetails`) are parsed
+File imports (`--importUser`, `--importUserGroup`, `--importLDAPDetails`) are parsed
 before sending. The file format comes from L-12; an unparsable file is refused. A file that names
 the login user, its group or one of its roles is refused, naming which.
 
@@ -473,6 +503,19 @@ the login user, its group or one of its roles is refused, naming which.
 this cannot be determined, it is refused.
 
 **Rationale**: the spec's rules; reading twice closes the gap between preview and execution.
+
+**Revision 2026-12-22**: adding an additional group to the login user is refused too. FR-019 refuses
+regrouping it, and Out of Scope excludes granting it rights (minor finding of `spec-r6`). If its groups or
+roles cannot be read, the change is refused. The import of directory server details follows the rule of the
+synchronisation. An import file is read by `UserImportFilePort` (adapter), judged by `UserImportCheck`
+(application).
+
+**Additional groups that INUBIT does not show** (plan review r7): a missing row counts as "no additional
+group" only where a recording showed that INUBIT prints the row for a user who has one (9.0: T024; 8.1:
+L-32). Otherwise the additional groups are unknown, and `OwnAccess` refuses every change that depends on
+them (D-32). Creating a group or a role with the name of a known group or role of the login user is refused too.
+This comparison is an extra guard. The creation does not depend on it: an existing group or role, also an
+additional group 8.1 does not show, is protected by the condition of D-32 for `createGroup` and `createRole`.
 
 ## D-17 Change locks (edge case "second change")
 
@@ -645,8 +688,10 @@ changed is still listed, with the placeholder (T043 round 2).
   fails because the client takes `-who` as its own option (T028). `CliSessionCommand.SESSION_OPTIONS` therefore admits neither form; the
   coverage entries keep their keys `-who` / `-nwho`. `--who` shows no login time, only an idle
   time per row (see "Live recording T028a").
-- **Messages**: `msglist`, then `msgread <id>`. The text is masked and limited to
-  `ItemBounds.MAX_ITEM_CHARS`.
+- **Messages**: `msglist`, then `msgread <id>`, each in script mode as a client run of its own (`CliCommand`; T028
+  ran `msglist` in this form). The text is masked and limited to `ItemBounds.MAX_ITEM_CHARS`. A message goes to
+  logged-in users, so it is open whether a later run still lists it once the session that received it has ended:
+  L-35, recorded in LS-7 in the same form.
 
 The spec's "cursor" (US2 AS1) is the project's `nextOffset`, the paging form of every other tool.
 
@@ -672,8 +717,8 @@ The logins cost one JVM start per form, because the 8.1 client offers them only 
     `excluded:` on 8.1), `undocumented` on 9.0. There is no `moduleName` input.
   - `libraries`: `library --list --type driver|plugin`. Only the empty answer is recorded; each
     non-empty line is read as one file name, and the result says that the row format is not
-    verified (`rowFormatVerified: false`) until L-21 records a listed library (T079, after the
-    test upload; the parser follows in T091).
+    verified (`rowFormatVerified: false`) until L-21 records a listed library (T082, after the
+    test upload; the parser follows in T083).
   - Not built in US3 (owner decision 2026-11-14); the rows stay `planned`:
     - `metadata` (`GET /process/metadata/{name}`): no positive answer recorded, L-19;
     - `checkIsConnector` (`GET /isconnector?…type=validateWorkflow`): the profile's Basic auth
@@ -833,8 +878,8 @@ up to 10,000 rows, its ids and workflows distinct and sorted; with more rows the
 |---|---|---|
 | `setWorkflowThreads` | `threads setNumberOfWorkflowThreads n` | 1 … the licensed threads from `/metrics` (`licensedThreads`, the source `get_health` uses), fallback `GET /license` when `/metrics` is not licensed; refused otherwise |
 | `setPrivilegedShare` | `privilegedWorkflows setThreadsPercentage p` | 0 … 99, as documented |
-| `setDbConnectionTolerance` | `dbconnectiontolerance set …` | fault threshold, drop rate, drop interval; ranges from L-5 |
-| `changeConfiguration` | `PUT /configurations` | `changes[1..20]` of `{path, value \| secretEntry}`; the server reads the full configuration, applies the changes and sends the full document back (L-11 checks whether a partial document is accepted) |
+| `setDbConnectionTolerance` | `dbconnectiontolerance set …` | fault threshold, drop rate, drop interval as positive whole numbers and a percentage (FR-020); limits from L-34 (L-5 recorded only the output of `show`) |
+| `changeConfiguration` | `PUT /configurations` | `changes[1..20]` of `{path, value \| secretEntry}`; only the changed settings are sent, never the document read before (revision below, L-11) |
 | `uploadLicense` | `PUT /license` | multipart `licenseFile` |
 | `setBackupStartOption` | `--backupFile`, `--backupRepository` | settings area; arguments and checks per L-16; the action is offered only when its rows are `reachable`, and the rows are excluded if L-16 fails |
 
@@ -842,7 +887,38 @@ Every result says whether a restart is needed: threads and the privileged share 
 (vendor), other settings per L-11.
 
 The `SeverConfiguration` root key of the documented GET answer (sic) and `ServerConfiguration` of
-PUT are both accepted by the parser. The PUT uses what GET returned (L-11).
+PUT are both accepted by the parser. The PUT uses the root key that GET returned.
+
+**Revision 2026-12-22**, `changeConfiguration` sends only the changed settings, never the document it
+read. Two facts decide this:
+
+- the vendor's PUT example holds eight settings and answers "Deployed properties count: 8", so a partial
+  document is the documented use;
+- the recorded GET answer holds values that are not settings but Java object texts
+  (`PortalDeployment/Tasklists`: `org.dom4j.tree.DefaultElement@…`) and clear-text passwords. Sending the
+  document back would destroy the first and move the second.
+
+LS-4 checks that the other settings stay unchanged, first for a top-level setting, then for a nested one.
+The fallbacks are in `live-checks.md`. Sending the full document is not one of them.
+
+**From path and value to the document** (plan review r8). `ConfigurationPatch` (`adapter/rest/v81`) builds the
+partial document from the document just read, before masking:
+
+- **Path**: the form the read shows, a JSON pointer with `~0` and `~1` below the section name. The recorded
+  answers hold keys such as `application/wsdl+xml`, which the read shows as `application~1wsdl+xml`. The path is
+  resolved against the document; the sent document holds the original key and only the objects on the way to it.
+- **Type**: the JSON type of the current value is kept. The recorded answers mix numbers
+  (`TracingMaxBackupIndex`: 50) and texts that hold digits (`AlarmSystemInterval`: "120") or `False`; a changed type could
+  make the setting unreadable for INUBIT. A value that does not fit is refused; `null` has no type and is refused.
+- **Lists**: an element of a list is refused, and so is a whole list. Both recorded versions hold 14 lists (TLS
+  versions, ciphers, cluster nodes). A partial document with one element could replace the list, and sending the
+  whole list would change elements the operator did not confirm. The description points to the Workbench.
+
+**Alternatives** for lists: a named check with one element (rejected: the risk of a cut-off SSH or TLS setting is
+not worth it, and US6 AS6 asks for settings, not for list elements).
+
+Without INUBIT's root user the current thread number and share cannot be read (T014). The new value can
+still be set if L-26 shows that INUBIT accepts it (US6 AS18, AS19).
 
 ## D-24 Objects and libraries (US6)
 
@@ -854,7 +930,7 @@ PUT are both accepted by the parser. The PUT uses what GET returned (L-11).
     `/modules/{id}/version/{n}`, with the id from the inventory;
   - `deleteRepositoryPath` → `DELETE /repository`;
   - `rename` (kind workflow, module, metadata, file or directory) → `rename --rename…`, names
-    checked against `^[A-Za-z0-9_. -]{1,200}$`;
+    checked as in data-model.md `RenameRequest`;
   - `importMetadata` → `import --importMetadata <upload>`;
   - `startIsConnector` → `POST /isconnector`, `planned` until L-14.
 - **Libraries area**:
@@ -873,25 +949,53 @@ The preview of a delete names the users of the object as far as the inventory ca
 The version deletions (`…/version/{n}`) are offered because the coverage list must give every
 documented entry a state, and they need no protection beyond the objects area and the backup.
 
+**Revision 2026-12-22**:
+
+- `deleteWorkflow` and `deleteModule` take exactly one of `version` and `allVersions: true` (US6 AS2,
+  AS17). The vendor refuses the first, the latest and the active version and offers the version endpoints
+  from 8.1.6 on; the server refuses both cases before any call.
+- `uploadLibrary` says whether a file of that name exists and is replaced without a backup;
+  `deleteLibrary` is not offered until the list format is recorded; the `startIsConnector` preview names
+  workflow, owner, connector and file and says that the workflow runs at once (minor findings of
+  `spec-r6`, stricter reading).
+- `plugin --icon` is not offered: it is a file path on the host of the command. The row is excluded.
+- `rename` of a repository file or directory takes the full path and a new name without a path (vendor). The
+  new name follows the name pattern: `.` and `..` and a leading `-` are refused, because StartCLI could read them
+  as a path or an option, and no other command of this server could address such an object.
+
 ## D-25 User administration (US7)
 
 **Decision**: `administer_users` actions:
 
-- `createUser` (`create -cu` with group, role, optional `secretEntry` for `--password`; session
-  form);
+- `createUser` (`create -cu` with group, role, optional `secretEntry` for `--password`; always in
+  session form, with and without a password; LS-5 records only this form). A login that exists already is refused:
+  INUBIT's answer for it is not documented, and an existing user must not be changed by a creation;
 - `createGroup` (`-cug` with parent) and `createRole` (`-cur --basedon`);
 - `setGroups`, `addGroups`, `removeGroups` (`user --set…|--add…|--remove…`);
 - `setPassword` (`passwd --password`, session form);
 - `deleteUser` (`DELETE /user/users/{name}` with both reference choices required; the result
   re-reads the list, because INUBIT always answers 200);
 - `deleteGroup` (`delete --deleteUserGroup`);
-- `importGroups`, `overwriteRoles`, `importLdapDetails` (file from an upload folder, D-16);
+- `importUsers`, `importGroups`, `importLdapDetails` (file from an upload folder, D-16);
 - `syncLdapUsers`;
-- `sendMessage` (`msgsend -s <subject> <text>`, text ≤ 1,000 characters, no control characters,
-  one argument) and `deleteMessage` (`msgdel <id>`).
+- `sendMessage` (`msgsend -s <subject> <text>`, session form, limits of FR-020, quoting per D-33) and `deleteMessage` (`msgdel <id>`).
 
 Group lists for `--set…` are joined with commas, as documented. Each name is checked against the
 user-name pattern, which excludes commas.
+
+**Revision 2026-12-22**, corrected after the StartCLI help and the vendor page:
+
+- `--overwriteUserRoles` is not an import of its own. It takes `true` or `false` and belongs to
+  `--importUser <parent group>` and `--importUserGroup <parent group>`. The actions are therefore
+  `importUsers` and `importGroups`, both with the required fields `parentGroup` and `overwriteRoles`
+  (US7 AS11). `overwriteRoles` as an action is dropped.
+- The vendor calls every option of `create -cu` but `--processrole` mandatory, so `email` and `role` are
+  required. L-18 shows whether `--password` may be left out.
+- `deleteAllMessages` (`msgdel -a`) is a bulk change over the listed messages. `msgsend -f` is excluded: it
+  reads a file on the StartCLI client.
+- `passwd --encryptedPassword` is excluded (FR-022). `create -o` and `passwd` without an option are
+  interactive only.
+- `deleteGroup` is refused for a group with members, subgroups or owned objects (AS14).
 
 ## D-26 Versions, recordings and live checks (FR-025, FR-026)
 
@@ -906,19 +1010,213 @@ changed certificate of the 9.0 test server (feature 021).
 
 ## D-27 Delivery (FR-004)
 
-**Decision**: seven increments, one pull request each from this branch to `main`, merged in story
-order. After each squash merge, this branch is rebased onto `main` before the next story starts.
+**Decision**: US1 to US4 were delivered as one pull request per story. US5 to US7 are delivered as ten
+mandates (plan.md "Mandates"), one branch from `main` and one pull request each, merged in order.
 
-- **Increment 1** carries the shared parts that US1 needs: the coverage list, `RestEndpoint`,
-  `InterfaceCoverage` with its gate, and the session generalisation.
-- **Increment 4 (US4)** brings `ChangeGuard`, `ChangeLocks` and the preview-state helpers.
-- **Increment 6 (US6)** brings uploads, secret entries and `ADMINISTRATION` backups. Tags (US4)
-  need the backup kind, so `BackupStore.Kind.ADMINISTRATION` moves forward into increment 4.
+- Mandate A carries the `administration` block and the unknown outcome.
+- Mandate B carries uploads, secret entries and the REST write methods. It offers no tool; it is
+  separate because it is the security-relevant input path and needs a review of its own.
+- US5 and US6 are added to `delivered-stories` by their last mandate. US7 is added in T104, because the
+  coverage check allows no `planned` row once every story is delivered.
 
-Each increment updates `docs/tools.md`, `docs/setup.md`, the research note, the coverage list and
-`CHANGELOG.md` (FR-027). Feature 021 must be merged before increment 1 is opened.
+Each mandate updates `docs/tools.md`, `docs/setup.md`, the research note, the coverage list and
+`CHANGELOG.md` (FR-027).
+
+## D-28 Live checks as sets with an Owner action
+
+**Decision**: the live checks of US5 to US7 are eight sets, LS-1 to LS-8, in
+[live-checks.md](live-checks.md), with exact commands, undo, question and fallback. LS-9 holds L-4 and
+L-19, still open from US4 and US3, and the smoke steps of the last mandate. Each set is one Owner action card and
+blocks its mandate.
+
+**Rationale**: US4 showed that recordings change the design (T054: `debug` excluded; T055: tag removal
+excluded). Building parsers and services before the recording would be thrown away. APEX P2-15 wants the
+checks that settle known unknowns first.
+
+**Alternatives**: offline work on reconstructed output first, recording later (the way of the first plan:
+faster start, but the reconstructed forms of T054 and T055 were wrong in several places).
+
+## D-29 Unknown outcome (edge case "gets no answer in time", FR-023, FR-024)
+
+**Decision**: the new outcome `UNKNOWN` in `ChangeOutcome` and `AuditOutcome`, used by the tools of US5 to
+US7. `SendFailure` maps the error of a sent change:
+
+| Error of the send | Outcome |
+|---|---|
+| a refusal before contact, or a connection that was never opened | `FAILED` |
+| INUBIT answered with a refusal (`AUTH_FAILED`, `FORBIDDEN`, `NOT_FOUND`, `MAINTENANCE_MODE`, or an `InubitRefusal`) | `FAILED` |
+| `TIMEOUT`, a connection that broke after sending, an answer the parser does not know (every other `UNEXPECTED_RESPONSE`), an unexpected error | `UNKNOWN` |
+
+**Refusal or unreadable answer** (plan review r10). Both can arrive as a 200 answer with an error text, or as a StartCLI
+block that starts with `EXECUTION ERROR`, and the error code alone does not tell them apart. The adapter or runner that
+knows the command decides: only a refusal text its live set recorded for that endpoint or command becomes
+`domain/model/InubitRefusal`, a `ToolErrorException` of its own type (like `InubitHttpClient.EndpointMissing`) with the
+code `UNEXPECTED_RESPONSE` and the masked text. `SendFailure` looks at the type first, then at the code. The type must
+survive on the way there (plan review r11): the StartCLI runners rebuild every error as a plain `ToolErrorException` to add
+the node (`failed(e.error())`). `InubitRefusal` therefore has a `withNode` of its own and overrides `withWarnings`, both
+returning an `InubitRefusal` (like `ContactedException`), and a runner that catches one adds the node with it instead of
+rebuilding the error. Every other
+error text stays a plain `UNEXPECTED_RESPONSE` and gives `UNKNOWN`, because INUBIT may have changed something before it
+failed. No new error code is needed.
+
+After `UNKNOWN` the state is read again where a read exists. The result names that read, or says that there
+is none. The server never sends the change again. For a run-time data export or import the text of US5 AS13
+applies, with the way to find the operation id that L-22 showed.
+
+`operate_server` and `manage_tags` keep `FAILED` as today (the edge case names US5 to US7; SC-009).
+
+**Alternatives**: keeping `FAILED` with a warning text (an agent acts on the outcome field and would
+repeat the call; a repeated import loads the processes twice).
+
+## D-30 Refused configuration settings (FR-019)
+
+**Decision**: `ProtectedSettings` refuses a change of these settings of `ServerConfiguration` (names from
+the recorded 8.1 answer). `/**` means the whole section.
+
+| Setting | Why |
+|---|---|
+| `UserClientPortFilter`, `UserClientPortAllowed` | the ports clients may use |
+| `LDAPProperties/**`, `KeycloakProperties/**` | authentication and automatic synchronisation of users |
+| `UserFailedLoginLimit`, `UserInactiveLock`, `UserInactiveLockLimit`, `UserInactiveDeletion`, `UserInactiveDeletionLimit`, `UserPasswordTimeout`, `UserPasswordTimeoutValue` | can lock, delete or expire the login user |
+| `ServerMaintenanceMode`, `NodeMaintenanceModeMap/**` | REST answers 503; `operate_server` does this |
+| `PrivilegedWorkflowThreadsPercentage`, `PrivilegedWorkflowThreadsAbsolute`, `PrivilegedWorkflowThreadsSelectionType` | an action of its own with a limit: `setPrivilegedShare`, 0 … 99 (US6 AS11) |
+| `SchedulerThreadsCount` | probably the number of workflow threads: `setWorkflowThreads`, limited by the license (US6 AS5) |
+| `ExecuteQueuedProcesses` | probably the value of `maintenance -eq`: `operate_server` (`setMaintenance` with `executeQueued`) |
+| `TracingIsActive`, `TracingLevel` | an action of its own: `operate_server` (`setTrace`, `setTraceLevel`) |
+
+**Settings with an action of their own** (plan review r9). The list holds two kinds of settings: those that can cut off
+the server's own access (FR-019), and those another action changes. `changeConfiguration` checks a number only for its
+JSON type, so it would accept a privileged share of 120 or more threads than licensed (FR-020). It therefore refuses
+these settings, and the error names the action to use. An absolute number of privileged threads is not offered by any
+action (the documented command sets a percentage); the error says so and points to the Workbench.
+
+`SchedulerThreadsCount` is 401 in the recorded 8.1 configuration, and `NumberSchedulerThreads` of `/system/info` is 401
+as well. No document says that it is the value `threads setNumberOfWorkflowThreads` changes. LS-4 step 2a reads it after
+that command. The setting is refused in every case; the answer decides only the text of the error. `GUIThreadsCount` is
+not a workflow thread number and stays changeable.
+
+`ExecuteQueuedProcesses` is `false` in both recorded configurations. By its name it is the value `maintenance -eq` sets;
+no document says so, and the error says that this is not verified. `setMaintenance` takes `executeQueued` only when it
+switches the maintenance mode on; to change the setting alone, the error points to the Workbench.
+
+**Alternative**: the same limits inside `changeConfiguration` (rejected: two ways to one setting, with the license read
+and the restart notice built twice).
+
+The port and the TLS protocol of REST and StartCLI are not in this configuration; they are in the web
+server's files, which no tool of this feature changes. The recorded 9.0 answer holds the same
+names; T090 tests the list against both fixtures. For every other setting the preview carries the warning of US6 AS6.
+
+## D-31 IMC-12 (sessions with exit code 1)
+
+**Decision**: fixed in mandate E, before its first change method (T087a), unless IMC-12 is released before. Mandate E is
+the first one that needs it: on 8.1 the preview and the re-read of `setDbConnectionTolerance` (US6 AS13) are a session
+with `dbconnectiontolerance show` alone. Such a session is complete, has no refused command and can still end with exit
+code 1; today `CliSettingsRunner` takes that for a failure. The previews and re-reads of US7 (mandates F to H) use the
+same sessions through `CliUserRunner`. Mandates A to D start no such session. The session runs of `CliUserAdministrationRunner`
+(F and H) judge a session by the same rule. The spec names only US7; it allows the fix before that story, so it does not
+change. The pattern exists in `CliTagAdminRunner` (`ranToExit`).
+
+## D-32 Reading groups and roles (US7 AS9 to AS11, AS14)
+
+**Facts**: INUBIT documents no command that lists groups or roles. Recorded are only the rows of
+`user <login>` (main group, its parent group, on 9.0 also additional groups) and the roles of
+`finger <login>`. A group without members and a role nobody holds are therefore not visible, and on 8.1 it is
+open whether additional groups are shown at all.
+
+**Decision**: three named checks in LS-5: L-30 (is there a group list with parent groups), L-31 (is there a
+role list), L-32 (does `user <login>` on 8.1 show additional groups). What each action needs:
+
+| Action | Needs | Without it |
+|---|---|---|
+| `createGroup` | L-30 for the re-read; INUBIT refuses an existing name (LS-5 step 1), or L-30 to check the name | re-read missing: offered, the result says that the group could not be read back, and why (FR-024); neither refusal nor list: not offered. It does not need L-32 |
+| `createRole` | L-31 for the re-read; INUBIT refuses an existing name (LS-5 step 1), or L-31 to check the name | the same with the role list |
+| `setGroups`, `addGroups`, `removeGroups` | L-32 | not offered on 8.1 (the preview could not show the groups before) |
+| `deleteGroup` | L-30 (subgroups, parent) and L-32 (members) | not offered |
+| `importUsers`, `importGroups` | L-30, L-31 (new or existing) and L-32 (the login user's groups) | not offered |
+| `syncLdapUsers` | L-32 | offered; preview and result name the additional groups as not compared (FR-017) |
+
+"Not offered" means that the coverage rows become `excluded:cannot be made safe: <reason>` (FR-002). Members
+of a group come from `user <login>` of every login of `GET /user/users`, in sessions of 25.
+`UserAdministrationPort.additionalGroupsShown()` tells `OwnAccess` which case applies to the server. `read_users`
+stays as it is: it already leaves the field out when INUBIT prints no row.
+
+**Alternatives**: deriving the group and role lists from the user records (rejected: a group without
+members or an unassigned role would be reported as new, and `deleteGroup` would miss empty subgroups).
+
+## D-33 Free text of a message (US7 AS8, FR-020)
+
+**Decision**:
+
+- `subject` and `text` have one rule: their length and no control characters. An apostrophe, a quotation
+  mark, a backslash and a leading `-` are allowed, because FR-020 forbids only control characters.
+- `msgsend` is sent as a line of the stdin session (D-7), not as an argument of the client. The text then
+  never reaches a process list or the Windows batch file of the client.
+- Only `msgsend` uses the session. `msglist`, `msgread` and `msgdel` carry no free text and run in script mode (D-20);
+  LS-7 records every command in the form in which it is sent.
+- `CliSessionCommand` gets one method for this command that quotes both values. The quoting form is the one
+  L-33 records in LS-7; it is not guessed from other shells.
+- If no form carries every allowed text unchanged, `sendMessage` is not offered, its rows stay `planned`,
+  and a Question card goes to the Product Engineer: refusing some characters would narrow FR-020, and that
+  is a spec change.
+- On Windows, `CliRunner` already refuses non-ASCII passwords, because it is not known whether they reach StartCLI
+  unchanged. The same holds for a subject or text with a non-ASCII character until L-33 was recorded with a
+  Windows client: refused before any call as not yet verified there. This is the rule of FR-025 for an unverified
+  environment, not a narrower rule for the text; on macOS and Linux nothing changes.
+
+**Rationale**: with a wrong quoting form, an apostrophe ends the argument and the rest of the text is read as
+further command input.
+
+**Alternatives**: refusing `'` in the subject only (first plan; the text had the same gap); replacing the
+apostrophe by a similar character (changes what the operator confirmed).
+
+## D-34 Recipients in the preview of a message (US7 AS8, plan review r11)
+
+**Facts**: a message goes to everyone logged in, and the preview must name them. The only source is `--who`. On 8.1 it
+listed StartCLI's own connection as a `Toolset` row; no Workbench login was recorded, and it is open whether the name in
+parentheses is the INUBIT login or the operating-system user (T028a). On 9.0 it listed no login at all, and no Workbench
+was connected (T028b).
+
+**Decision**: `sendMessage` is offered on a version only if L-36 showed there that `--who` lists a Workbench login by its
+INUBIT login. L-36 is answered per version, in step 0 of LS-7 and again on 9.0 as the first command of LS-8. Mandate H
+builds the action only after a yes on 8.1; for a yes on 9.0 alone see "Yes on 9.0 only" below.
+
+| L-36 | `sendMessage` | View `logins` of `read_users` |
+|---|---|---|
+| Workbench login listed with the INUBIT login | offered; on 9.0 only if mandate H built it, else a Question card first | 8.1: as today. 9.0: offered, the row `-who` becomes `reachable:read_users/logins` |
+| not listed | not offered, row `msgsend -s` `excluded:cannot be made safe: INUBIT does not list who is logged in` | 8.1: offered as today, its description says that Workbench logins are not listed. 9.0: refused as today |
+| could not be checked (no Workbench login on a test system) | not offered, row `msgsend -s` `excluded:could not be checked: no Workbench login on a test system` | as today on both versions |
+| listed, but with another name than the INUBIT login | not offered, the same reason | 8.1: offered as today, its description says what the name is. 9.0: refused; the reason in the row `-who` names what was found |
+
+- The action declares two entries, `msgsend -s` and `-who` (`ActionSpec.callEntries`). The gate then refuses it before any
+  call on every version whose row `-who` is not reachable, which on 9.0 is so until L-36 is recorded.
+- `UserMessageService` reads the logins with `UserDirectoryPort.loggedIn()` for the preview. If that read fails, there is no
+  preview, no confirmation code and no message; the error names the read. An empty list is shown as "no login is
+  listed", never left out.
+- On 9.0 StartCLI's own connection is not listed. The preview then says that the list leaves out the login of this call.
+- The names are not part of the confirmation (D-14), because logins change all the time.
+
+**Yes on 9.0 only (plan review r12).** If L-36 is answered with yes on 9.0 but not on 8.1, mandate H has not built
+`sendMessage`. Mandate I then does not build it on its own: a Question card asks the Product Engineer, with the 9.0
+recording of LS-7 as evidence, whether the action is built for 9.0 (in a mandate with its own touch set) or its 9.0 row
+is excluded, which FR-002 does not cover today and which is therefore a spec decision. Until the answer the 9.0 row
+`msgsend -s` stays `planned` with `waits` `L-36`, and the card blocks mandate J, whose T104 allows no `planned` row. The view `logins` does not wait: mandate I offers it. The same rule holds
+for every action or view that A to H left out for its 8.1 answer, above all `importUsers` and `importGroups` (L-30 to
+L-32; L-32 is already yes on 9.0). Rejected: building `sendMessage` in H in any case. The action would then stand in the
+code without a version that offers it if 9.0 also says no, and LS-7 would send the messages of L-33 on 8.1 for nothing.
+
+**The view `logins` on 9.0.** The owner decided on 2026-11-14 to refuse it, because the listing showed no client connection
+at all. If L-36 shows a Workbench login on 9.0, that reason is gone, and FR-002 leaves no other one for an exclusion.
+`WhoParser` then takes the column widths from the header line instead of fixed ones (64 on 8.1, 65 on 9.0, "Live
+recording T024/T028b").
+
+**Alternatives**: a preview that says the recipients are unknown (rejected: it deviates from US7 AS8 and would need a spec
+change; option C of IMC-61, not chosen); all users of `GET /user/users` as possible recipients (rejected: it names people
+who get no message).
 
 ## Live checks
+
+The table names each check. For the checks of US5 to US7 the fallback stands only in
+[live-checks.md](live-checks.md), in the set named here.
 
 Each check runs on a non-production server of 8.1 and of 9.0. Read checks need no approval; a
 check marked (W) changes the server and runs only after the operator's approval for that command
@@ -934,19 +1232,36 @@ check marked (W) changes the server and runs only after the operator's approval 
 | L-6 | `user <name>`, `finger`, `-who`, `GET /user/users`: fields, account state | no account state in the result |
 | L-7 | `fetchXSLT1.0 -ef`: where the file is written (8.1: the command does not exist, T039; 9.0 open, T039a) | entry excluded (file on the INUBIT host, or command not found) |
 | L-8 | `ps -u` output (8.1: answered by T039, covered through the REST `queueLog` field `userDefined<i>`; 9.0 open, T039a) | `covered` by `find_processes`, or excluded |
-| L-9 | Can the number of processes a run-time export filter matches be read before the export? | preview without a count, with the sentence that the count is unknown |
-| L-10 (W) | `process export <name>`, `validateExport`, `import` with a bare file name | absolute path from the export answer only |
-| L-11 (W) | `GET`/`PUT /configurations`: root key, partial document, restart notice | full-document PUT only |
-| L-12 | Format of user, group and role import files | imports excluded if the login user cannot be found reliably |
-| L-13 | How `finger` / `user` mark a directory-managed user | `syncLdapUsers` always refused |
-| L-14 (W) | `POST /isconnector` payload from the documentation, with the authentication L-20 finds | entry excluded (FR-002) |
-| L-15 | Whether a role change can remove "CLI login access" through these commands | the rule is documented as not reachable |
-| L-16 | `--backupFile`, `--backupRepository` usage text | entries excluded (documented by name only) |
-| L-17 | `msgread`: does it mark the message as read? | named in the tool description (FR-008) |
-| L-18 (W) | `create -cu` without `--password`: what INUBIT sets | named in the tool description (US7 AS1) |
+| L-9 | Can the number of processes a run-time export filter matches be read before the export? | LS-1 |
+| L-10 (W) | `process export <name>`, `validateExport`, `import` with a bare file name | LS-1 |
+| L-11 (W) | `GET`/`PUT /configurations`: root key, partial document, restart notice | LS-2 (deletes), LS-4 (configuration) |
+| L-12 | Format of user, group and role import files | LS-6 |
+| L-13 | How `finger` / `user` mark a directory-managed user | LS-6 |
+| L-14 (W) | `POST /isconnector` payload from the documentation, with the authentication L-20 finds (else the profile's) | LS-2 |
+| L-15 | Whether a role change can remove "CLI login access" through these commands | LS-5 |
+| L-16 | `--backupFile`, `--backupRepository` usage text | LS-4 |
+| L-17 | `msglist` and `msgread` with a message present: row format; does `msgread` mark the message as read? | LS-7 |
+| L-18 (W) | `create -cu` without `--password`: what INUBIT sets | LS-5 |
 | L-19 | `GET /process/metadata/{name}` for a workflow that has metadata (positive answer: media type, shape, secret values) | `metadata` not offered; the row `excluded:cannot be built from the documentation: answer form not recordable` (FR-002); applied in Phase 10 (T104) at the latest; a working form is built in T046b |
 | L-20 | Authentication of `GET /isconnector`: which user store or credential form INUBIT accepts (the profile's Basic auth gets `401` on 8.1.17) | `checkIsConnector` not offered; the row `excluded:cannot be built from the documentation: authentication not documented` (FR-002); applied in Phase 10 (T104) at the latest; a working form is built in T046c |
-| L-21 | `library --list --type driver\|plugin` on a server with an uploaded driver and plug-in: the row format (recorded in T079 after `PUT /libraries`) | the result keeps `rowFormatVerified: false` and reads one file name per line; `deleteAllLibraries` previews the count only (D-14) |
+| L-21 | `library --list --type driver\|plugin` on a server with an uploaded driver and plug-in: the row format (recorded in T082 after `PUT /libraries`) | LS-3 |
+| L-22 (W) | How can the operation id of a run-time data export or import be found without INUBIT's answer (archive, server log, queue log, `listBlocked`)? | LS-1 |
+| L-23 (W) | What does `process export` do with an existing archive name? | LS-1 |
+| L-24 (W) | Does INUBIT update references when an object is renamed? | LS-2 |
+| L-25 (W) | What do `PUT /libraries` and `PUT /edirules` do with an existing name, and where is the rule file written? | LS-3 |
+| L-26 (W) | Does INUBIT accept `threads set…` and `privilegedWorkflows set…` from a login other than root? | LS-4 |
+| L-27 (W) | What happens to owned and to only modified objects of a deleted user, for each reference choice? Can the server list them? | LS-5 |
+| L-28 (W) | Is a password of `create -cu` or `passwd` in a session visible in the process list, the echo or the trace log? | LS-5 |
+| L-29 (W) | Who receives `msgsend`, with and without a recipient, and whose messages does `msgdel -a` delete? | LS-7 |
+| L-30 (W) | Is there a command that lists all user groups with their parent group, also groups without members? | LS-5 |
+| L-31 (W) | Is there a command that lists all roles, also roles nobody holds? | LS-5 |
+| L-32 (W) | Does `user <login>` on 8.1 show the additional groups of a user who has some (9.0: yes, T024)? | LS-5 |
+| L-33 (W) | Which quoting form carries an apostrophe, a quotation mark, a backslash, a leading `-` and a non-ASCII letter unchanged through `msgsend` in a session? | LS-7 |
+| L-34 | Arguments of `dbconnectiontolerance set` and the documented limits of its three values | LS-4 |
+| L-35 (W) | Is a message still listed by a later StartCLI run after the session that received it has ended, or only while another session of the recipient is open? | LS-7 |
+| L-36 | Does `--who` list a login of the Workbench as a `Toolset` row, and is the name in parentheses the INUBIT login or the operating-system user? Open on 8.1 (T028a: only StartCLI's own connection, both names equal) and on 9.0 (T028b: no login at all) | LS-7, on 9.0 first in LS-8 |
+
+L-9 to L-18 and L-21 to L-36 are recorded as the sets LS-1 to LS-7, L-20 with LS-2, L-4 and L-19 with LS-9 (D-28).
 
 ## Live recording T014 (8.1, 2026-11-13)
 

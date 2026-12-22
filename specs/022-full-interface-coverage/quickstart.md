@@ -25,9 +25,16 @@ failing (Principle III).
 | 2 (US2) | `UserListXmlParserTest` (personal fields dropped), `CliUserRunnerTest`, `UserReadServiceTest`, `ReadUsersToolTest`, `ReadUsersSecretLeakTest`, contract tests | US2 AS1–AS6, FR-011 |
 | 3 (US3) | `ModuleDetailXmlParserTest` (masking by name and by `type="Password"`, not-found page), `LibraryListParserTest`, `QueueLogRowParserTest` (`userDefined<i>`), `InterfaceCoverageTest` (`servedBy`, `waits` tokens), `VersionGateActionTest` (`admitOption`), `DiagnosisServiceTest` (`userColumn`), `InterfaceCoverageResourceTest` (`ps -u` covered), `CliCommandTest` (US3 forms; no `fetchXSLT1.0`), `ModelDetailServiceTest`, `ReadModelDetailsToolTest`, `FindProcessesToolTest` (`userColumn`), `ModelDetailsSecretLeakTest`, `ExportArchivesContentTest` (two new forms, folder rules unchanged), `ArchiveToolReferenceTest` update, contract tests from the T039 fixtures (8.1; 9.0 in the follow-up PR) | US3 AS1–AS8 (AS6 export part; the planned parts of AS6 and AS8 not offered), FR-012 |
 | 4 (US4) | `ChangeGuardTest` (order of refusals, every code), `ChangeLocksTest`, `OperateServerToolTest`, `ManageTagsToolTest` (scope required; `--tagDiagram` never sent), `CliCommandTest` (new `trace`/`tag` options, rejected forms), `WriteRaceToolsTest` (+2 tools), `ChangeToolsProductionRefusalTest` (+2), audit tests | US4 AS1–AS14, FR-014, FR-015, FR-017, FR-019a, SC-003, SC-004 |
-| 5 (US5) | `ConfigLoaderTest`, `ConfigValidatorTest`, `EffectiveNodeConfigTest`, `ConfigSummaryTest` (the `administration` block), `ExportFilterTest` (grammar, rejected characters), `TransferRuntimeDataToolTest` (export is a change; reads need the opt-in only), `RuntimeExportAnswerParserTest`, `RuntimeTransferServiceTest`, contract tests | US5 AS1–AS7, FR-016a, FR-020 |
-| 6 (US6) | `UploadFilesTest` (link, outside folder, too large, swap after check), `SecretEntryNameTest`, `NodeSecretsEntryTest` (reserved names and suffixes, collision with a login entry, AWS node refused, missing entry), `UploadsConfigTest`, `AdministerObjectsToolTest`, `ChangeServerSettingsToolTest`, `AdministrationBackupsTest` (backup before change, nothing sent when backup fails), `RestoreBackupAdministrationTest`, `AdministrationSecretLeakTest` | US6 AS1–AS17, FR-016, FR-018, FR-021, FR-022 |
-| 7 (US7) | `OwnAccessTest`, `UserImportFileParserTest`, `UserImportServiceTest`, `AdministerUsersToolTest`, `PasswordNeverOnCommandLineTest` (argv of every launch holds no entry value), `UserAdminSecretLeakTest` | US7 AS1–AS10, FR-019, FR-019b, FR-022, SC-005 |
+| A (US5) | `ConfigLoaderTest`, `ConfigValidatorTest`, `EffectiveNodeConfigTest`, `ConfigSummaryTest`, `SendFailureTest`, `InubitRefusalTest`, `ExportFilterTest`, `RuntimeReadGuardTest`, `RuntimeTransferReadTest`, `RuntimeTransferServiceTest`, `TransferRuntimeDataToolTest`, `RuntimeTransferV81ContractTest`, `RuntimeTransferSecretLeakTest` | US5 AS1–AS13, FR-016a, FR-017, FR-020, FR-023, FR-024 |
+| B (US6) | `UploadsConfigTest`, `UploadFilesTest`, `SecretEntryNameTest`, `NodeSecretsEntryTest`, `InubitHttpClientWriteTest`, `ResponseDataTest` | FR-021, FR-022 |
+| C (US6) | `RenameRequestTest`, `AdministrationBackupsTest`, `RestoreBackupAdministrationTest`, `ObjectAdministrationServiceTest`, `AdministerObjectsToolTest`, `ObjectsV81ContractTest`, `AdministrationSecretLeakTest` | US6 AS1, AS2, AS9, AS10, AS12, AS16, AS17, FR-016, FR-018 |
+| D (US6) | `AdministrationInputsTest`, `LibraryAdministrationServiceTest`, `LibraryListParserTest`, `LibrariesV81ContractTest` | US6 AS3, AS4, AS8, AS14, AS15, AS20 |
+| E (US6) | `CliSettingsRunnerTest`, `CliUserRunnerTest`, `CliSessionParserTest` (sessions with exit code 1), `DbToleranceChangeTest`, `ConfigurationPatchTest`, `SettingsAdministrationServiceTest`, `ConfigurationChangeTest`, `ProtectedSettingsTest`, `ChangeServerSettingsToolTest`, `SettingsChangeV81ContractTest` | US6 AS5–AS7, AS11, AS13, AS18, AS19, AS21, FR-019, FR-020 |
+| F (US7) | `AdministrationInputsTest`, `CliSessionCommandTest`, `CliRunnerSessionTest`, `OwnAccessTest`, `UserAdministrationServiceTest`, `UserDeletionServiceTest`, `UserPasswordServiceTest`, `PasswordNeverOnCommandLineTest`, `AdministerUsersToolTest`, `UserAdminV81ContractTest`, `UserAdminSecretLeakTest` | US7 AS1–AS5, AS9, AS10, AS14, FR-018, FR-019, FR-022, SC-005 |
+| G (US7) | `UserImportFileParserTest`, `UserImportCheckTest`, `UserImportServiceTest`, `DirectorySyncServiceTest`, `UserImportV81ContractTest` | US7 AS6, AS7, AS11–AS13, FR-017, FR-019b |
+| H (US7) | `UserMessageServiceTest`, `MessageListParserTest`, `CliSessionCommandTest` (quoting), `ReadUsersToolTest`, `MessagesV81ContractTest` | US7 AS8, US2 AS6, FR-020 |
+| I (9.0) | `*V90ContractTest` of US4 to US7, `WhoParserTest`, `UserReadServiceTest`, `UserMessageServiceTest`, `AdministerUsersToolTest` (recipients on 9.0, L-36) | FR-025 on 9.0 |
+| J (completion) | `InterfaceCoverageCheckTest` with all stories delivered | FR-002, FR-027, SC-001, SC-007 |
 
 Every increment also passes the following:
 
@@ -42,7 +49,9 @@ Every increment also passes the following:
 
 ## Live checks (operator)
 
-The checks are L-1 … L-21 in [research.md](research.md#live-checks).
+The checks are L-1 … L-36 in [research.md](research.md#live-checks). Those of US5 to US7 run as the sets
+LS-1 to LS-8 of [live-checks.md](live-checks.md); LS-9 holds L-4, L-19 and the
+changing smoke steps 5, 7 and 8 below.
 
 **Steps**:
 
@@ -92,7 +101,7 @@ These steps run through an MCP client (Claude Code) against the test profile.
    - the preview names its versions;
    - after confirmation, a backup path, and the workflow is gone in `list_inventory`;
    - `restore_backup` brings it back on a development node.
-8. **US7**: `administer_users setPassword` for a test user with `secretEntry`. Expected:
+8. **US7**: `administer_users setPassword` for the test user `l22smoke` with `secretEntry`. Expected:
    - the result has no password;
    - `ps -ef` during the call shows no entry value;
    - the audit record names the entry.

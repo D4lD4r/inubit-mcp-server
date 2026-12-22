@@ -1,7 +1,7 @@
 # Tasks: Full Coverage of the StartCLI and REST Interfaces
 
 **Input**: Design documents from `specs/022-full-interface-coverage/`: spec, plan, research
-D-1…D-27 and L-1…L-21, data-model, `contracts/mcp-tools-delta.md`,
+D-1…D-34 and L-1…L-36, `live-checks.md`, data-model, `contracts/mcp-tools-delta.md`,
 `contracts/configuration-delta.md`, `contracts/coverage-list.md`, quickstart, reviews/.
 
 ## Conventions
@@ -64,6 +64,47 @@ The implementer stops at a gate and reports what is needed.
 - The PR is merged after green CI, then this branch is rebased onto `main` before the next phase.
 - Phases 1 and 2 ship with the US1 PR.
 - Feature 021 must be merged first.
+
+**Mandates** (plan.md "Mandates"): from Phase 7 on, a PR is one mandate, not one story. A = T067–T074,
+B = T075–T078a, C = T079–T081c, D = T082–T086, E = T087–T091 (with T087a, the former T093), F = T092–T098b, G = T099–T100c,
+H = T101–T102b, I = T054a, T066a, T103, T103b–T103d, J = T103a, T046b, T046c, T104–T107. The tasks T067–T102 were
+rewritten and renumbered on 2026-12-22 for the revised spec of US5 to US7; earlier reviews use the old
+numbers.
+
+**Recipes** (from Phase 7 on; a task that names a recipe changes all its files):
+- **Port recipe**: the port in `domain/port/`, `domain/port/Gateway.java`, `adapter/PortSet.java` (with a
+  refusing default for port sets without the adapter), `domain/port/GatewayFactory.java`,
+  `adapter/AdapterGatewayFactory.java`, `adapter/V81PortSet.java`, `adapter/V81Gateway.java`,
+  `adapter/RefusingPorts.java`, `adapter/StaleReportingPorts.java`, `adapter/cli/v61/V61PortSet.java`,
+  `adapter/cli/v74/V74PortSet.java`, `Wiring.java`; tests `WiringAuditTest`, `StaleReportingPortsTest`,
+  `RefusingPortsTest`, `AdapterGatewayFactoryTest`, `domain/port/PortsTest`. INUBIT 6.1 and 7.4 get the refusing
+  default.
+- **Capability recipe**: `domain/model/Capability.java`, `domain/model/CapabilityMatrix.java` ("not yet
+  verified"), `application/NodeOverview.java`, `application/VersionGate.java` (the way out in a refusal),
+  `config/ConfigSummary.java`, `list_nodes.output.json`; tests `CapabilityMatrixTest`, `ListNodesToolTest`,
+  `domain/model/WritePermitTest` (the exact list of write capabilities), `CapabilityExtensionTest`,
+  `VersionGateTest`, `VersionLineRegressionTest`, `V74RefusalTest`, `ConfigSummaryTest`, `MainTest`. A capability
+  whose state changes later (delivery, 9.0) changes the same tests.
+- **Tool recipe**: `src/main/resources/schemas/<tool>.{input,output}.json`, `ToolHints.destructive`,
+  `application/ActionCatalog.java`, `Wiring.java`; tests `ToolHintsTest`, `ToolAnnouncementTest`,
+  `SchemaResourcesTest`, `InterfaceCoverageCheckTest`, `application/WriteRaceToolsTest`,
+  `application/ChangeToolsProductionRefusalTest` (write off, production, area off per action: FR-014,
+  FR-015, SC-003, SC-004); a new tool also changes the fixed counts and lists: `architecture/TemplateGrammarTest`
+  (number of schema files), `MainTest`, `mcp/ProcessControlToolsTest`, `mcp/TerminologyRenderingTest`, and the
+  number of tools in `docs/tools.md` with its seven tests `config/ServerLogDocsTest`, `config/QueueEntryDocsTest`,
+  `config/NodeToolsDocsTest`, `mcp/tools/ArchiveToolReferenceTest`, `mcp/tools/DevelopmentToolsReferenceTest`,
+  `mcp/tools/KnowledgeToolsReferenceTest`, `mcp/tools/ArtifactToolsReferenceTest`; test doubles go to
+  `application/Fake*.java`; description, typed input and result shape as in `contracts/` (FR-007).
+- **Refusal rule** (D-29; T071, T080, T083, T088, T095, T100, T102a): the adapter or runner turns the refusal texts its live
+  set recorded into `InubitRefusal`; any other error text stays `UNEXPECTED_RESPONSE`. A runner that adds the node to an
+  error (`failed(e.error())`) keeps the type: it uses `InubitRefusal.withNode`, never a new `ToolErrorException`. One test
+  per text calls the port method and checks the type `InubitRefusal`, the node and the masked text.
+- **Delivery recipe**: the contract test on the recorded fixtures; their description in
+  `src/test/resources/fixtures/v8_1/cli/README.md` (9.0: `fixtures/v9_0/README.md` and `NOT_RECORDABLE.txt`); the rows of
+  `src/main/resources/coverage/interface-coverage.tsv` to `reachable` (FR-025), `covered` or `excluded`, with
+  `waits` where a row stays `planned`; `docs/interface-coverage.md` (generated); `CapabilityMatrix`;
+  `docs/tools.md`, `docs/setup.md`, `docs/research/inubit-interfaces.md`, `docs/backlog.md` (feature 022
+  entry), `CHANGELOG.md`; the validation record of `quickstart.md`; `reviews/implementation.md`.
 
 **Reviews**: each task goes through the implementer → reviewer loop
 (`d4ld4r-speckit-duo:implement`). After each phase there is a code review of the phase diff.
@@ -801,9 +842,8 @@ offered).
   `covered:find_processes`, which admits `userColumn` on 9.0 through T045's `admitOption`
   without a code change; `fetchXSLT1.0` per T039a and T046d), `MODEL_DETAILS` on 9.0,
   catalogue entries, and `9.0-followup` removed from every US3 `waits` value.
-- [ ] T046b [LIVE] [OWNER] [US3] `metadata` (`GET /process/metadata/{name}`), only if L-19
-  records a working form (owner approval of the recording as usual); otherwise the fallback in
-  T104 applies:
+- [ ] T046b [US3] `metadata` (`GET /process/metadata/{name}`) [BLOCKED: T103a], only if L-19
+  records a working form in LS-9; otherwise the fallback in `live-checks.md` applies:
   - neutralized fixtures `fixtures/{v8_1,v9_0}/rest/admin-model-metadata*` with planted secrets;
   - `adapter/rest/v81/ProcessMetadataParser.java` and the record `ProcessMetadata` per the
     recorded shape (masked by D-19); `RestEndpoint` + `GET /process/metadata/{name}`;
@@ -813,31 +853,21 @@ offered).
   - Failing tests first: `ProcessMetadataParserTest`, `ModelDetailServiceTest`,
     `ReadModelDetailsToolTest` (enum), `ModelDetailsSecretLeakTest` (planted metadata values),
     the contract test of the version recorded.
-- [ ] T046c [LIVE] [OWNER] [US3] `checkIsConnector` (`GET /isconnector?…type=validateWorkflow`),
-  only if L-20 records a working authentication and answer (owner approval of the recording as
-  usual); otherwise the fallback in T104 applies:
+- [ ] T046c [US3] `checkIsConnector` (`GET /isconnector?…type=validateWorkflow`) [BLOCKED: T079],
+  only if L-20 records a working authentication and answer in LS-2; otherwise the fallback in
+  `live-checks.md` applies:
   - neutralized fixtures `fixtures/{v8_1,v9_0}/rest/admin-model-isconnector*`;
-  - the credential form L-20 found (configuration, if any, per `contracts/configuration-delta.md`),
+  - the login L-20 found, one the profile already holds (no new configuration key),
     `adapter/rest/v81/IsConnectorCheckParser.java` and the record `IsConnectorCheck` (message
     masked, ≤ 2,000 characters); `RestEndpoint` + `GET /isconnector`;
     `ModelDetailPort.checkIsConnector`; the action `checkIsConnector` (`workflow`, `module`) in
     the schemas and `ModelDetailService`;
-  - the row flipped to `reachable:read_model_details/checkIsConnector` with its `waits` cleared;
-    T079 (L-14) uses the same authentication.
+  - the row flipped to `reachable:read_model_details/checkIsConnector` with its `waits` cleared.
   - Failing tests first: `IsConnectorCheckParserTest`, adapter test (the authentication sent),
     `ModelDetailServiceTest`, `ReadModelDetailsToolTest` (enum), `ModelDetailsSecretLeakTest`
     (planted message and credential), the contract test.
-- [ ] T046d [OWNER] [US3] `xslt10Report` on 9.0, only if T039a (L-7 on 9.0) shows that
-  `fetchXSLT1.0` exists and writes its file where the MCP server can read it, and the owner
-  decides to offer it; otherwise its 9.0 rows are excluded in T046a with the reasons named in
-  T039a:
-  - neutralized fixtures `fixtures/v9_0/cli/admin-model-fetchxslt*` with `.origin`;
-  - `CliCommand` `fetchXSLT1.0 -ef <file>` (the file name generated by the server);
-    `CliExportRunner.fetchXslt10Report`; `content: xslt10Report` in
-    `export_archives.input.json` (no further field), offered on 9.0 only through its row;
-  - the 9.0 rows flipped to `reachable:export_archives/xslt10Report`.
-  - Failing tests first: `CliCommandTest`, `ExportArchivesContentTest` (the report file, folder
-    rules, production opt-in), `ModelDetailsSecretLeakTest`, the 9.0 contract test.
+- [X] T046d [US3] `xslt10Report` on 9.0: closed as not applicable (2026-12-22). T039a found that
+  `fetchXSLT1.0` does not exist on 9.0.10; its rows are `excluded:command not found` on both versions.
 - [X] T047a [US3] Docs and PR for 9.0 (after T046a and, where it applies, T046d):
   - `docs/tools.md`, `CHANGELOG.md`, coverage page;
   - `docs/research/inubit-interfaces.md`: the 9.0 facts of T039a (module detail form, library
@@ -1074,523 +1104,557 @@ enabled, executes only with the code and leaves audit records (US4 AS1–AS14).
   - the Versions line of `docs/tools.md` `operate_server`;
   - `9.0-followup` removed from the `waits` of the operate rows.
 
-## Phase 7: User Story 5 – Transfer and repair run-time data (P3)
+## Phase 7: User Story 5 – Transfer and repair run-time data (P3) — mandate A
 
 **Goal**: `transfer_runtime_data` exports (a change), validates, imports, lists, resumes and
 deletes blocked processes; the archives stay on the INUBIT hosts (US5, FR-016a).
 
-**Independent test**: with a fake StartCLI, the export needs write enablement, the opt-in and the
-code, and names the operation id and host; the reads need only the opt-in (US5 AS1–AS7).
+**Independent test**: with a fake StartCLI, an export names the archive and returns the operation id
+and the host; an import names an archive of the backup folder and returns the operation id; every
+change needs the confirmation (US5 AS1–AS13).
 
 - [ ] T067 [US5] `administration` configuration (D-9, `contracts/configuration-delta.md`):
-  - `config/AdministrationConfig.java` with `objects`, `libraries`, `settings`, `users`,
-    `runtimeData` (strict booleans, "default false"), on `GroupConfig` only;
-  - `Defaults`;
-  - `ConfigLoader` strict booleans;
-  - `ConfigValidator`: a warning per area on a production group; an error when an area other than
-    `runtimeData` is on but no node of the group has write enabled; a warning for `runtimeData` in
-    that case;
-  - `ConfigSummary` line `administration: …`;
-  - `EffectiveNodeConfig.administration().enabled(Area)` replaces the T049 stub;
-  - `list_nodes` shows `administration` per node.
+  - `config/AdministrationConfig.java` with the five areas, on `config/GroupConfig.java` only;
+    `config/Defaults.java`, strict booleans in `config/ConfigLoader.java`, warnings and errors in
+    `config/ConfigValidator.java`, the line in `config/ConfigSummary.java`;
+  - `EffectiveNodeConfig.administration()` replaces the T049 stub;
+  - `mcp/tools/ListNodesTool.java`, `application/NodeOverview.java` and `list_nodes.output.json`
+    show `administration` per node.
+  - An area whose tool is not delivered yet is accepted and has no effect; `docs/setup.md` names
+    the delivered ones.
   - Failing tests first: `ConfigLoaderTest`, `ConfigValidatorTest`, `EffectiveNodeConfigTest`,
     `ConfigSummaryTest`, `ListNodesToolTest` (a node-level key is an error; `"yes"` is an error).
-- [ ] T068 [P] [US5] `domain/model/ExportCondition.java` and `ExportFilter.java` (D-5):
-  - `column` must match `^[A-Za-z][A-Za-z0-9_]{0,63}$`;
-  - a value must match `^[^'(),\u0000-\u001F\u007F]{1,200}$`;
-  - an `in` list holds 1–50 values; there are 1–10 conditions;
-  - `render()` gives `c=v AND c in (a, b)`.
-  - Failing tests first: `ExportFilterTest.java` (each rejected character, limits, rendering).
-- [ ] T069 [LIVE-W] [OWNER] [US5] L-9 and L-10 on the 8.1 test server, with approval and test processes
-  only:
-  - `process export test-<date>.zip --filterExpression '<testcol>=<value>'`, with the answer
-    recorded;
-  - `process listBlocked <op>`;
-  - `process validateExport` with the bare name and with the reported absolute path;
-  - `process import` on a second test server, or the same one if only one exists;
-  - `process resume <op>`, `process deleteBlocked <op>`;
-  - whether the match count can be read before the export (L-9).
+- [ ] T068 [US5] Unknown outcome (D-29; edge case "gets no answer in time", FR-023, FR-024):
+  - `UNKNOWN` in `domain/model/ChangeOutcome.java` and `domain/model/AuditOutcome.java`;
+    `ChangeAudit.Call.unknown(text)` closes a `PENDING` record;
+  - `domain/model/InubitRefusal.java`: a recorded refusal by INUBIT, a `ToolErrorException` of its own type (D-29);
+    `withNode` and `withWarnings` return an `InubitRefusal` again;
+  - `application/SendFailure.java` decides `FAILED` or `UNKNOWN` from the type of the error, then from its code (table in
+    D-29);
+  - `adapter/rest/InubitHttpClient.java` marks a connection that was never opened, so it is
+    `FAILED`, not `UNKNOWN`;
+  - `operate_server`, `manage_tags` and their schemas stay unchanged (SC-009);
+  - `WAITS_ITEM` in `domain/model/CoverageEntry.java` admits `L-1` … `L-36`.
+  - Failing tests first: `SendFailureTest` (every `ErrorCode` has a decision; `UNEXPECTED_RESPONSE` as
+    `InubitRefusal` → `FAILED`, plain → `UNKNOWN`), `domain/model/InubitRefusalTest` (type, details and code after
+    `withNode` and `withWarnings`), `ChangeAuditTest`,
+    `ChangeRecordsTest` (data-model.md `ChangeResult.outcome`), `InterfaceCoverageTest`,
+    `InubitHttpClientTest` (refused connection against timeout after sending).
+- [ ] T069 [LIVE-W] [OWNER] [US5] Live set LS-1 (`live-checks.md`): L-9, L-10, L-22, L-23. Neutralize
+  into `src/test/resources/fixtures/v8_1/cli/admin-runtime-*`; write the answers into `research.md`.
+- [ ] T070 [US5] Export filter and `process` forms (D-4, D-5, FR-020) [BLOCKED: T069]:
+  - `domain/model/ExportCondition.java` and `ExportFilter.java` per data-model.md
+    `ExportCondition.column`, `ExportCondition.equals`, `ExportCondition.in` and
+    `ExportFilter.conditions`; `render()` gives `c=v AND c in (a, b)`;
+  - `adapter/cli/CliCommand.java`: `process export <fileName> [--excludeModel] --filterExpression
+    '<rendered>'`, `import <fileName>`, `validateExport <fileName>`,
+    `listBlocked|resume|deleteBlocked <uuid>`; an export without `--filterExpression` cannot be
+    built; `--filterProcessIds` and `inFile` are never admitted.
+  - Failing tests first: `ExportFilterTest` (each rejected character, limits, rendering),
+    `CliCommandTest`.
+- [ ] T071 [US5] Adapter and port:
+  - `adapter/cli/admin/CliRuntimeTransferRunner.java` (export and import bounded by
+    `cliExportTimeout`) with `RuntimeExportAnswerParser`, `RuntimeImportAnswerParser`,
+    `BlockedListParser`, `ValidateExportParser` per data-model.md `RuntimeExport.operationId`,
+    `RuntimeExport.archivePath`, `RuntimeImport.operationId`, `ArchiveValidation.problems`; an answer
+    without a readable operation id is a result of its own, not a parse error;
+  - `domain/port/RuntimeTransferPort.java`, `adapter/V81RuntimeTransferAdapter.java`, port recipe;
+    capability recipe with
+    `RUNTIME_TRANSFER`.
+  - Failing tests first: parser and runner tests on the T069 fixtures, `CapabilityMatrixTest`; leak
+    check.
+- [ ] T072 [US5] Reads: `application/RuntimeReadGuard.java` and the read half of
+  `application/RuntimeTransferService.java`:
+  - `validate` and `listBlocked` need the `runtimeData` opt-in, not the write enablement, and are
+    audited (FR-016a); if L-10 showed that the validation changes the server, it goes through
+    `ChangeGuard` instead;
+  - an archive INUBIT does not find is an error naming the file and the host (AS4);
+  - an unknown id or an empty list gives "this server reports no blocked processes for that id"
+    (AS10).
+  - Failing tests first: `RuntimeReadGuardTest`, `RuntimeTransferReadTest` (AS3, AS5, AS10; without
+    the opt-in refused; without write enablement allowed).
+- [ ] T072a [US5] Changes: the change half of `application/RuntimeTransferService.java`, through
+  `ChangeGuard` with `Area.RUNTIME_DATA`, always with a server code:
+  - `export`: `conditions` missing or empty → refused with the reason of AS11; `excludeModel`
+    missing → refused as incomplete (AS12); both before any call to INUBIT;
+  - the export preview: conditions, count or "unknown" (L-9), blocking sentence, model data, existing
+    archive name (L-23), lost-answer text (AS1, AS12, AS13); the confirmation is bound to file name,
+    conditions and `excludeModel`, and to the count where it is known (FR-017);
+  - the import preview: file, server, blocked until resumed, file not visible, lost-answer text
+    (AS4, AS13);
+  - `resume` and `deleteBlocked`: number and up to 50 ids, re-read before sending, more than 10,000
+    → count only; the warnings about the other system (AS6–AS9); nothing blocked →
+    `NOTHING_TO_DO` (AS10);
+  - the answer `Response.Completed` with `runtimeExport` or `runtimeImport` beside `result` (data-model.md
+    "RuntimeTransfer results"); `ChangeResult` is not changed;
+  - a lost answer or an unreadable id → `UNKNOWN` with the text of AS13 in result and audit; never
+    sent again; a known operation id is in the audit record (FR-023);
+  - lock keys `node|RUNTIME_DATA|<operationId>`, `…|export:<fileName>`, `…|import:<fileName>`.
+  - Failing tests first: `RuntimeTransferServiceTest` (one test per scenario AS1, AS2, AS4,
+    AS6–AS13; the two fields for `EXECUTED`, `UNKNOWN` and `FAILED`; changed blocked set → `CONFLICT`; second call on the same key →
+    `PRECONDITION_FAILED`).
+- [ ] T073 [US5] Tool `mcp/tools/TransferRuntimeDataTool.java`, tool recipe; announced when some group
+  has `administration.runtimeData`. The description names the order of steps, that the archive stays on
+  the INUBIT hosts, the behaviour for an existing archive name and the way to find a lost id.
+  - Failing tests first: `TransferRuntimeDataToolTest` (also the output schema: preview, change result with and without
+    `runtimeExport` or `runtimeImport`, `validation`, `page`), the tests of the tool recipe,
+    `security/RuntimeTransferSecretLeakTest`.
+- [ ] T074 [US5] Delivery recipe for US5: `adapter/RuntimeTransferV81ContractTest.java`; `docs/setup.md`
+  (`administration.runtimeData`); `delivered-stories` + US5. Then open the PR.
 
-  Neutralize into `fixtures/v8_1/cli/admin-runtime-*`.
-- [ ] T070 [US5] `CliCommand` `process` forms:
-  - `export <fileName> [--excludeModel] [--filterExpression '<rendered>']`, with the file name
-    pattern `^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.zip$`;
-  - `import <path>`, `validateExport <path>`, where `<path>` is the reported absolute path (from
-    an earlier export answer of that server) or the bare name per T069;
-  - `listBlocked|resume|deleteBlocked <uuid>`.
-  - `--filterProcessIds` and `inFile` are never admitted.
-  - Failing tests first in `CliCommandTest.java`.
-- [ ] T071 [US5] `adapter/cli/admin/CliRuntimeTransferRunner.java` (bounded by `cliExportTimeout`),
-  with parsers:
-  - `RuntimeExportAnswerParser` (`The export file is located at: …`, `Operation ID is: …`, the
-    host);
-  - `BlockedListParser` (paged);
-  - `ValidateExportParser` (accepted, problems ≤ 50 × 500 characters);
-  - `RuntimeImportAnswerParser`.
+## Phase 8: User Story 6 – Administer objects, libraries and settings (P3) — mandates B to E
 
-  Also `domain/port/RuntimeTransferPort.java` and the `Gateway`/`PortSet` set. A per-server record
-  of exported paths (`application/RuntimeExportPaths`, in memory) maps names to reported paths.
-  - adds the capability `RUNTIME_TRANSFER` the way T011 added `SERVER_SETTINGS` (label, matrix "not yet
-    verified", `NodeOverview`, `list_nodes` enum), with `CapabilityMatrixTest` and `ListNodesToolTest`;
-  - Failing tests first: parser and runner tests; leak check.
-- [ ] T072 [US5] `application/RuntimeReadGuard.java` and `application/RuntimeTransferService.java`:
-  - `validate` and `listBlocked` need the `runtimeData` opt-in only, and are audited;
-  - `export`, `import`, `resume` and `deleteBlocked` go through `ChangeGuard` with
-    `Area.RUNTIME_DATA` and always use a server code;
-  - the export preview carries the filter, the count if T069 found a way to read it, and the
-    blocking sentence;
-  - `resume`/`deleteBlocked` previews list the blocked ids, re-read before sending (FR-017).
-  - lock key `node|RUNTIME_DATA|<operationId>` (export: `node|RUNTIME_DATA|export:<fileName>`);
-    a second call on the same key gives `PRECONDITION_FAILED` (test);
-  - Failing tests first: `RuntimeTransferServiceTest.java`:
-    - AS1–AS7;
-    - production without opt-in;
-    - reads without write enablement allowed but without the opt-in refused;
-    - a changed blocked set → `CONFLICT`.
-- [ ] T073 [US5] Tool `mcp/tools/TransferRuntimeDataTool.java`:
-  - schemas `transfer_runtime_data.{input,output}.json`;
-  - destructive;
-  - announced when some group has `administration.runtimeData`;
-  - the description says the archive stays on the INUBIT hosts and the operator moves it, and
-    gives the order of steps.
-  - Failing tests first: `TransferRuntimeDataToolTest.java`, `ToolAnnouncementTest`,
-    `WriteRaceToolsTest` +1, the tool's actions added to `ChangeToolsProductionRefusalTest`,
-    `security/RuntimeTransferSecretLeakTest.java`.
-- [ ] T074 [US5] Contracts, flips, docs and PR [BLOCKED: T069]:
-  - `RuntimeTransferV81ContractTest.java`;
-  - rows, matrix, docs page;
-  - `docs/tools.md` section;
-  - `docs/setup.md` (`administration.runtimeData`);
-  - `docs/research/inubit-interfaces.md`;
-  - `CHANGELOG.md`;
-  - `delivered-stories` + US5, with `waits` set on every US5 row still `planned`.
-
-  Then open the US5 PR.
-
-## Phase 8: User Story 6 – Administer objects, libraries and settings (P3)
-
-**Goal**: `administer_objects` (objects and libraries areas) and `change_server_settings`
-(settings area), with uploads from configured folders, named secret entries and backups before
-every delete, rename or replace (US6).
+**Goal**: `administer_objects` (areas objects and libraries) and `change_server_settings` (area
+settings), with uploads from configured folders, named secret entries and a backup before every
+delete, rename or replace of an object INUBIT can export (US6).
 
 **Independent test**: with fakes, each change is refused without its area, previews what it
-changes, takes a backup where INUBIT can export the object, and sends nothing when the backup
-fails (US6 AS1–AS17).
+changes, and where INUBIT can export the object a backup exists before the change (US6 AS1–AS21).
 
-### Shared inputs from outside the conversation
+### Mandate B – shared inputs from outside the conversation (no tool)
 
-- [ ] T075 [P] [US6] `config/UploadsConfig.java` (D-9) on `ProfileConfig`:
-  - `folders` ("empty → uploads off; absolute, existing, no symbolic link"), checked at start and
-    not inside `~/.inubit-mcp`;
-  - `maxBytes` per type with the defaults license 1 MiB, keystore 1 MiB, userImport 10 MiB,
-    ediRules 50 MiB, metadataImport 50 MiB, isConnectorInput 50 MiB, library 200 MiB; each value
-    1 KiB … 4 GiB; written as `<n>KiB|MiB|GiB` or bytes;
-  - `ConfigSummary` line.
-  - Failing tests first: `UploadsConfigTest.java`, `ConfigValidatorTest`, `ConfigSummaryTest`.
-- [ ] T076 [US6] `application/UploadFiles.java` and `UploadFile` (D-11):
-  - `open(Path, UploadType)` checks, in order:
-    1. the path is absolute;
-    2. with `NOFOLLOW_LINKS`, a regular file and no symbolic link in any path element;
-    3. its real path is inside a configured folder;
-    4. its size is ≤ the type's limit;
-  - while checking it computes SHA-256 from the same open channel, then rewinds for sending (REST
-    uploads stream from this channel);
-  - `privateCopy()` for StartCLI uploads: copies the checked bytes from the open channel into an
-    owner-only directory (`OwnerOnlyFolders`), file `rw-------`, verifies the copy's SHA-256
-    against the check, returns `PrivateUploadCopy(path, sha256)`, and deletes it when the call
-    ends and on shutdown;
-  - folders empty → `NOT_CONFIGURED` naming `uploads.folders`; every other failure →
-    `INVALID_INPUT` naming the rule.
-  - Failing tests first: `UploadFilesTest.java`:
-    - link, linked parent, directory, outside the folder, too large, empty folders;
-    - a file swapped after `open` still sends the checked content (POSIX; skipped on Windows
-      with a reason);
-    - a file swapped after `open` and before `privateCopy()` gives a copy with the checked
-      content, or a refusal on a hash mismatch, never the swapped content;
-    - the copy is deleted after success, after failure and after an exception.
+- [ ] T075 [US6] `config/UploadsConfig.java` on `config/ProfileConfig.java` (D-9,
+  `contracts/configuration-delta.md`): `folders` and `maxBytes` with `Defaults`, `ConfigLoader`,
+  `ConfigValidator`, `ConfigSummary`.
+  - Failing tests first: `UploadsConfigTest`, `ConfigLoaderTest`, `ConfigValidatorTest`,
+    `ConfigSummaryTest`.
+- [ ] T076 [US6] `application/UploadFiles.java`, `UploadFile.java`, `UploadType.java`,
+  `PrivateUploadCopy.java` (D-11, FR-021):
+  - `UploadType` with the eight values and limit keys of data-model.md "UploadType";
+  - `open(Path, UploadType)` with the four checks in the order of D-11 and SHA-256 from the same
+    open channel; REST uploads stream from this channel;
+  - `privateCopy()` for StartCLI uploads: owner-only, hash verified, deleted when the call ends and
+    on shutdown;
+  - folders empty → `NOT_CONFIGURED`; every other failure → `INVALID_INPUT` naming the rule.
+  - Failing tests first: `UploadFilesTest`: link, linked parent, directory, outside the folder, too
+    large (one case per type and limit key), empty folders; a file swapped after `open` never reaches INUBIT (POSIX; skipped on
+    Windows with a reason); the copy is deleted after success, failure and exception.
 - [ ] T077 [US6] Named secret entries (D-10):
-  - `domain/model/SecretEntryName.java`: `^[A-Z][A-Z0-9_]{0,47}$`. A name equal to a login kind
-    (`USERNAME`, `PASSWORD`, `TRUSTSTORE_PASSWORD`, `E2E_USERNAME`, `E2E_PASSWORD`), or ending in
-    `_` plus one, is rejected.
-  - `config/CredentialNames.java` adds `<PREFIX>_<GROUP>_<NODE>_ENTRY_<NAME>`, then
-    `<PREFIX>_<GROUP>_ENTRY_<NAME>`, and `allLoginCandidates(ProfileConfig)`, the login names of
-    every group and node of the profile.
-  - `adapter/NodeSecrets.java` `entry(SecretEntryName, Duration bound)`, credential store only:
-    - a resolved name contained in `allLoginCandidates` is refused with `INVALID_INPUT`;
-    - on a node with an AWS Parameter Store source, `NOT_CONFIGURED` naming the credential store
-      as the requirement (research D-10; no `ParameterNames` change);
-    - the value is registered with `SecretScrubber` first.
-  - Missing or unreadable → `NOT_CONFIGURED` naming the entry and the source, never a value.
-  - Failing tests first:
-    - `SecretEntryNameTest.java` (reserved names and suffixes, e.g. `NODE1_PASSWORD`);
-    - `NodeSecretsEntryTest.java`:
-      - group `test` + node `entry-node1`, and group `test-entry` + node `node1`: no entry name
-        reaches either login entry;
-      - AWS node refused;
-      - missing entry;
-      - leak check.
-- [ ] T078 [US6] `InubitHttpClient` PUT, DELETE and multipart (D-8):
-  - from the T005 review: `get`, `post`, `put` and `delete` assert that `endpoint.method()` matches
-    the verb (an `IllegalArgumentException` otherwise), and the client tests that send GET to
-    `RestEndpoint.LOG` use a GET endpoint (e.g. `MODEL_EXPORT`) instead; rewrap the migrated calls
-    in `InubitHttpClientAcceptTest` evenly;
-  - `put(RestEndpoint, params, query, Body)`, `delete(...)`, `post` with JSON or an empty body;
-  - `adapter/rest/Multipart.java` streams file parts from `UploadFile`'s channel and adds field
-    parts; a secret field (`privateKeyPassword`) is never logged;
-  - a 200 answer whose `responsedata` holds an error text is mapped to `UNEXPECTED_RESPONSE` by
-    the adapter;
-  - the existing status mapping is reused.
-  - Failing tests first: `InubitHttpClientWriteTest.java` (WireMock multipart matching, streaming
-    of a 50 MiB generated file without loading it into the heap, 401/403/404/503 mapping, the
-    secret field not in a logback test appender).
+  - `domain/model/SecretEntryName.java` (reserved names and suffixes refused);
+  - `config/CredentialNames.java`: the `ENTRY` namespace and `allLoginCandidates(ProfileConfig)`;
+  - `adapter/NodeSecrets.java` `entry(SecretEntryName, Duration)` behind
+    `domain/port/SecretEntryPort.java`: credential store only, value registered with
+    `SecretScrubber` first; missing, unreadable or AWS node → `NOT_CONFIGURED` naming entry and
+    source, never a value.
+  - Failing tests first: `SecretEntryNameTest`; `NodeSecretsEntryTest` (group `test` + node
+    `entry-node1` and group `test-entry` + node `node1` never reach a login entry; AWS node; missing
+    entry; leak check).
+- [ ] T078 [US6] `adapter/rest/InubitHttpClient.java` PUT, DELETE and multipart (D-8):
+  - `put`, `delete`, `post` with a body; each verb method asserts `endpoint.method()` (T005
+    review; the tests that send GET to `RestEndpoint.LOG` use `MODEL_EXPORT`);
+  - `adapter/rest/Multipart.java` streams file parts from an open channel and adds field parts; a
+    secret field is never logged;
+  - `adapter/rest/ResponseData.java` reads a 200 answer with an error text in `responsedata` for the adapters: a text in the
+    recorded refusals the adapter passes → `InubitRefusal` (T068), any other error text → `UNEXPECTED_RESPONSE` (D-8,
+    D-29). The lists are filled by the mandates that record them.
+  - Failing tests first: `ResponseDataTest` (no error text; a listed refusal; an unknown error text; an empty list),
+    `InubitHttpClientWriteTest` (WireMock multipart matching; a generated 50 MiB
+    file streamed without loading it; 401/403/404/503; secret field not in the log).
+- [ ] T078a [US6] `docs/setup.md` (`uploads`, secret entries, none on AWS nodes), `SECURITY.md`,
+  `docs/backlog.md` ("Secret entries for nodes with an AWS Parameter Store source"), `CHANGELOG.md`; the
+  texts say that the first tool using them comes with the next mandate. Then open the PR.
 
-### Live checks for US6
+### Mandate C – objects
 
-- [ ] T079 [LIVE-W] [OWNER] [US6] L-11 (write), L-14, L-16, L-21 and the recordings of the US6
-  changes on the 8.1 test server, each approved, against throw-away fictitious objects:
-  - `DELETE /diagrams/{n}` and `…/version/{v}`, `DELETE /modules?moduleName=` and
-    `…/{id}/version/{v}`, `DELETE /repository`;
-  - `rename --renameWorkflow|--renameModule|--renameMetadata|--renameFile|--renameDirectory`
-    (are references updated?);
-  - `import --importMetadata`;
-  - `PUT /libraries`, then `library --list --type driver|plugin` with the uploaded test driver
-    and plug-in present (L-21: the row format), then `DELETE /libraries/{n}`,
-    `library --deleteAll --type plugin` (only a test plug-in present);
-  - `plugin --register|--deregister` (usage text first);
-  - `PUT /edirules`;
-  - `PUT /keys` (test keystore, test module);
-  - `threads setNumberOfWorkflowThreads` and `privilegedWorkflows setThreadsPercentage` (set back
-    afterwards);
-  - `dbconnectiontolerance set` (usage, ranges);
-  - `PUT /configurations` (one harmless value, set back; partial document accepted?);
-  - `PUT /license` only if a test license file exists;
-  - `POST /isconnector` (L-14), with the authentication L-20 found (T039: the profile's REST
-    login gets `401` on `/isconnector`);
-  - `--backupFile`/`--backupRepository` usage text (L-16).
+- [ ] T079 [LIVE-W] [OWNER] [US6] Live set LS-2 (`live-checks.md`): L-11 (deletes), L-14, L-20, L-24, into
+  `src/test/resources/fixtures/v8_1/{cli,rest}/admin-objects-*`, `…/rest/admin-model-isconnector*` and
+  `research.md`.
+- [ ] T080 [US6] Forms, adapter and port [BLOCKED: T079]:
+  - `domain/model/RenameRequest.java` with the rule per `kind` (data-model.md `RenameRequest.name`,
+    `RenameRequest.newName`); `CliCommand`: `rename --rename<Kind> <old> --renameTo <new>` (for files and
+    directories the old value is the full path, the new one a name without a path), `import --importMetadata --importFile <path>` with a `PrivateUploadCopy`
+    path only;
+  - `adapter/rest/RestEndpoint.java` and `adapter/rest/v81/V81ObjectAdministrationAdapter.java` for the
+    deletes and, if L-14 succeeded, `POST /isconnector`;
+  - `adapter/cli/admin/CliObjectRunner.java`; `domain/port/ObjectAdministrationPort.java`, port
+    recipe; capability recipe with `OBJECT_ADMINISTRATION`.
+  - Failing tests first: `RenameRequestTest` (each kind: accepted and rejected `name`; a path for a workflow, a
+    name for a file; `newName` with `/`, `.`, `..`, a leading `-`), `CliCommandTest`, `RestEndpointTest`, adapter
+    and runner tests.
+- [ ] T081 [US6] `application/AdministrationBackups.java` (D-15): the backup before every delete,
+  rename or replace; on failure nothing is sent. `application/ImportService.java` `restore` accepts an
+  `ADMINISTRATION` manifest only on development nodes and only for `WORKFLOW` and `MODULE`.
+  - Failing tests first: `AdministrationBackupsTest` (each object kind; failure → nothing sent),
+    `RestoreBackupAdministrationTest`.
+- [ ] T081a [US6] `application/ObjectAdministrationService.java`, `Area.OBJECTS` (D-24):
+  - `deleteWorkflow`, `deleteModule` with exactly one of `version` or `allVersions: true`; neither or
+    both → `INVALID_INPUT` (AS2, AS17). The first, the latest and an active version are refused before
+    any call, as the vendor documents; a server older than 8.1.6 → `UNSUPPORTED_VERSION`;
+  - the delete preview: owner, versions, tags, active flag; for an active workflow the stop sentence and
+    the number of running processes from `ProcessQueryPort`, or why it cannot be read (AS2); for a
+    module the workflows that use it (AS17);
+  - `deleteRepositoryPath` with the file count of a directory (AS16); `rename` with old and new name
+    and the referencing objects (AS9); `importMetadata` with the metadata it replaces (AS12);
+  - `startIsConnector` only if its row is `reachable`; the preview names workflow, owner, connector,
+    file, size and checksum, and says that the workflow runs at once and cannot be undone (AS10);
+  - each call admitted with the entries of its variant; lock key `node|OBJECTS|<kind>:<name>`; re-read
+    after each change; a metadata import without readable protocol is judged by the re-read, reusing
+    `RawOutputReport` (FR-024).
+  - Failing tests first: `ObjectAdministrationServiceTest` (AS1, AS2, AS9, AS10, AS12, AS16, AS17;
+    backup failure; unknown outcome; second call on the same object).
+- [ ] T081b [US6] Tool `mcp/tools/AdministerObjectsTool.java` with the objects actions, tool recipe;
+  announced when some group has `objects` or `libraries` (until T086 only `objects`).
+  - Failing tests first: `AdministerObjectsToolTest`, the tests of the tool recipe,
+    `security/AdministrationSecretLeakTest`.
+- [ ] T081c [US6] Delivery recipe for the objects area: `adapter/ObjectsV81ContractTest.java`; the rows
+  `delete --deleteWorkflow|--deleteModule` and `DELETE /modules/{id}` → `covered:administer_objects`;
+  `docs/setup.md` (`administration.objects`). Then open the PR.
 
-  Neutralize into `fixtures/v8_1/{cli,rest}/admin-objects-*`, `admin-libraries-*`,
-  `admin-settings-change-*`.
+### Mandate D – libraries
 
-### administer_objects
+- [ ] T082 [LIVE-W] [OWNER] [US6] Live set LS-3: L-21, L-25, into
+  `src/test/resources/fixtures/v8_1/{cli,rest}/admin-libraries-*` and `research.md`.
+- [ ] T083 [US6] Forms, adapter and port [BLOCKED: T082]:
+  - `domain/model/AdministrationInputs.java`: the rules of data-model.md "Inputs of US6 and US7" for the
+    fields of the libraries area (`name` for `deleteLibrary`, `pluginName`, `pluginGroup`, `serverClass`,
+    `clientClass`, `ruleFileName`, `alias`, `propertyName`, `module`, `owner`);
+  - `CliCommand`: `library --deleteAll --type driver|plugin`, `plugin --register|--deregister` with the
+    recorded options; `--icon` is not offered (a path on the INUBIT or StartCLI host; row
+    `excluded`);
+  - `adapter/rest/v81/V81LibraryAdministrationAdapter.java`: `PUT /libraries`,
+    `DELETE /libraries/{name}`, `PUT /edirules`, `PUT /keys`; `RestEndpoint` values;
+  - `adapter/cli/admin/CliLibraryRunner.java` change methods;
+    `domain/port/LibraryAdministrationPort.java`, port recipe; the capability is
+    `OBJECT_ADMINISTRATION`;
+  - `adapter/cli/admin/LibraryListParser.java` follows the recorded rows; `rowFormatVerified` becomes
+    `true` if L-21 was answered.
+  - Failing tests first: `AdministrationInputsTest` (each field: accepted, rejected, limit),
+    `CliCommandTest`, adapter tests, `CliLibraryRunnerTest`, `LibraryListParserTest`; leak check (key
+    password).
+- [ ] T084 [US6] `application/LibraryAdministrationService.java`, `Area.LIBRARIES`, libraries:
+  - `uploadLibrary`: name, type, size, SHA-256, whether a file of that name exists, that it is replaced
+    without a backup, or that the list cannot show it (AS3);
+  - `deleteLibrary`: file, type, no backup; a file not in the list is refused; not offered while L-21
+    is open (AS20);
+  - `deleteAllLibraries`: every file, the confirmation bound to that list; while L-21 is open the
+    count only, with the sentence of AS4;
+  - `restartNeeded` per T082; lock keys `node|LIBRARIES|<name>`, `…|*:<type>`.
+  - Failing tests first: `LibraryAdministrationServiceTest` (AS3, AS4 in both forms, AS20; the
+    objects opt-in alone does not admit it; changed list → `CONFLICT`; unknown outcome).
+- [ ] T085 [US6] The same service, plug-ins, EDI rules and keys:
+  - every field checked by `AdministrationInputs` before the preview and before any call (FR-020);
+  - `registerPlugin`, `deregisterPlugin` with the re-read list (AS14);
+  - `deployEdiRules`: repository path, existing file backed up first (AS15);
+  - `deployKeys`: module, owner, alias, module backed up first, key password from `secretEntry`
+    (AS8, FR-022).
+  - Failing tests first: `LibraryAdministrationServiceTest` (AS8, AS14, AS15; backup failure →
+    nothing sent); leak check (key password, keystore content).
+- [ ] T086 [US6] `AdministerObjectsTool` gains the libraries actions (schemas, description, tests of the
+  tool recipe); delivery recipe: `adapter/LibrariesV81ContractTest.java`; the rows
+  `library --upload|--delete` and `POST /edirules` → `covered:administer_objects`; `docs/setup.md`
+  (`administration.libraries`); `docs/tools.md` `read_model_details` if L-21 was answered. Then open
+  the PR.
 
-- [ ] T080 [US6] `CliCommand` object and library forms:
-  - `rename --renameWorkflow|--renameModule|--renameMetadata|--renameFile|--renameDirectory
-    <old> <new>`, with new names per `^[A-Za-z0-9_. -]{1,200}$`;
-  - `import --importMetadata <path>`, where the path is only ever a `PrivateUploadCopy` path
-    (T076), never the caller's path;
-  - `library --deleteAll --type driver|plugin`;
-  - `plugin --register|--deregister` with the vendor's arguments as found in T079.
-  - Failing tests first in `CliCommandTest.java`.
-- [ ] T081 [US6] Object administration adapter `adapter/rest/v81/V81ObjectAdministrationAdapter.java`:
-  - REST `DELETE /diagrams/{name}`, `/diagrams/{name}/version/{n}`, `DELETE /modules`
-    (`moduleName`), `/modules/{id}/version/{n}`, `DELETE /repository` (path query),
-    `POST /isconnector`;
-  - `adapter/cli/admin/CliObjectRunner.java` for rename and metadata import;
-  - `RestEndpoint` values;
-  - `domain/port/ObjectAdministrationPort.java` and the `Gateway`/`PortSet` set.
-  - adds the capability `OBJECT_ADMINISTRATION` the way T011 added `SERVER_SETTINGS` (label, matrix "not yet
-    verified", `NodeOverview`, `list_nodes` enum), with `CapabilityMatrixTest` and `ListNodesToolTest`;
-  - Failing tests first: adapter and runner tests.
-- [ ] T082 [US6] Library administration adapter `adapter/rest/v81/V81LibraryAdministrationAdapter.java`:
-  - `PUT /libraries` (multipart `libraryFile`, `libraryType` Driver|Plugin, `libraryFileName`);
-  - `DELETE /libraries/{name}`;
-  - `PUT /edirules` (`ruleFile`, `ruleFileName`);
-  - `PUT /keys` (`keystoreFile`, `owner`, `alias`, `privateKeyPassword` from the entry,
-    `propertyName`);
-  - `adapter/cli/admin/CliLibraryRunner.java` gets `deleteAll` and the plug-in commands.
-  - `OBJECT_ADMINISTRATION` (added in T081) covers the libraries area too;
-  - Failing tests first: adapter tests; leak check (key password).
-- [ ] T083 [US6] Administration backups (D-15; after T053):
-  - `application/AdministrationBackups.java` takes the backup before every delete, rename or
-    replace:
-    - workflow and module through `CliExportRunner` with history;
-    - metadata through `export --exportMetadata` (the registry; for a rename limited to the
-      named entry with `--exportMetadataNames`, T039);
-    - repository path, EDI overwrite (only if the target file exists) and the module for a
-      keystore through `export --exportRepositoryPath` or the module export;
-  - on failure the change is not sent (`FAILED`, nothing sent).
-  - `application/ImportService.java` `restore`: accepts an `ADMINISTRATION` manifest only on
-    development nodes and only for `WORKFLOW` and `MODULE` contents; other kinds are refused with
-    the manifest path for a manual import. The node rules are unchanged.
-  - Failing tests first: `AdministrationBackupsTest.java`, `RestoreBackupAdministrationTest.java`
-    (development node restores; a non-development node is refused as today; no tag list
-    exists any more, research D-15, T055).
-- [ ] T084 [US6] `application/ObjectAdministrationService.java`, objects area (`Area.OBJECTS`):
-  - actions `deleteWorkflow`, `deleteModule` (with optional `version`), `deleteRepositoryPath`,
-    `rename`, `importMetadata`, `startIsConnector`;
-  - previews:
-    - owner, versions, tags, active flag and users of the object from the inventory port
-      (AS2, AS17);
-    - a repository directory's file count (AS16);
-    - rename: old and new name and the referencing objects (AS9);
-    - metadata import: the metadata it replaces (AS12);
-  - the backup before every delete, rename or import (T083), and nothing is sent if it fails;
-  - each call admitted with `VersionGate.admitCall` and the entries of its variant (with or
-    without `version`, the `rename` kind), so an excluded variant does not block the others;
-  - `startIsConnector` is offered only when its row is `reachable` (T079, L-14);
-  - the metadata import file goes to StartCLI only as a `PrivateUploadCopy`;
-  - lock key `node|OBJECTS|<kind>:<name>`.
-  - Failing tests first: `ObjectAdministrationServiceTest.java`:
-    - AS1, AS2, AS9, AS10, AS12, AS16, AS17;
-    - backup failure → nothing sent;
-    - a second call on the same object → `PRECONDITION_FAILED`.
-- [ ] T085 [US6] `application/ObjectAdministrationService.java`, libraries area
-  (`Area.LIBRARIES`; after T084):
-  - actions `uploadLibrary`, `deleteLibrary`, `deleteAllLibraries`, `registerPlugin`,
-    `deregisterPlugin`, `deployEdiRules`, `deployKeys`;
-  - previews:
-    - upload name, size and SHA-256 (AS3);
-    - `deleteAllLibraries` lists every file, and the confirmation is valid only for that list
-      (AS4, FR-017); while L-21 is open (`rowFormatVerified: false`) it shows the count only, as
-      D-14 does where INUBIT gives no ids, with the sentence that the list format is not
-      verified, and the confirmation is bound to that count;
-    - keys: module, owner and alias, with the key password from `secretEntry` (AS8); the module is
-      backed up first (T083, FR-018), and nothing is sent if that fails (test);
-    - an EDI target that exists is backed up first (AS15);
-    - plug-ins re-read after (AS14);
-  - `restartNeeded` for libraries;
-  - lock key `node|LIBRARIES|<name>` or `node|LIBRARIES|*:<type>`.
-  - Failing tests first: `LibraryAdministrationServiceTest.java`:
-    - AS3, AS4, AS8, AS14, AS15;
-    - the area of each action (objects opt-in alone does not admit them);
-    - a changed library list → `CONFLICT`;
-    - with `rowFormatVerified: false` the preview names the count and the sentence, no file names;
-    - a second call on the same key → `PRECONDITION_FAILED`;
-    - leak check (key password).
-- [ ] T086 [US6] Tool `mcp/tools/AdministerObjectsTool.java`:
-  - schemas `administer_objects.{input,output}.json`;
-  - destructive;
-  - announced when some group has `objects` or `libraries`.
-  - Failing tests first: `AdministerObjectsToolTest.java`, `ToolHintsTest`, `ToolAnnouncementTest`.
+### Mandate E – settings
 
-### change_server_settings
+- [ ] T087 [LIVE-W] [OWNER] [US6] Live set LS-4: L-11 (configuration), L-16, L-26, L-34, into
+  `src/test/resources/fixtures/v8_1/{cli,rest}/admin-settings-change-*` and `research.md`.
+- [ ] T087a [US6] Complete sessions that end with exit code 1 (IMC-12, D-31; the former T093, needs no recording):
+  `CliSettingsRunner.session` and `CliUserRunner.session` judge a session as `CliTagAdminRunner` does; its `ranToExit`
+  moves to `adapter/cli/CliSessionParser.java`. `CHANGELOG.md` names the fix for `get_server_settings` and `read_users`.
+  Skipped if IMC-12 was released before.
+  - Failing tests first: `CliSettingsRunnerTest` (a session with only `dbconnectiontolerance show` and exit code 1 → the
+    values are read), `CliUserRunnerTest` (only `user` and `finger`, exit code 1 → read), both with an incomplete session
+    → error as today; `CliSessionParserTest`.
+- [ ] T088 [US6] Forms, adapter and port (after T087a) [BLOCKED: T087]:
+  - `CliCommand`: `threads setNumberOfWorkflowThreads <n>`, `privilegedWorkflows
+    setThreadsPercentage <p>`, `dbconnectiontolerance set …` from `domain/model/DbToleranceChange.java` (data-model.md,
+    with the limits L-34 recorded); the backup start option only if L-16 found
+    a usable form;
+  - `RestEndpoint` and `adapter/rest/v81/V81SettingsAdministrationAdapter.java` for
+    `PUT /configurations` (changed settings only, never the document read before, D-23) and
+    `PUT /license`; `CliSettingsRunner` change methods;
+  - `adapter/rest/v81/ConfigurationPatch.java` (D-23): resolves each path of the form the read shows, with `~0` and
+    `~1`, against the document just read; builds the partial document with the original keys and the JSON type of
+    the current value; refuses what data-model.md "Type of a configuration value" refuses;
+    `domain/model/ConfigurationLeaf.java` gives the service path, type and masked value;
+  - `domain/port/SettingsAdministrationPort.java`, port recipe; capability recipe with
+    `SETTINGS_ADMINISTRATION`.
+  - Failing tests first: `DbToleranceChangeTest` (each value: below, at and above its limits), `CliCommandTest`,
+    `ConfigurationPatchTest` on the recorded 8.1 and 9.0 answers (a number, a boolean, a text with digits; a key with `/`
+    and `+`; two changes in one section; refused: a value of another type, `null`, a list element, a top-level
+    list, an object, an unknown path), adapter tests (the sent document holds only the changed settings),
+    `CliSettingsRunnerTest`.
+- [ ] T089 [US6] `application/SettingsAdministrationService.java`, `Area.SETTINGS`:
+  - `setWorkflowThreads`: 1 … licensed threads; above it, or when the licensed number cannot be read,
+    refused with that reason (AS5); `setPrivilegedShare`: 0 … 99 (AS11);
+  - a login other than root: the preview names the new value and why the current one cannot be read,
+    the confirmation is bound to the new value, the result says that it could not be read back and that
+    a restart is needed (AS18); if L-26 showed a refusal, the rows are `excluded` and the call is
+    refused with that reason (AS19);
+  - `setDbConnectionTolerance`: `DbToleranceChange` checked before any call (FR-020); current and new values and the
+    shut-down sentence (AS13);
+  - `uploadLicense`: current expiry and threads, file, size, checksum; both re-read (AS7);
+  - `setBackupStartOption`: in the schema only if L-16 succeeded; otherwise an `excluded` row (AS21);
+  - lock key `node|SETTINGS|<action>`.
+  - Failing tests first: `SettingsAdministrationServiceTest` (AS5 both reasons, AS7, AS11, AS13 with a value outside the limits, AS18,
+    AS19, AS21; unknown outcome).
+- [ ] T090 [US6] `changeConfiguration` (D-23, D-30; after T089):
+  - 1–20 changes per data-model.md `ConfigurationChange.path`, each path once; `ConfigurationPatch` (T088) checks path
+    and type for the preview and again before sending; a masked
+    path needs a `secretEntry`, a plain value for it is refused (FR-022);
+  - `domain/model/ProtectedSettings.java` lists the refused settings of D-30; a change of one is refused
+    before any call; for a setting with an action of its own the error names it: `setPrivilegedShare`,
+    `setWorkflowThreads` (with the text LS-4 step 2a decides) or `operate_server` (FR-019, FR-020);
+  - preview: current and new value masked on both sides, and the warning of AS6; a value that changed
+    since the preview → `CONFLICT`; all changed settings re-read, the others compared by checksum with
+    the state before, a difference reported as a warning.
+  - Failing tests first: `ConfigurationChangeTest` (AS6; the path form with `~0`, `~1` and `+`, a single `~`, 1 and 20 changes accepted, 0 and 21 and a repeated path refused;
+    unknown path, list element and a value of another type → refused, nothing sent; a type that changed since the
+    preview → `CONFLICT`), `ProtectedSettingsTest` (one case per listed setting with the action its error names, among them a privileged share of
+    120 and a thread number above the license; every name exists in the recorded
+    8.1 and 9.0 `admin-configurations.json`); leak check (also the error for a `secretEntry` of the wrong type).
+- [ ] T091 [US6] Tool `mcp/tools/ChangeServerSettingsTool.java`, tool recipe, announced when some group
+  has `settings`; delivery recipe: `adapter/SettingsChangeV81ContractTest.java`; the row
+  `POST /configurations` → `covered:change_server_settings`; `docs/setup.md`
+  (`administration.settings`); `SECURITY.md` (refused settings); `delivered-stories` + US6. Then open
+  the PR.
+  - Failing tests first: `ChangeServerSettingsToolTest`, the tests of the tool recipe,
+    `AdministrationSecretLeakTest`.
 
-- [ ] T087 [US6] `CliCommand`/session forms for settings changes:
-  - `threads setNumberOfWorkflowThreads <n>`;
-  - `privilegedWorkflows setThreadsPercentage <0..99>`;
-  - `dbconnectiontolerance set …` (arguments per T079);
-  - `RestEndpoint` + `PUT /configurations`, `PUT /license`;
-  - the `--backupFile` / `--backupRepository` forms, only if T079 (L-16) found a usable form;
-  - `adapter/rest/v81/V81SettingsAdministrationAdapter.java` and
-    `adapter/cli/admin/CliSettingsRunner.java` change methods;
-  - `domain/port/SettingsAdministrationPort.java` and the `Gateway`/`PortSet` set.
-  - adds the capability `SETTINGS_ADMINISTRATION` the way T011 added `SERVER_SETTINGS` (label, matrix "not yet
-    verified", `NodeOverview`, `list_nodes` enum), with `CapabilityMatrixTest` and `ListNodesToolTest`;
-  - Failing tests first: `CliCommandTest`, adapter tests.
-- [ ] T088 [US6] `application/SettingsAdministrationService.java`:
-  - threads: 1 … licensed threads (from `/metrics`, fallback `GET /license`), otherwise
-    `INVALID_INPUT` naming the licensed number (AS5);
-  - privileged share 0 … 99 (AS11);
-  - tolerance preview with the shut-down sentence (AS13);
-  - `changeConfiguration`: 1–20 changes; a path per the data-model pattern; a masked path needs a
-    `secretEntry` and a plain value gives `INVALID_INPUT` (FR-022); preview current/new masked on
-    both sides (AS6); the full document is re-read and sent per T079 (full or partial);
-  - license preview and re-read (AS7);
-  - `restartNeeded`: always for threads and the privileged share, per T079 for the rest;
-  - no backup (FR-018: the preview shows the current value);
-  - each call admitted with `VersionGate.admitCall` and its own entries;
-  - `setBackupStartOption` (`--backupFile`, `--backupRepository`, settings area): offered only
-    when its rows are `reachable` after T079 (L-16), with the arguments and checks found there;
-    otherwise the rows are `excluded` and the action is left out of the schema.
-  - lock key `node|SETTINGS|<action>`; a second call gives `PRECONDITION_FAILED` (test);
-  - Failing tests first: `SettingsAdministrationServiceTest.java` (AS5, AS6, AS7, AS11, AS13;
-    `CONFLICT` when the value changed since the preview; leak check).
-- [ ] T089 [US6] Tool `mcp/tools/ChangeServerSettingsTool.java`:
-  - schemas `change_server_settings.{input,output}.json`;
-  - destructive;
-  - announced when some group has `settings`.
-  - Failing tests first: tool test, `ToolAnnouncementTest`.
-- [ ] T090 [US6] Cross-cutting safety for both tools:
-  - `WriteRaceToolsTest` +2;
-  - both tools' actions added to `ChangeToolsProductionRefusalTest` (SC-003, SC-004);
-  - an area-off refusal per action (`NOT_CONFIGURED`);
-  - `security/AdministrationSecretLeakTest.java` (configuration, key password, upload content).
-- [ ] T091 [US6] Contracts, flips, docs and PR [BLOCKED: T079]:
-  - the covered rows of research D-6 ("Covered rows before their tool exists") change from
-    `planned` to `covered:administer_objects` / `covered:change_server_settings`, never to
-    `reachable`;
-  - `ObjectsV81ContractTest.java`, `LibrariesV81ContractTest.java`,
-    `SettingsChangeV81ContractTest.java`;
-  - L-21 (from T079): `LibraryListParser` and its tests follow the recorded row format, the
-    `admin-libraries-list-*` fixtures join the empty T039 ones, and `rowFormatVerified` becomes
-    `true` (the `read_model_details` description and the `deleteAllLibraries` preview then list
-    the file names); failing first: `LibraryListParserTest` on the recorded non-empty list;
-  - rows (excluded per T079 where the check failed; `startIsConnector` and `setBackupStartOption`
-    flipped to `reachable:<tool>/<action>` with their contract tests where L-14 or L-16
-    succeeded), matrix, docs page;
-  - `docs/tools.md` sections;
-  - `docs/setup.md` (`administration.objects|libraries|settings`, `uploads`, secret entries in
-    the credential store with an example, and that AWS Parameter Store nodes have none);
-  - `docs/backlog.md`: new entry "Secret entries for nodes with an AWS Parameter Store source"
-    (research D-10);
-  - `SECURITY.md` (uploads, secret entries);
-  - `docs/research/inubit-interfaces.md`;
-  - `CHANGELOG.md`;
-  - `delivered-stories` + US6, with `waits` set on every US6 row still `planned`.
-
-  Then open the US6 PR.
-
-## Phase 9: User Story 7 – Administer users and groups (P4)
+## Phase 9: User Story 7 – Administer users and groups (P4) — mandates F to H
 
 **Goal**: `administer_users` creates, changes and deletes users, groups and roles, sets passwords
-from named entries, imports from files and the directory service, sends and deletes messages,
-and never touches the server's own access (US7).
+from named entries, imports from files and the directory service, sends and deletes messages, and
+never touches the server's own access (US7).
 
 **Independent test**: with fakes, a user is created and deleted with preview and code; no call
-takes or returns a password; the login user cannot be changed (US7 AS1–AS10).
+takes or returns a password; the login user cannot be changed (US7 AS1–AS14).
 
-- [ ] T092 [LIVE-W] [OWNER] [US7] L-12, L-13, L-15, L-18 on the 8.1 test server, with approval and
-  fictitious test users only:
-  - `create -cu` with and without `--password` in a session (does the session hide it from
-    `ps`?), `-cug`, `-cur --basedon`;
-  - `user --setGroup|--setAdditionalGroups|--addAdditionalGroups|--removeAdditionalGroups`;
-  - `passwd --password` in a session;
-  - `DELETE /user/users/{name}` with both reference parameters;
-  - `delete --deleteUserGroup`;
-  - an export of a user, group or role file to learn the import format (L-12);
-  - `finger` of a directory-managed user if one exists (L-13);
-  - `msgsend`, `msgdel`.
+### Mandate F – users, groups, roles and passwords
 
-  Neutralize into `fixtures/v8_1/{cli,rest}/admin-users-change-*` (session `.stdin` with the
-  password replaced).
-- [ ] T093 [US7] Session and command forms (D-7, D-25):
-  - `CliSessionCommand.SESSION_OPTIONS` admits `create -cu …--password`, `passwd --password`
-    (session only; the value comes from a `Secret` and is registered with the scrubber);
-  - `CliCommand` admits the forms without a secret: `create -cu` (no password), `-cug`, `-cur`,
-    `user --set…|--add…|--remove…`, `delete --deleteUserGroup`,
-    `import --importUserGroup|--overwriteUserRoles|--importLDAPDetails <path>` (the path is only
-    ever a `PrivateUploadCopy` path from T076),
-    `--syncLDAPUsers`, `msgsend -s '<subject>' '<text>'`, `msgdel <id>`.
-  - `CliCommand` rejects `--password` in every form.
-  - From T012: add a value form that takes a `Secret` (its text holds a placeholder, so
-    `CliSessionCommand.text()`/`toString()` never contain the value), the Windows non-ASCII refusal
-    for every extra secret (as `refuseWindowsCredentials` does for the login password), and state
-    in `CliRunner.runSession`'s Javadoc that production callers pass `SecretScrubber.global()`
-    (log masking only uses it). A session that carries secrets and whose output was truncated at
-    `maxOutputBytes` returns no output text (a cut echo could leave a prefix of a secret).
-  - Failing tests first: `CliCommandTest`, `CliSessionCommandTest`, and
-    `security/PasswordNeverOnCommandLineTest.java` (every recorded `LaunchSpec` of the user tests:
-    argv and env contain no entry value).
-- [ ] T094 [P] [US7] `application/OwnAccess.java` (D-16):
-  - reads the login user's groups and roles (`CliUserRunner`) at preview and again before
-    sending;
-  - refuses deleting, regrouping or re-passwording the login user, removing its groups, and
-    deleting its primary group or a role it holds;
-  - the CLI-access right rule per T092 (L-15).
-  - Failing tests first: `OwnAccessTest.java` (each refusal; a change between preview and send →
-    refused).
-- [ ] T095 [US7] `adapter/cli/admin/UserImportFileParser.java` (format per T092; after T094,
-  whose `OwnAccess` gives the login user's group and roles to `UserImportCheck`):
-  - finds logins, groups and roles in an import file (hardened XML, or the found format);
-  - an unparsable file gives `INVALID_INPUT`.
+- [ ] T092 [LIVE-W] [OWNER] [US7] Live set LS-5: L-15, L-18, L-27, L-28, L-30, L-31, L-32, into
+  `src/test/resources/fixtures/v8_1/{cli,rest}/admin-users-change-*` (session `.stdin` with the password
+  replaced) and `research.md`.
+- [ ] T093a [US7] Command and session forms (D-7, D-25) [BLOCKED: T092]:
+  - `adapter/cli/CliSessionCommand.java` admits `create -cu` with and without `--password` (one form, D-25) and
+    `passwd --password <value> <login>`, the password with a value form that takes a `Secret`, so `text()` and `toString()` never hold
+    it; the Windows non-ASCII refusal covers every such secret; a truncated session that carries a
+    secret returns no output text;
+  - `domain/model/AdministrationInputs.java` gains the fields of `administer_users` (`login`, `email`, `group`,
+    `role`, `processRole`, `parentGroup`, `basedOn` and the group lists, data-model.md); `email` has its own
+    value form in `CliSessionCommand`, because the name pattern has no `@` and no `+`;
+  - `CliCommand` never admits `create -cu`; it admits `create -cug`, `-cur`, `user --set…|--add…|--remove…`,
+    `delete --deleteUserGroup`, and rejects `--password` and `--encryptedPassword` in every form.
+  - Failing tests first: `AdministrationInputsTest`, `CliCommandTest`, `CliSessionCommandTest`,
+    `CliRunnerSessionTest`,
+    `security/PasswordNeverOnCommandLineTest` (argv and environment of every recorded `LaunchSpec`).
+- [ ] T095 [US7] Adapter and port: `adapter/rest/v81/V81UserAdministrationAdapter.java`
+  (`DELETE /user/users/{name}` with both reference parameters always sent),
+  `adapter/cli/admin/CliUserAdministrationRunner.java`, `domain/port/UserAdministrationPort.java`, port
+  recipe; capability recipe with `USER_ADMINISTRATION`. The port offers `additionalGroupsShown()` (L-32), the
+  members of a group from the records of all users, and, where LS-5 found the commands, the group list with
+  parents (L-30) and the role list (L-31).
+  - Failing tests first: adapter and runner tests, `RestEndpointTest`; leak check.
+- [ ] T094 [US7] `application/OwnAccess.java` (D-16; after T095, whose port it uses): reads the login user's groups and roles at the
+  preview and again before sending; refuses every change of the login user, of its password and of its
+  main or additional groups (adding one included), and the deletion of one of its groups; the rule for
+  roles per L-15. Not readable → refused. If the server does not show additional groups
+  (`UserAdministrationPort.additionalGroupsShown()`, T095; L-32), they are unknown, never "none", and every
+  change that depends on them is refused (research D-32). A new group or role with the name of a known group or role
+  of the login user is refused; the creation itself does not depend on the additional groups (D-32).
+  - Failing tests first: `OwnAccessTest` (each refusal; additional groups unknown; a change between preview
+    and send).
+- [ ] T096 [US7] `application/UserAdministrationService.java`, `Area.USERS`, create and regroup:
+  - `createUser` (without a password: what L-18 found), `createGroup`, `createRole`, `setGroups`,
+    `addGroups`, `removeGroups`; the preview names login, group and roles, the parent group or base
+    role, the groups before and after; the result re-reads them (AS1, AS9, AS10); without a group or role
+    list the result of `createGroup` or `createRole` says "could not be read back" with the reason (L-30,
+    L-31, FR-024);
+  - `createUser` for a login in `GET /user/users`, compared without regard to case, is refused at the preview
+    (`PRECONDITION_FAILED`), and before sending if it appeared since (`CONFLICT`);
+  - `createGroup` and `createRole` only if INUBIT refuses an existing name (LS-5 step 1) or the list of L-30 or L-31
+    shows that the name is free; otherwise their rows are excluded (D-32);
+  - `setGroups`, `addGroups` and `removeGroups` only where additional groups are shown (L-32);
+  - `OwnAccess` before every send (AS4); lock keys `node|USERS|user:<login>`, `group:<name>`,
+    `role:<name>`.
+  - Failing tests first: `UserAdministrationServiceTest` (AS1, AS4, AS9 with and without a
+    list, AS10; existing login at the preview and before sending; existing group and role name; additional groups not shown; unknown outcome; second call on the same key).
+- [ ] T097 [US7] The same service, deletions:
+  - `deleteUser`: both reference choices required; the preview names the numbers of owned workflows and
+    repository entries, what is cleaned up, what happens to the owned workflows (L-27), and that the user
+    record has no backup; the owned objects are backed up first through `AdministrationBackups` (exports
+    by owner); a cleanup whose affected objects cannot be listed is refused; the result comes from
+    re-reading the list (AS5, FR-018);
+  - `deleteGroup`: refused with the numbers if the group has members, subgroups, workflows or repository
+    entries, or if one cannot be read; preview with the parent group; re-read (AS14). Offered only if L-30 and
+    L-32 were answered with yes; otherwise the row is excluded (fallbacks in LS-5).
+  - Failing tests first: `UserDeletionServiceTest` (AS5, AS14; backup failure → nothing sent).
+- [ ] T098 [US7] Passwords from named entries: `setPassword` and `createUser` with `secretEntry` through
+  the session form; a missing entry is refused before any call (AS3); the audit names the entry (AS2);
+  the login user is refused (AS4). If L-28 showed a visible value: not built, rows `excluded:secret only
+  on a visible command line`.
+  - Failing tests first: `UserPasswordServiceTest` (AS1 with entry, AS2, AS3, AS4),
+    `PasswordNeverOnCommandLineTest`; leak check.
+- [ ] T098a [US7] Tool `mcp/tools/AdministerUsersTool.java`, tool recipe, announced when some group has
+  `users`; no password field in either schema.
+  - Failing tests first: `AdministerUsersToolTest`, the tests of the tool recipe,
+    `security/UserAdminSecretLeakTest`.
+- [ ] T098b [US7] Delivery recipe: `adapter/UserAdminV81ContractTest.java`; `delete --deleteUser` →
+  `covered:administer_users`; `passwd --encryptedPassword` → `excluded` (FR-022); `create -o` →
+  `excluded:interactive only`; `passwd` without an option → `excluded:interactive only`;
+  `docs/setup.md` (`administration.users`), `SECURITY.md`. Then open the PR.
 
-  `application/UserImportCheck.java` refuses a file naming the login user, its group or one of
-  its roles, and names which (AS6). It reads only the `PrivateUploadCopy` that is then passed to
-  StartCLI, never the caller's path. `--syncLDAPUsers` is refused unless the login user is shown
-  as internal, and also when this cannot be determined (AS7, FR-019b).
-  - Failing tests first: parser and check tests, plus a swap test: the caller's file is replaced
-    after the check by one naming the login user, and StartCLI still receives the checked copy
-    (`ScriptedProcessLauncher` records the path and the test reads its content).
-- [ ] T096 [US7] Adapter and port:
-  - `adapter/rest/v81/V81UserAdministrationAdapter.java`: `DELETE /user/users/{name}` with
-    `userReferences` and `userRepoReferences`, both explicit;
-  - `adapter/cli/admin/CliUserAdministrationRunner.java` for the CLI forms and the session
-    password path;
-  - `domain/port/UserAdministrationPort.java` and the `Gateway`/`PortSet` set.
-  - adds the capability `USER_ADMINISTRATION` the way T011 added `SERVER_SETTINGS` (label, matrix "not yet
-    verified", `NodeOverview`, `list_nodes` enum), with `CapabilityMatrixTest` and `ListNodesToolTest`;
-  - Failing tests first: adapter tests; leak check.
-- [ ] T097 [US7] `application/UserAdministrationService.java`, users, groups and roles
-  (`Area.USERS`):
-  - actions `createUser` (without password here), `createGroup`, `createRole`, `setGroups`,
-    `addGroups`, `removeGroups`, `deleteUser`, `deleteGroup`;
-  - each call admitted with `VersionGate.admitCall` and its own entries, so `createUser` without
-    a password stays offered when `create -cu --password` is excluded, and `setGroups` sends
-    only the options given;
-  - `createUser` without `secretEntry`: the description names what T092 (L-18) found (AS1);
-  - `deleteUser` requires both reference choices and re-reads the list, because INUBIT answers
-    200 even for an unknown user (AS5);
-  - previews of groups and roles before and after (AS9, AS10);
-  - `OwnAccess` before every send (AS4, FR-019);
-  - lock key `node|USERS|user:<login>` or `node|USERS|group:<name>` / `role:<name>`.
-  - Failing tests first: `UserAdministrationServiceTest.java`:
-    - AS1 (no password), AS4, AS5, AS9, AS10;
-    - a second call on the same key → `PRECONDITION_FAILED`.
-- [ ] T098 [US7] Passwords from named entries (after T097):
-  - `setPassword {login, secretEntry}` and `createUser` with an optional `secretEntry`, through
-    the session password path of T093 and T096;
-  - a missing or unreadable entry, or an AWS node, is refused before any call to INUBIT
-    (AS3, D-10);
-  - the audit names the entry, never the value (AS2);
-  - the login user's password is never changed (AS4).
-  - Failing tests first: `UserPasswordServiceTest.java` (AS1 with entry, AS2, AS3, AS4) and
-    `PasswordNeverOnCommandLineTest` cases for both actions; leak check.
-- [ ] T099 [US7] Imports and directory synchronisation (after T095, T097):
-  - `importGroups`, `overwriteRoles`, `importLdapDetails` from an upload folder (`userImport`
-    limit), checked by `UserImportCheck` on the `PrivateUploadCopy` (AS6, FR-019b);
-  - `syncLdapUsers`, refused unless the login user is shown as internal (AS7);
-  - lock key `node|USERS|import`.
-  - Failing tests first: `UserImportServiceTest.java` (AS6 for each of login, group and role; AS7
-    both ways; undeterminable → refused; swap after check → the checked copy sent).
-- [ ] T100 [US7] Messages (after T097):
-  - `sendMessage {recipients, subject, text}`, where the text is 1–1,000 characters with no
-    control characters, the subject 1–200 characters with no control characters or `'`, and the
-    text is passed as one argument (AS8, FR-020);
-  - `deleteMessage {messageId}`;
-  - the preview names the recipients and the text;
-  - the audit holds at most 200 characters of the text.
-  - Failing tests first: `UserMessageServiceTest.java` (AS8, each limit, quoting of the text as
-    one argument).
-- [ ] T101 [US7] Tool `mcp/tools/AdministerUsersTool.java`:
-  - schemas `administer_users.{input,output}.json`, with no password field in either;
-  - destructive;
-  - announced when some group has `users`.
-  - Failing tests first: tool test, `ToolAnnouncementTest`, `WriteRaceToolsTest` +1, the
-    tool's actions added to `ChangeToolsProductionRefusalTest`, `security/UserAdminSecretLeakTest.java`.
-- [ ] T102 [US7] Contracts, flips, docs and PR [BLOCKED: T092]:
-  - `delete --deleteUser` changes from `planned` to `covered:administer_users` (research D-6), never
-    to `reachable`;
-  - `UserAdminV81ContractTest.java`;
-  - rows (`passwd`/`create -cu --password` set to `excluded:secret only on a visible command line`
-    if T092 showed the session cannot hide it), matrix, docs page;
-  - `docs/tools.md`;
-  - `docs/setup.md` (`administration.users`);
-  - `SECURITY.md`;
-  - `docs/research/inubit-interfaces.md`;
-  - `CHANGELOG.md`;
-  - `delivered-stories` + US7, with `waits` set on every US7 row still `planned`.
+### Mandate G – imports and directory synchronisation
 
-  Then open the US7 PR.
+- [ ] T099 [LIVE-W] [OWNER] [US7] Live set LS-6: L-12, L-13, into
+  `src/test/resources/fixtures/v8_1/cli/admin-users-import-*` and `research.md`.
+- [ ] T100 [US7] Reading an import file [BLOCKED: T099]:
+  - `domain/port/UserImportFilePort.java` with `adapter/archive/v81/UserImportFileParser.java`: logins,
+    groups and roles of a user or group file, the servers of an LDAP details file with masked secrets;
+    hardened XML; a file it cannot read completely → `INVALID_INPUT`;
+  - `application/UserImportCheck.java` reads only the `PrivateUploadCopy` and refuses a file with the
+    login user, its group or one of its roles, naming which (AS6, FR-019b);
+  - `CliCommand`: `import --importUser|--importUserGroup <parent> --importFile <path>
+    --overwriteUserRoles true|false`, `--importLDAPDetails --importFile <path>`, `--syncLDAPUsers`.
+  - `UserAdministrationPort` gains `importUsers`, `importGroups`, `importLdapDetails` and `syncLdapUsers`;
+    `adapter/cli/admin/CliUserAdministrationRunner.java` sends them, bounded by `cliExportTimeout` like the existing
+    imports; `adapter/cli/admin/UserImportAnswerParser.java` reads the answers T099 recorded and uses the existing
+    `ImportProtocolParser` if they hold its table. An answer it cannot read goes masked to
+    `application/RawOutputReport.java`, as in T081a, and T100a judges the import by the re-read. The user and group
+    imports are built under the condition of T100a.
+  - Failing tests first: `UserImportFileParserTest`, `UserImportCheckTest` (each of the three; swap
+    after the check → the checked copy is sent), `CliCommandTest`, `UserImportAnswerParserTest`,
+    `CliUserAdministrationRunnerTest` (each command on the T099 fixtures; no answer in time).
+- [ ] T100a [US7] `application/UserImportService.java`, `importUsers` and `importGroups`; built only if L-30,
+  L-31 and L-32 were answered with yes, otherwise the rows are excluded (fallbacks in LS-5) and T100 builds
+  only the part for `importLdapDetails`:
+  - `parentGroup` and `overwriteRoles` required, no default (AS11);
+  - the preview: parent group, choice, numbers and names, each new or existing, the changed ones first;
+    bounded, with the number left out;
+  - the confirmation is bound to the checksum and to which names exist (FR-017); the result re-reads the
+    names; no readable protocol → judged by the re-read with a warning, else `UNKNOWN` (FR-024);
+  - lock key `node|USERS|*`.
+  - Failing tests first: `UserImportServiceTest` (AS6, AS11; changed set → `CONFLICT`; missing
+    protocol).
+- [ ] T100b [US7] The same service, `importLdapDetails` and `syncLdapUsers`:
+  - both refused unless the login user is shown as internal (AS7, AS12);
+  - details preview: directory servers masked, details present already or not readable (AS12);
+  - synchronisation preview: number of users, how many the directory manages if readable, affected users
+    unknown, no backup; login, group, additional groups and roles of every user read before and after;
+    a part that cannot be read for all users is named, for example the additional groups on 8.1 (L-32; AS13,
+    FR-017).
+  - Failing tests first: `DirectorySyncServiceTest` (AS7 both ways and undeterminable, AS12, AS13).
+- [ ] T100c [US7] `AdministerUsersTool` gains the actions (schemas, description, tests of the tool recipe);
+  delivery recipe: `adapter/UserImportV81ContractTest.java`; the action of `import --importUser` for
+  users is noted in the row's comment. Then open the PR.
+
+### Mandate H – messages
+
+- [ ] T101 [LIVE-W] [OWNER] [US7] Live set LS-7: L-17, L-29, L-33, L-35, L-36, into
+  `src/test/resources/fixtures/v8_1/cli/admin-messages-*` and `research.md`.
+- [ ] T102 [US7] Message reads (US2 AS6) [BLOCKED: T101]:
+  - `CliCommand`: `msglist`, `msgread <id>`, sent in script mode, the form of LS-7 step 2 (D-20; the session form named in
+    T032 is not used); the id per data-model.md `messageId`;
+  - built only if L-35 shows a message in a later client run; if only while another session of the recipient is open, the
+    description and an empty page say so; otherwise the rows are excluded (LS-7) and this task ends there;
+  - `adapter/cli/admin/MessageListParser.java` and `CliUserRunner`; `UserDirectoryPort`;
+    `application/UserReadService.java`; the views `messages` and `message` of `read_users` with `messageId`
+    in its schemas, once L-17 is recorded; the text is masked and bounded, and the description names the
+    read mark if `msgread` sets one (FR-008);
+  - the description of the view `logins` follows L-36 (D-34): it says so if Workbench logins are not listed, or if the
+    name is not the INUBIT login; `adapter/cli/admin/WhoParser.java` follows the form of the Workbench row recorded in LS-7
+    step 0, where it differs from the row of StartCLI's own connection.
+  - Failing tests first: `MessageListParserTest`, `CliUserRunnerTest`, `UserReadServiceTest`,
+    `ReadUsersToolTest`, `ReadUsersOutputSchemaTest`, `CliCommandTest`, `WhoParserTest` (LS-7 step 0); leak check (message text) in
+    `security/ReadUsersSecretLeakTest`.
+- [ ] T102a [US7] Message changes (after T102, whose list the deletions show in their preview):
+  - `adapter/cli/CliSessionCommand.java` admits `msgsend -s <subject> <text>` through one method of its own that
+    quotes both values with the form L-33 recorded (research D-33); `CliCommand` never admits `msgsend`;
+    `msgsend -f` is never admitted (row `excluded:reads a file on the StartCLI client`);
+  - `CliCommand`: `msgdel <id>`, `msgdel -a`, in script mode as recorded in LS-7 step 4; not built, rows excluded, if L-17 or
+    L-35 ended in its fallback without a message list;
+  - `UserAdministrationPort` gains `sendMessage`, `deleteMessage` and `deleteAllMessages`;
+    `adapter/cli/admin/CliUserAdministrationRunner.java` sends the first through the session and the other two as commands;
+  - `sendMessage` is built only if L-36 showed on 8.1 that `--who` lists a Workbench login by its INUBIT login; otherwise
+    it is not offered and the row `msgsend -s` is excluded (fallback L-36 of LS-7, D-34);
+  - its `ActionSpec` declares the entries `msgsend -s` and `-who`, so the gate refuses it before any call where the
+    logins are not readable (9.0 until T103d);
+  - `domain/model/MessageRequest.java` and `application/UserMessageService.java` through
+    `UserAdministrationPort`: `sendMessage` per data-model.md `MessageRequest.subject` and
+    `MessageRequest.text`; the preview names the logged-in users (`UserDirectoryPort.loggedIn()`), subject and
+    text, and says that the message goes to everyone logged in when it is sent; the confirmation is bound to subject and text (AS8);
+    if the logins cannot be read, there is no preview and no code, and nothing is sent; an empty list is named as empty;
+    `recipients` only if L-29 needs it, with the rule of data-model.md; on Windows a non-ASCII character in subject or
+    text is refused as not yet verified, unless L-33 was recorded with a Windows client (D-33); not offered if L-33 ended in its fallback (LS-7);
+  - `deleteMessage`; `deleteAllMessages` as a bulk change over the listed ids (FR-017); the audit holds at
+    most 200 characters of the text.
+  - Failing tests first: `CliSessionCommandTest` (`'`, `"`, `\` and a leading `-` in subject and in text stay
+    one argument; a line break is refused), `UserMessageServiceTest` (AS8, each limit, `recipients` where L-29
+    needs it, a non-ASCII text on Windows and on Linux, changed message list →
+    `CONFLICT`, logins not readable → error without a code, no login listed → the preview says so),
+    `AdministerUsersToolTest` (9.0 with the row `-who` excluded → `UNSUPPORTED_VERSION`, nothing sent),
+    `CliCommandTest`, `CliUserAdministrationRunnerTest` (each command on the T101 fixtures).
+- [ ] T102b [US7] `AdministerUsersTool` gains the actions; delivery recipe:
+  `adapter/MessagesV81ContractTest.java`. US7 joins `delivered-stories` in T104 (from then on no `planned`
+  row is allowed). Then open the PR.
 
 ## Phase 10: Polish & cross-cutting concerns
 
-- [ ] T103 9.0 recordings for US2–US7 [LIVE] [OWNER] (after the 9.0 pin is renewed):
-  - run the read checks of T028 and the approved write checks of T054, T055, T069, T079, T092 on
-    the 9.0 test server (US3 9.0: T039a, T046a, unless already done in the US3 follow-up PR;
-    US4 9.0: T054a, T066a, unless already done in the US4 follow-up PR);
-  - fixtures with `.origin`, catalogue entries;
-  - `*V90ContractTest` per story;
-  - the `v9_0` rows flipped.
-- [ ] T104 Coverage completion (SC-001, FR-027): `InterfaceCoverageCheckTest` with all seven stories
-  delivered. No `planned` row and no `waits` value other than `-` are left: every row is
+- [ ] T103 [LIVE-W] [OWNER] 9.0 for US4 to US7 (mandate I): the live set LS-8 (`live-checks.md`), with
+  T054a and T066a:
+  - run the approved sets, neutralize, fixtures with `.origin`, catalogue entries;
+  - research.md "Live recording T103 (9.0, <date>)": the answers per set, and every difference from the 8.1 form with
+    the parser or adapter it concerns; T103b to T103d take their failing tests from this list;
+  - a difference the caller must know goes into the description of the tool, with its test (T066a, T103b to T103d). A
+    difference that changes a schema or an action needs a Question card. Excepted are only the results of L-36 that D-34
+    decides, and `sendMessage` only if mandate H built it (T103d);
+  - **not built on 8.1, possible on 9.0** (D-34): an action or a view that A to H did not build, because its 8.1 check
+    ended in the fallback, is not built here, even if the same check is answered with yes on 9.0. A Question card decides
+    first, with the 9.0 recording as evidence; until the answer its 9.0 rows stay `planned` with the check in `waits`, and
+    the gate refuses it. The card blocks mandate J, because T104 allows no `planned` row; the rest of mandate I goes on.
+- [ ] T103b [US5] 9.0 for run-time data [BLOCKED: T103]: parser and adapter differences; the `v9_0` rows of US5 flipped,
+  or excluded with the reason found; `RUNTIME_TRANSFER` on 9.0 (capability recipe); the version lines of
+  `docs/tools.md` and the delivery recipe.
+  - Failing tests first: `adapter/RuntimeTransferV90ContractTest`; one parser or runner test per difference.
+- [ ] T103c [US6] 9.0 for objects, libraries and settings [BLOCKED: T103]: the same for the rows of US6,
+  `OBJECT_ADMINISTRATION` and `SETTINGS_ADMINISTRATION`.
+  - Failing tests first: `adapter/ObjectsV90ContractTest`, `adapter/LibrariesV90ContractTest`,
+    `adapter/SettingsChangeV90ContractTest`; one test per difference.
+- [ ] T103d [US7] 9.0 for users, imports and messages [BLOCKED: T103]: the same for the rows of US7 and
+  `USER_ADMINISTRATION`; the fallbacks of LS-5 to LS-7 decided for 9.0 on their own.
+  - Recipients of `sendMessage` on 9.0 (L-36, D-34), one of two results:
+    - Workbench login listed by its INUBIT login, for the view: the 9.0 row `-who` becomes `reachable:read_users/logins`;
+      `adapter/cli/admin/WhoParser.java` takes the column widths from the header line (64 on 8.1, 65 on 9.0); `application/UserReadService.java` and
+      `mcp/tools/ReadUsersTool.java` offer the view `logins` on 9.0 and say that StartCLI's own connection is not listed.
+      For the action, if mandate H built `sendMessage`: it is offered, and the preview of
+      `application/UserMessageService.java` says that the login of this call is not in the list. If H did not build it
+      (L-36 or L-33 ended in its fallback on 8.1): Question card by the rule "not built on 8.1" of T103, no work on it before;
+    - otherwise: `sendMessage` is not offered on 9.0, the 9.0 row `msgsend -s` is excluded with the reason of D-34, the
+      view `logins` stays refused, and the description of `administer_users` names the missing action on 9.0.
+  - `importUsers` and `importGroups` are built in T100a only if L-30, L-31 and L-32 were answered with yes on 8.1. L-32 is
+    already yes on 9.0 (T024). If they were not built and all three are yes on 9.0, the same rule of T103 applies.
+  - Another quoting form on 9.0 (L-33) changes `adapter/cli/CliSessionCommand.java` (the form per version, the 8.1 form
+    unchanged), another session answer `adapter/cli/CliSessionParser.java`, another format of the import file (L-12)
+    `adapter/archive/v81/UserImportFileParser.java`. A difference that needs a file outside touch set I needs a Question card.
+  - Failing tests first: `adapter/UserAdminV90ContractTest`, `adapter/UserImportV90ContractTest`,
+    `adapter/MessagesV90ContractTest`; one test per difference (`CliSessionCommandTest`,
+    `CliSessionParserTest` and `UserImportFileParserTest` where their class changes). For L-36 on the 9.0 recording: listed →
+    `WhoParserTest`, `UsersV90ContractTest`, `UserReadServiceTest`, `UserMessageServiceTest` (the preview names the login
+    and the missing own connection; only if H built the action); not listed → `AdministerUsersToolTest` (`sendMessage` on 9.0 →
+    `UNSUPPORTED_VERSION` with the reason, nothing sent) and `UsersV90ContractTest` as today. Then open the PR.
+- [ ] T103a [LIVE-W] [OWNER] Live set LS-9 (`live-checks.md`, mandate J), steps 1 and 2: L-4 and L-19. The
+  smoke steps 3 to 5 follow in T107. Recordings into `src/test/resources/fixtures/{v8_1,v9_0}/{cli,rest}/` under the prefixes named
+  there and into `research.md`; a recorded active-tag pair flips its rows for `manage_tags` (with
+  `ActiveTagParser` following the recorded row) with a case in
+  `adapter/TagAdminV81ContractTest.java`.
+- [ ] T104 Coverage completion (SC-001, FR-027): `delivered-stories` + US7, so
+  `InterfaceCoverageCheckTest` runs with all seven stories delivered. No `planned` row and no `waits` value other than `-` are left: every row is
   `reachable`, `covered`, `undocumented` or `excluded`. A live check still open here gets its
-  fallback from research "Live checks" (L-19 and L-20: the rows `GET /process/metadata/{name}` and
-  `GET /isconnector` become `excluded:cannot be built from the documentation: answer form not
-  recordable` and `excluded:cannot be built from the documentation: authentication not documented`,
-  FR-002; L-4 for the active-tag pair: without a node with active tagging, `setActiveTag` and
-  `removeActiveTag` are not offered and the rows `tag --tagSetActive` and `tag --tagRemoveActive`
-  become `excluded:` with an FR-002 reason). Remove the backlog entry "Further read access to
-  INUBIT" from `docs/backlog.md`.
+  fallback from `live-checks.md` (L-4 and L-19: LS-9, L-20: LS-2, the others in the set of their story). A fallback that raises
+  a Question card (L-10, L-11, L-33, and the rule "not built on 8.1" of T103) is applied only after the answer. Remove the
+  backlog entry "Further read access to INUBIT" from `docs/backlog.md`.
 - [ ] T105 [P] `live/AdministrationLiveTest.java` (`@Tag("live")`, opt-in, refused for production
   groups):
   - reads of US1–US3;
-  - one reversible change per change tool (trace level set and back) on a test server;
+  - the one reversible change of LS-9 step 3 (trace level set and back); the test is built here and run in T107;
   - `docs/live-tests.md`.
 - [ ] T106 [P] `README.md` tool list and capability overview; `SECURITY.md` summary of the new
   protections (areas, uploads, secret entries, own-access rule).
-- [ ] T107 Final validation:
+- [ ] T107 [LIVE-W: LS-9 steps 3 to 5] [BLOCKED: T105] Final validation:
   - all quickstart tests green;
-  - the smoke steps 1–8 of `quickstart.md` run on the test servers and noted in its validation
+  - the smoke steps 1–8 of `quickstart.md` run once on the test servers (step 5 through `AdministrationLiveTest`, LS-9
+    step 3) and noted in its validation
     record;
   - the SC-001…SC-009 checklist written into `reviews/implementation.md`;
   - the tool count compared with the T001 reference (+9, SC-007).
@@ -1602,14 +1666,18 @@ takes or returns a password; the login user cannot be changed (US7 AS1–AS10).
   - US2 needs T012 (session);
   - US3 needs T011;
   - US4 introduces the change infrastructure T048–T053, used by US5, US6 and US7;
-  - US5 introduces the `administration` config (T067), used by US6 and US7;
-  - US6 introduces uploads (T075–T076, including the private copy for StartCLI uploads), secret entries (T077) and the REST write methods (T078),
-    used by US7 (imports, passwords);
-  - US7 needs `CliUserRunner` (T032) from US2.
-- **Live tasks**: T014, T028, T039, T039a, T046b, T046c, T054, T055, T069, T079, T092 and T024/T103
-  can run as soon as the operator approves them, in parallel with the offline tasks. Only the
-  contract and flip tasks (T025, T026, T037, T046, T046a–T046d, T066, T074, T091, T102, T103) wait
-  for them.
+  - US5 introduces the `administration` config (T067) and the unknown outcome (T068), used by US6
+    and US7;
+  - mandate B introduces uploads (T075, T076), secret entries (T077) and the REST write methods
+    (T078), used by US6 and US7;
+  - US7 needs `CliUserRunner` (T032) from US2 and `AdministrationBackups` (T081) from US6.
+- **Live tasks**: a live set of US5 to US7 comes first in its mandate and blocks it (plan.md
+  "Mandates"): T069, T079, T082, T087, T092, T099, T101, T103, T103a. T054a runs with LS-8; T046b
+  follows T103a, T046c uses the answer of T079.
+- **Mandates**: A → B → C → D → E → F → G → H → I → J, one at a time. Real needs: C needs B (uploads, REST
+  DELETE) and A (opt-in, unknown outcome); D needs C (tool, backups); E needs B; F needs B (secret
+  entries), C (backups) and T087a of E (sessions); G and H need F. The rest of the order avoids parallel work on the shared
+  files named in plan.md.
 - **PR merges**: a PR may merge with rows still `planned` while its live check is open (the
   action is then not offered). Phase 10 needs all of them.
 
@@ -1627,11 +1695,8 @@ takes or returns a password; the login user cannot be changed (US7 AS1–AS10).
 - **US4**: T048, T050 [P]. Then `operate_server` (T056–T061) and `manage_tags` (T062–T064)
   after T049–T053, with serial points: T062 after T056 (`CliCommand.java`, `CliCommandTest.java`)
   and T063 after T058 (the `Gateway`/`PortSet` set).
-- **US5**: T067 and T068 [P].
-- **US6**: T075 [P]. Then `administer_objects` (T080–T086) and `change_server_settings`
-  (T087–T089) after T076–T078, with serial points: T087 after T080 and T082 (`CliCommand.java`,
-  `CliCommandTest.java`, the `Gateway`/`PortSet` set).
-- **US7**: T094, then T095.
+- **US5 to US7**: no `[P]` task. Every mandate changes the same shared files, and the tasks inside a
+  mandate build on each other. The live sets can be recorded early and beside other mandates.
 
 Never run two Maven builds at the same time in the same checkout.
 
@@ -1641,9 +1706,9 @@ Never run two Maven builds at the same time in the same checkout.
   secret rules and `get_server_settings` on 8.1. This is the first PR; it already shows every
   open entry on `docs/interface-coverage.md`.
 - **Next increments**: US2 and US3 (reads, no risk), then US4 (first changes, introduces the
-  shared change infrastructure), US5, US6, US7. Each increment ends with its PR, is merged after
-  green CI and can be released on its own.
+  shared change infrastructure), then the mandates A to J. Each ends with its PR, is merged after green CI and
+  can be released on its own.
 - **Live checks** run early and in parallel. An increment does not wait for its 9.0 recordings:
-  9.0 rows flip in T026 and T103 once the pin question is settled.
+  9.0 rows flip in T026, T066a and T103b to T103d.
 - **Stop points**: after each phase, a code review of the phase diff and an update of
   `reviews/implementation.md`. Push after each finished task.
