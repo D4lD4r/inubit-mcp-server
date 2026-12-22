@@ -13,7 +13,7 @@ US1 to US4 are delivered. The spec of US5 to US7 was revised and approved (`revi
 PR #142). This revision changes the plan for the open work only. What is new:
 
 - **Live checks first**: eight command sets with undo and fallback in [live-checks.md](live-checks.md),
-  one Owner action each (D-28). They settle L-9 to L-18, L-20, L-21 and the new L-22 to L-33;
+  one Owner action each (D-28). They settle L-9 to L-18, L-20, L-21 and the new L-22 to L-34;
   LS-9 holds L-4, L-19 and the changing smoke steps of the last mandate.
 - **Ten mandates** instead of three increments (section "Mandates", D-27).
 - **Unknown outcome** as a result of its own (D-29).
@@ -25,6 +25,9 @@ PR #142). This revision changes the plan for the open work only. What is new:
 - **Remembered archive paths dropped**; the bare file name only (D-4).
 - **Plan review r7**: groups and roles have named checks and a fallback per action (D-32); message texts are
   sent in the session form with a recorded quoting (D-33); every input field has a rule (data-model.md).
+- **Plan review r8**: a configuration change keeps the path form and the JSON type of the read and refuses list
+  elements (D-23); rules for `rename.name`, the tolerance values (L-34) and `recipients`; recipes and touch sets
+  completed from the file list of the US4 delivery (c98bd7e3); T103 split per story.
 - Five minor findings of `spec-r6` are planned in their stricter reading (D-14, D-16, D-24); the spec is
   not changed.
 
@@ -205,7 +208,7 @@ Tracking).
 ```text
 specs/022-full-interface-coverage/
 ├── plan.md
-├── research.md                 # D-1…D-33, live checks L-1…L-33
+├── research.md                 # D-1…D-33, live checks L-1…L-34
 ├── live-checks.md              # command sets LS-1…LS-9 for US5 to US7 (Owner actions)
 ├── data-model.md
 ├── quickstart.md               # offline table per increment, live checks, smoke, validation record
@@ -329,7 +332,7 @@ Accountable human for all: Daniel Decker (Product Engineer).
 | **F – users, groups, roles, passwords** (IMC-5) | T092–T098b | US7 AS1–AS5, AS9, AS10, AS14; FR-018, FR-019, FR-022 | LS-5 | E | critical |
 | **G – user imports and directory** (IMC-55) | T099–T100c | US7 AS6, AS7, AS11–AS13; FR-017, FR-019b, FR-024 | LS-6 | F | critical |
 | **H – messages** (IMC-56) | T101–T102b | US7 AS8; US2 AS6; FR-008, FR-017, FR-020 | LS-7 | G | high |
-| **I – INUBIT 9.0** (IMC-57) | T054a, T066a, T103 | FR-025, FR-026 on 9.0 for US4 to US7 | LS-8 | H | critical |
+| **I – INUBIT 9.0** (IMC-57) | T054a, T066a, T103, T103b–T103d | FR-025, FR-026 on 9.0 for US4 to US7 | LS-8 | H | critical |
 | **J – completion** (IMC-58) | T103a, T046b, T046c, T104–T107 | FR-002, FR-027; SC-001–SC-009 | LS-9 | I | high |
 
 **Why a chain.** All mandates extend the same registries (list below), so two at a time would collide on
@@ -375,7 +378,7 @@ base:
   - M/Wiring.java
   - M/domain/model/CapabilityMatrix.java
   - R/coverage/interface-coverage.tsv
-  - T/adapter/cli/CliCommandTest.java
+  - T/adapter/cli/{CliCommandTest,UnlistedReadCommand,UnlistedSessionCommand,UnlistedTagCommand,UnlistedWriteCommand}.java
   - T/architecture/InterfaceCoverageCheckTest.java
   - T/domain/model/CapabilityMatrixTest.java
   - T/ToolAnnouncementTest.java
@@ -392,22 +395,35 @@ base:
   - S/quickstart.md
   - S/reviews/implementation.md
 port:
-  - M/domain/port/Gateway.java
-  - M/adapter/{PortSet,V81PortSet,V81Gateway,RefusingPorts,StaleReportingPorts}.java
+  - M/domain/port/{Gateway,GatewayFactory}.java
+  - M/adapter/{AdapterGatewayFactory,PortSet,V81PortSet,V81Gateway,RefusingPorts,StaleReportingPorts}.java
+  - M/adapter/cli/v61/V61PortSet.java
+  - M/adapter/cli/v74/V74PortSet.java
   - T/{WiringAuditTest,TestWiring}.java
-  - T/adapter/StaleReportingPortsTest.java
+  - T/adapter/{StaleReportingPortsTest,StaleReportingTestPorts,RefusingPortsTest,AdapterGatewayFactoryTest}.java
+  - T/domain/port/PortsTest.java
 capability:
   - M/domain/model/Capability.java
-  - M/application/NodeOverview.java
+  - M/application/{NodeOverview,VersionGate}.java
+  - M/config/ConfigSummary.java
   - R/schemas/list_nodes.output.json
   - T/mcp/tools/ListNodesToolTest.java
+  - T/domain/model/WritePermitTest.java
+  - T/application/{CapabilityExtensionTest,VersionGateTest,VersionLineRegressionTest,V74RefusalTest}.java
+  - T/config/ConfigSummaryTest.java
+  - T/MainTest.java
 tool:
-  - M/application/ActionCatalog.java
-  - T/mcp/{ToolHintsTest,SchemaResourcesTest}.java
+  - M/application/{ActionCatalog,ActionSpec}.java
+  - T/mcp/{ToolHintsTest,SchemaResourcesTest,ProcessControlToolsTest,TerminologyRenderingTest}.java
   - T/application/{WriteRaceToolsTest,ChangeToolsProductionRefusalTest}.java
+  - T/application/Fake*.java
+  - T/architecture/TemplateGrammarTest.java
+  - T/config/{ServerLogDocsTest,QueueEntryDocsTest,NodeToolsDocsTest}.java
+  - T/mcp/tools/{ArchiveToolReferenceTest,DevelopmentToolsReferenceTest,KnowledgeToolsReferenceTest,ArtifactToolsReferenceTest}.java
 config:
   - M/config/{GroupConfig,ProfileConfig,Defaults,ConfigLoader,ConfigValidator,ConfigSummary,EffectiveNodeConfig}.java
   - T/config/{ConfigLoaderTest,ConfigValidatorTest,ConfigSummaryTest,EffectiveNodeConfigTest}.java
+  - T/MainTest.java
 rest:
   - M/adapter/rest/{RestEndpoint,InubitHttpClient}.java
   - T/adapter/rest/{RestEndpointTest,InubitHttpClientTest,InubitHttpClientAcceptTest}.java
@@ -463,6 +479,7 @@ C:
     - M/adapter/rest/v81/V81ObjectAdministrationAdapter.java
     - M/adapter/cli/admin/CliObjectRunner.java
     - M/mcp/tools/AdministerObjectsTool.java
+    - T/domain/model/RenameRequestTest.java
     - T/application/{AdministrationBackupsTest,RestoreBackupAdministrationTest,ObjectAdministrationServiceTest}.java
     - T/adapter/ObjectsV81ContractTest.java
     - T/adapter/rest/v81/V81ObjectAdministrationAdapterTest.java
@@ -494,16 +511,16 @@ D:
 E:
   shared: [port, capability, tool, rest]
   modules:
-    - M/domain/model/{ProtectedSettings,ConfigurationChange}.java
+    - M/domain/model/{ProtectedSettings,ConfigurationChange,ConfigurationLeaf,DbToleranceChange}.java
     - M/domain/port/SettingsAdministrationPort.java
     - M/application/SettingsAdministrationService.java
-    - M/adapter/rest/v81/V81SettingsAdministrationAdapter.java
+    - M/adapter/rest/v81/{V81SettingsAdministrationAdapter,ConfigurationPatch,ConfigurationJsonParser}.java
     - M/adapter/cli/admin/CliSettingsRunner.java
     - M/mcp/tools/ChangeServerSettingsTool.java
-    - T/domain/model/ProtectedSettingsTest.java
+    - T/domain/model/{ProtectedSettingsTest,DbToleranceChangeTest}.java
     - T/application/{SettingsAdministrationServiceTest,ConfigurationChangeTest}.java
     - T/adapter/SettingsChangeV81ContractTest.java
-    - T/adapter/rest/v81/V81SettingsAdministrationAdapterTest.java
+    - T/adapter/rest/v81/{V81SettingsAdministrationAdapterTest,ConfigurationPatchTest}.java
     - T/adapter/cli/admin/**
     - T/mcp/tools/ChangeServerSettingsToolTest.java
     - T/security/AdministrationSecretLeakTest.java
@@ -569,7 +586,6 @@ H:
 I:
   shared: [port, capability]
   modules:
-    - M/domain/model/ProtectedSettings.java
     - M/adapter/cli/admin/**
     - M/adapter/rest/v81/**
     - T/adapter/**
@@ -578,7 +594,7 @@ I:
   data: [X/fixtures/v9_0/cli/admin-*, X/fixtures/v9_0/rest/admin-*]
   environments: [9.0 test server (LS-8)]
 J:
-  shared: [port]
+  shared: [port, capability, tool]
   modules:
     - M/domain/model/{ProcessMetadata,IsConnectorCheck}.java
     - M/domain/port/ModelDetailPort.java

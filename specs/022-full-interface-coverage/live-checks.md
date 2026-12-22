@@ -29,12 +29,12 @@ request behind each Owner action: the commands, what they change and how to undo
 | LS-1 Run-time data | T069 | A | L-9, L-10, L-22, L-23 | `admin-runtime-*` |
 | LS-2 Objects | T079 | C | L-11 (deletes), L-14, L-20, L-24 | `admin-objects-*`, `admin-model-isconnector*` |
 | LS-3 Libraries, EDI rules, keys | T082 | D | L-21, L-25 | `admin-libraries-*` |
-| LS-4 Settings | T087 | E | L-11 (configuration), L-16, L-26 | `admin-settings-change-*` |
+| LS-4 Settings | T087 | E | L-11 (configuration), L-16, L-26, L-34 | `admin-settings-change-*` |
 | LS-5 Users, groups, roles, passwords | T092 | F | L-15, L-18, L-27, L-28, L-30, L-31, L-32 | `admin-users-change-*` |
 | LS-6 Imports and directory | T099 | G | L-12, L-13 | `admin-users-import-*` |
 | LS-7 Messages | T101 | H | L-17, L-29, L-33 | `admin-messages-*` |
 | LS-8 INUBIT 9.0 | T103 | I | every set above on 9.0 | `v9_0`, same prefixes |
-| LS-9 Completion and smoke | T103a | J | L-4, L-19; smoke steps of `quickstart.md` | `admin-model-metadata*`, `admin-tags-*` |
+| LS-9 Completion and smoke | T103a (steps 1, 2), T107 (steps 3 to 5) | J | L-4, L-19; smoke steps of `quickstart.md` | `admin-model-metadata*`, `admin-tags-*` |
 
 ## LS-1 Run-time data (T069)
 
@@ -117,16 +117,22 @@ The operator notes every current value first; the undo of each change is setting
 |---|---|---|---|
 | 1 | `threads setNumberOfWorkflowThreads <current + 1>` with the profile's login | thread number after a restart | allowed for a login other than root (L-26)? answer |
 | 2 | `privilegedWorkflows setThreadsPercentage <current + 1>` | share after a restart | the same (L-26) |
-| 3 | `dbconnectiontolerance --help`; `dbconnectiontolerance set …` with the current values | nothing | arguments, ranges, answer |
+| 3 | `dbconnectiontolerance --help` and the vendor page; `dbconnectiontolerance set …` with the current values | nothing | arguments and answer; the documented limits of fault threshold, drop rate and drop interval (L-34) |
 | 4 | `PUT /configurations` with one top-level setting (`TracingMaxBackupIndex`), then `GET /configurations` | one value | are all other settings unchanged (L-11)? |
 | 5 | `PUT /configurations` with one nested setting (`AlarmSystem/AlarmSystemInterval`) only, then `GET` | one value | are its siblings unchanged (L-11)? |
+| 5a | `PUT /configurations` with the current value of a key that holds a `/` (`MimetypesFileType`, key `application/wsdl+xml`), then `GET` | nothing expected | is the key found, or is a second one created (L-11)? |
+| 5b | `PUT /configurations` with the current value of one boolean setting, then `GET`; in the answers of steps 4 and 5 also compare the JSON types (4: a number, 5: a text that holds digits) | nothing expected | does INUBIT keep the JSON type that was sent (L-11)? |
 | 6 | `PUT /license` with the license file now installed, if the operator has it | nothing | answer |
 | 7 | `startcli --help` and the vendor page for `--backupFile` / `--backupRepository`; one run only if the usage is clear | writes a backup file | what it writes and where (L-16) |
 
 Step 1 is not run with INUBIT's root user, and the server is not restarted for it. Fallbacks: **L-26**
 refused: the two rows are excluded: `needs the INUBIT root user`. **L-11** step 4 changes other settings:
 `changeConfiguration` is not offered and a Question card is raised; step 5 changes siblings: only top-level
-settings can be changed. **L-16** unclear: both rows are excluded: `cannot be built from the documentation`.
+settings can be changed; step 5a creates a second key: a path with `~1` is refused, and the second key is removed
+in the Workbench; step 5b shows another type than the one sent: settings of that type are refused, and the
+description says so. **L-34** no limits documented: the rule of data-model.md `DbToleranceChange` applies, and the
+description says that INUBIT may refuse a value (outcome `FAILED` with its answer); no usable `set` form: the
+row is excluded: `cannot be built from the documentation`. **L-16** unclear: both rows are excluded: `cannot be built from the documentation`.
 
 ## LS-5 Users, groups, roles, passwords (T092)
 
@@ -151,7 +157,9 @@ objects a cleanup changes cannot be listed: that cleanup choice is refused, beca
 (FR-018); the fate of owned workflows not shown: the preview says that it is not verified. **L-15** no such
 command: the rule "a role change can remove CLI login access" is documented as not reachable. **Step 1** an
 existing name is changed instead of refused: `createGroup` and `createRole` are offered only with the list
-of L-30 or L-31, and refuse an existing name; without the list their rows are excluded.
+of L-30 or L-31, and refuse an existing name; without the list their rows are excluded:
+`cannot be made safe: an existing name is changed`. This rule also protects additional groups of the login user
+that 8.1 may not show (L-32).
 
 Groups and roles that cannot be read (research D-32), per version:
 
@@ -181,24 +189,25 @@ checked: no test system with a directory service`.
 ## LS-7 Messages (T101)
 
 Only while no one but the tester is logged in to the test server (`--who`). All commands run in one stdin
-session (research D-33). If the prompt does not come back because a quotation mark is still open, the session
+session (research D-33). The recording names the operating system of the StartCLI client. If the prompt does not come back because a quotation mark is still open, the session
 is ended and that form counts as failed.
 
 | # | Command | Changes | Question |
 |---|---|---|---|
 | 1 | `msgsend --help`; `msgsend -s 'L22 test' 'text'` | sends a message | who gets it? how is a recipient given (the vendor example puts a group name first; L-29)? |
 | 1a | the same subject and text, `L22 a'b` and `it's`, in three quoting forms, one message each: `'it'\''s'`, `'it\'s'`, `"it's"`; stop at the first form `msgread` returns unchanged | sends up to three messages | which form carries an apostrophe (L-33)? |
-| 1b | with that form: subject `-f x`, text `-a "b" \c %PATH% $HOME ü` | sends a message | is every character unchanged, and is a leading `-` not read as an option (L-33)? |
+| 1b | with that form: subject `-f x`, text `-a "b" \c %PATH% $HOME ü` | sends a message | is every character unchanged, and is a leading `-` not read as an option (L-33)? Once more from a Windows client, if the operator has one |
 | 2 | `msglist`, `msgread <id>`, `msglist` | maybe the read mark | row format; does reading mark it (L-17)? |
 | 3 | `msgdel <id>`; two more messages; `msgdel -a` | deletes the test messages | only the login user's messages, or everyone's (L-29)? |
 
-Fallbacks: **L-29** no form without a recipient: `recipients` becomes a required field if the vendor's form
+Fallbacks: **L-29** no form without a recipient: `recipients` becomes a required field (rule in data-model.md) if the vendor's form
 is recorded, else `msgsend` is excluded. **L-17** open: the views `messages` and `message`, `deleteMessage` and
 `deleteAllMessages` are not offered, because the messages cannot be listed; rows excluded: `could not be
 checked: no message to read on a test system`. If `msgread` marks a message as read, the description says so
 (FR-008). **L-33** no form carries every character of step 1b unchanged, or `msgsend` is not a session command:
 `sendMessage` is not offered, its rows stay `planned`, and a Question card goes to the Product Engineer,
-because refusing characters would narrow FR-020.
+because refusing characters would narrow FR-020. Not recorded with a Windows client: on Windows a subject or text
+with a non-ASCII character is refused before any call as not yet verified there (FR-025); the description says so.
 
 ## LS-8 INUBIT 9.0 (T103)
 
@@ -207,10 +216,11 @@ own. A command that behaved differently on 8.1 than documented is run first.
 
 L-32 is answered for 9.0 (T024: a row `Additional user group`). L-30, L-31 and L-33 are asked again on 9.0.
 
-## LS-9 Completion and smoke (T103a)
+## LS-9 Completion and smoke (T103a, T107)
 
-First step of mandate J: at that point the tools of US4 to US7 are delivered. One approval per server. Part 1
-answers the checks left open by US3 and US4; part 2 is the smoke test through the tools.
+One approval per server covers both parts. Part 1 (steps 1 and 2, task T103a) is the first step of mandate J and
+answers the checks left open by US3 and US4. Part 2 (steps 3 to 5) is the smoke test through the tools; it runs
+once, in T107, after T105 has built `AdministrationLiveTest`.
 
 Needs: `L22_META_WF`, a throw-away workflow with one metadata entry; for step 2 a test
 server with active tagging and a throw-away user `l22tag` with a tag `l22-tag` on one workflow of his own; for
@@ -220,7 +230,7 @@ part 2 a throw-away workflow `L22_SMOKE`, a user `l22smoke` created for this set
 |---|---|---|---|---|
 | 1 | `GET /process/metadata/L22_META_WF` | nothing | – | media type, shape, secret values (L-19) |
 | 2 | `tag --tagSetActive 'l22-tag' --tagUser 'l22tag'`, `tag --tagRemoveActive --tagUser 'l22tag'`, each followed by the read of the active tag | the active tag of the test user | the second command | answers; the row of the active tag (L-4) |
-| 3 | `operate_server setTraceLevel` to another level (smoke step 5; also `AdministrationLiveTest`, T105) | trace level | set back to the level the preview showed | before and after |
+| 3 | `operate_server setTraceLevel` to another level (smoke step 5), run by `AdministrationLiveTest` | trace level | set back to the level the preview showed | before and after |
 | 4 | `administer_objects deleteWorkflow` of `L22_SMOKE`, all versions (smoke step 7) | deletes the workflow | `restore_backup` on a development node, else import of the backup | backup path; gone in `list_inventory` |
 | 5 | `administer_users setPassword` for `l22smoke` with `secretEntry` (smoke step 8) | the password | `administer_users deleteUser` for `l22smoke`, both reference choices false | no password in result, process list and audit |
 

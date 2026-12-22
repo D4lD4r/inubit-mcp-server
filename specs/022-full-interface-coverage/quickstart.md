@@ -27,9 +27,9 @@ failing (Principle III).
 | 4 (US4) | `ChangeGuardTest` (order of refusals, every code), `ChangeLocksTest`, `OperateServerToolTest`, `ManageTagsToolTest` (scope required; `--tagDiagram` never sent), `CliCommandTest` (new `trace`/`tag` options, rejected forms), `WriteRaceToolsTest` (+2 tools), `ChangeToolsProductionRefusalTest` (+2), audit tests | US4 AS1–AS14, FR-014, FR-015, FR-017, FR-019a, SC-003, SC-004 |
 | A (US5) | `ConfigLoaderTest`, `ConfigValidatorTest`, `EffectiveNodeConfigTest`, `ConfigSummaryTest`, `SendFailureTest`, `ExportFilterTest`, `RuntimeReadGuardTest`, `RuntimeTransferReadTest`, `RuntimeTransferServiceTest`, `TransferRuntimeDataToolTest`, `RuntimeTransferV81ContractTest`, `RuntimeTransferSecretLeakTest` | US5 AS1–AS13, FR-016a, FR-017, FR-020, FR-023, FR-024 |
 | B (US6) | `UploadsConfigTest`, `UploadFilesTest`, `SecretEntryNameTest`, `NodeSecretsEntryTest`, `InubitHttpClientWriteTest` | FR-021, FR-022 |
-| C (US6) | `AdministrationBackupsTest`, `RestoreBackupAdministrationTest`, `ObjectAdministrationServiceTest`, `AdministerObjectsToolTest`, `ObjectsV81ContractTest`, `AdministrationSecretLeakTest` | US6 AS1, AS2, AS9, AS10, AS12, AS16, AS17, FR-016, FR-018 |
+| C (US6) | `RenameRequestTest`, `AdministrationBackupsTest`, `RestoreBackupAdministrationTest`, `ObjectAdministrationServiceTest`, `AdministerObjectsToolTest`, `ObjectsV81ContractTest`, `AdministrationSecretLeakTest` | US6 AS1, AS2, AS9, AS10, AS12, AS16, AS17, FR-016, FR-018 |
 | D (US6) | `AdministrationInputsTest`, `LibraryAdministrationServiceTest`, `LibraryListParserTest`, `LibrariesV81ContractTest` | US6 AS3, AS4, AS8, AS14, AS15, AS20 |
-| E (US6) | `SettingsAdministrationServiceTest`, `ConfigurationChangeTest`, `ProtectedSettingsTest`, `ChangeServerSettingsToolTest`, `SettingsChangeV81ContractTest` | US6 AS5–AS7, AS11, AS13, AS18, AS19, AS21, FR-019, FR-020 |
+| E (US6) | `DbToleranceChangeTest`, `ConfigurationPatchTest`, `SettingsAdministrationServiceTest`, `ConfigurationChangeTest`, `ProtectedSettingsTest`, `ChangeServerSettingsToolTest`, `SettingsChangeV81ContractTest` | US6 AS5–AS7, AS11, AS13, AS18, AS19, AS21, FR-019, FR-020 |
 | F (US7) | `AdministrationInputsTest`, `CliUserRunnerTest`, `OwnAccessTest`, `UserAdministrationServiceTest`, `UserDeletionServiceTest`, `UserPasswordServiceTest`, `PasswordNeverOnCommandLineTest`, `AdministerUsersToolTest`, `UserAdminV81ContractTest`, `UserAdminSecretLeakTest` | US7 AS1–AS5, AS9, AS10, AS14, FR-018, FR-019, FR-022, SC-005 |
 | G (US7) | `UserImportFileParserTest`, `UserImportCheckTest`, `UserImportServiceTest`, `DirectorySyncServiceTest`, `UserImportV81ContractTest` | US7 AS6, AS7, AS11–AS13, FR-017, FR-019b |
 | H (US7) | `UserMessageServiceTest`, `MessageListParserTest`, `CliSessionCommandTest` (quoting), `ReadUsersToolTest`, `MessagesV81ContractTest` | US7 AS8, US2 AS6, FR-020 |
@@ -49,7 +49,7 @@ Every increment also passes the following:
 
 ## Live checks (operator)
 
-The checks are L-1 … L-33 in [research.md](research.md#live-checks). Those of US5 to US7 run as the sets
+The checks are L-1 … L-34 in [research.md](research.md#live-checks). Those of US5 to US7 run as the sets
 LS-1 to LS-8 of [live-checks.md](live-checks.md); LS-9 holds L-4, L-19 and the
 changing smoke steps 5, 7 and 8 below.
 

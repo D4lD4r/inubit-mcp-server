@@ -8,7 +8,7 @@ and the code at the base of this branch (0.9.1 + feature 021). Class names refer
 `src/main/java/de/dadecker/inubit/mcp/`.
 
 Every decision has the form Decision / Rationale / Alternatives. The open points that only a test
-system can settle are collected as live checks L-1 … L-21 at the end; each names what happens if
+system can settle are collected as live checks L-1 … L-34 at the end; each names what happens if
 the check fails.
 
 ## D-1 Tool set (FR-005, FR-006, SC-007)
@@ -232,7 +232,8 @@ forbids reading them twice.
 - **Stdin session**: StartCLI is started without `--execCommand`. The commands go to stdin one
   per line, after the login password, ending with `exit`, as `V61Connection.session` does for
   6.1. The session form is used for:
-  - commands that carry a secret: `passwd --password`, `create -cu … --password` (FR-022);
+  - commands that carry a secret: `passwd --password`, `create -cu … --password` (FR-022), and `create -cu`
+    without a password as well, so that one recorded form serves both (D-25);
   - batches of reads for one page: `user <name>` and `finger <name>` for up to 25 users, and the
     settings reads of US1 in one run.
 
@@ -511,7 +512,9 @@ synchronisation. An import file is read by `UserImportFilePort` (adapter), judge
 **Additional groups that INUBIT does not show** (plan review r7): a missing row counts as "no additional
 group" only where a recording showed that INUBIT prints the row for a user who has one (9.0: T024; 8.1:
 L-32). Otherwise the additional groups are unknown, and `OwnAccess` refuses every change that depends on
-them (D-32). Creating a group or a role with the name of a group or role of the login user is refused too.
+them (D-32). Creating a group or a role with the name of a known group or role of the login user is refused too.
+This comparison is an extra guard. The creation does not depend on it: an existing group or role, also an
+additional group 8.1 does not show, is protected by the condition of D-32 for `createGroup` and `createRole`.
 
 ## D-17 Change locks (edge case "second change")
 
@@ -872,7 +875,7 @@ up to 10,000 rows, its ids and workflows distinct and sorted; with more rows the
 |---|---|---|
 | `setWorkflowThreads` | `threads setNumberOfWorkflowThreads n` | 1 … the licensed threads from `/metrics` (`licensedThreads`, the source `get_health` uses), fallback `GET /license` when `/metrics` is not licensed; refused otherwise |
 | `setPrivilegedShare` | `privilegedWorkflows setThreadsPercentage p` | 0 … 99, as documented |
-| `setDbConnectionTolerance` | `dbconnectiontolerance set …` | fault threshold, drop rate, drop interval; ranges from L-5 |
+| `setDbConnectionTolerance` | `dbconnectiontolerance set …` | fault threshold, drop rate, drop interval as positive whole numbers and a percentage (FR-020); limits from L-34 (L-5 recorded only the output of `show`) |
 | `changeConfiguration` | `PUT /configurations` | `changes[1..20]` of `{path, value \| secretEntry}`; only the changed settings are sent, never the document read before (revision below, L-11) |
 | `uploadLicense` | `PUT /license` | multipart `licenseFile` |
 | `setBackupStartOption` | `--backupFile`, `--backupRepository` | settings area; arguments and checks per L-16; the action is offered only when its rows are `reachable`, and the rows are excluded if L-16 fails |
@@ -895,6 +898,22 @@ read. Two facts decide this:
 LS-4 checks that the other settings stay unchanged, first for a top-level setting, then for a nested one.
 The fallbacks are in `live-checks.md`. Sending the full document is not one of them.
 
+**From path and value to the document** (plan review r8). `ConfigurationPatch` (`adapter/rest/v81`) builds the
+partial document from the document just read, before masking:
+
+- **Path**: the form the read shows, a JSON pointer with `~0` and `~1` below the section name. The recorded
+  answers hold keys such as `application/wsdl+xml`, which the read shows as `application~1wsdl+xml`. The path is
+  resolved against the document; the sent document holds the original key and only the objects on the way to it.
+- **Type**: the JSON type of the current value is kept. The recorded answers mix numbers
+  (`TracingMaxBackupIndex`: 50) and texts that hold digits (`AlarmSystemInterval`: "120") or `False`; a changed type could
+  make the setting unreadable for INUBIT. A value that does not fit is refused; `null` has no type and is refused.
+- **Lists**: an element of a list is refused, and so is a whole list. Both recorded versions hold 14 lists (TLS
+  versions, ciphers, cluster nodes). A partial document with one element could replace the list, and sending the
+  whole list would change elements the operator did not confirm. The description points to the Workbench.
+
+**Alternatives** for lists: a named check with one element (rejected: the risk of a cut-off SSH or TLS setting is
+not worth it, and US6 AS6 asks for settings, not for list elements).
+
 Without INUBIT's root user the current thread number and share cannot be read (T014). The new value can
 still be set if L-26 shows that INUBIT accepts it (US6 AS18, AS19).
 
@@ -908,7 +927,7 @@ still be set if L-26 shows that INUBIT accepts it (US6 AS18, AS19).
     `/modules/{id}/version/{n}`, with the id from the inventory;
   - `deleteRepositoryPath` → `DELETE /repository`;
   - `rename` (kind workflow, module, metadata, file or directory) → `rename --rename…`, names
-    checked against `^[A-Za-z0-9_. -]{1,200}$`;
+    checked as in data-model.md `RenameRequest`;
   - `importMetadata` → `import --importMetadata <upload>`;
   - `startIsConnector` → `POST /isconnector`, `planned` until L-14.
 - **Libraries area**:
@@ -937,14 +956,17 @@ documented entry a state, and they need no protection beyond the objects area an
   workflow, owner, connector and file and says that the workflow runs at once (minor findings of
   `spec-r6`, stricter reading).
 - `plugin --icon` is not offered: it is a file path on the host of the command. The row is excluded.
-- `rename` of a repository file or directory takes the full path and a new name without a path (vendor).
+- `rename` of a repository file or directory takes the full path and a new name without a path (vendor). The
+  new name follows the name pattern: `.` and `..` and a leading `-` are refused, because StartCLI could read them
+  as a path or an option, and no other command of this server could address such an object.
 
 ## D-25 User administration (US7)
 
 **Decision**: `administer_users` actions:
 
-- `createUser` (`create -cu` with group, role, optional `secretEntry` for `--password`; session
-  form);
+- `createUser` (`create -cu` with group, role, optional `secretEntry` for `--password`; always in
+  session form, with and without a password; LS-5 records only this form). A login that exists already is refused:
+  INUBIT's answer for it is not documented, and an existing user must not be changed by a creation;
 - `createGroup` (`-cug` with parent) and `createRole` (`-cur --basedon`);
 - `setGroups`, `addGroups`, `removeGroups` (`user --set…|--add…|--remove…`);
 - `setPassword` (`passwd --password`, session form);
@@ -1044,8 +1066,8 @@ the recorded 8.1 answer). `/**` means the whole section.
 | `ServerMaintenanceMode`, `NodeMaintenanceModeMap/**` | REST answers 503; `operate_server` does this |
 
 The port and the TLS protocol of REST and StartCLI are not in this configuration; they are in the web
-server's files, which no tool of this feature changes. T090 compares the list with the 9.0 recording in
-mandate I. For every other setting the preview carries the warning of US6 AS6.
+server's files, which no tool of this feature changes. The recorded 9.0 answer holds the same
+names; T090 tests the list against both fixtures. For every other setting the preview carries the warning of US6 AS6.
 
 ## D-31 IMC-12 (sessions with exit code 1)
 
@@ -1064,8 +1086,8 @@ role list), L-32 (does `user <login>` on 8.1 show additional groups). What each 
 
 | Action | Needs | Without it |
 |---|---|---|
-| `createGroup` | L-30 for the re-read | offered; the result says that the group could not be read back, and why (FR-024) |
-| `createRole` | L-31 for the re-read | offered; the result says that the role could not be read back, and why |
+| `createGroup` | L-30 for the re-read; INUBIT refuses an existing name (LS-5 step 1), or L-30 to check the name | re-read missing: offered, the result says that the group could not be read back, and why (FR-024); neither refusal nor list: not offered. It does not need L-32 |
+| `createRole` | L-31 for the re-read; INUBIT refuses an existing name (LS-5 step 1), or L-31 to check the name | the same with the role list |
 | `setGroups`, `addGroups`, `removeGroups` | L-32 | not offered on 8.1 (the preview could not show the groups before) |
 | `deleteGroup` | L-30 (subgroups, parent) and L-32 (members) | not offered |
 | `importUsers`, `importGroups` | L-30, L-31 (new or existing) and L-32 (the login user's groups) | not offered |
@@ -1092,6 +1114,10 @@ members or an unassigned role would be reported as new, and `deleteGroup` would 
 - If no form carries every allowed text unchanged, `sendMessage` is not offered, its rows stay `planned`,
   and a Question card goes to the Product Engineer: refusing some characters would narrow FR-020, and that
   is a spec change.
+- On Windows, `CliRunner` already refuses non-ASCII passwords, because it is not known whether they reach StartCLI
+  unchanged. The same holds for a subject or text with a non-ASCII character until L-33 was recorded with a
+  Windows client: refused before any call as not yet verified there. This is the rule of FR-025 for an unverified
+  environment, not a narrower rule for the text; on macOS and Linux nothing changes.
 
 **Rationale**: with a wrong quoting form, an apostrophe ends the argument and the rest of the text is read as
 further command input.
@@ -1143,8 +1169,9 @@ check marked (W) changes the server and runs only after the operator's approval 
 | L-31 (W) | Is there a command that lists all roles, also roles nobody holds? | LS-5 |
 | L-32 (W) | Does `user <login>` on 8.1 show the additional groups of a user who has some (9.0: yes, T024)? | LS-5 |
 | L-33 (W) | Which quoting form carries an apostrophe, a quotation mark, a backslash, a leading `-` and a non-ASCII letter unchanged through `msgsend` in a session? | LS-7 |
+| L-34 | Arguments of `dbconnectiontolerance set` and the documented limits of its three values | LS-4 |
 
-L-9 to L-18 and L-21 to L-33 are recorded as the sets LS-1 to LS-7, L-20 with LS-2, L-4 and L-19 with LS-9 (D-28).
+L-9 to L-18 and L-21 to L-34 are recorded as the sets LS-1 to LS-7, L-20 with LS-2, L-4 and L-19 with LS-9 (D-28).
 
 ## Live recording T014 (8.1, 2026-11-13)
 

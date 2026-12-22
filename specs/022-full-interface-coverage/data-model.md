@@ -281,9 +281,13 @@ Parked until their live check (not built in US3; owner decision 2026-11-14):
 
 | Entity | Field | Rule |
 |---|---|---|
-| `RenameRequest` | `newName` | `^[A-Za-z0-9_. -]{1,200}$`, no path |
-| `ConfigurationChange` | `path` | the configuration path rule below; a leaf the read shows; not in research D-30 |
-| | `value` / `secretEntry` | exactly one; ≤ 2,000 characters, no control characters; a masked setting takes `secretEntry` only |
+| `RenameRequest` | `kind` | `workflow`, `module`, `metadata`, `file` or `directory` |
+| | `name` | per `kind`: `workflow`, `module` and `metadata` the name pattern; `file` and `directory` the full path, `CliCommand.REPOSITORY_PATH` |
+| | `newName` | the name pattern, and not `.` or `..`; never a path. The pattern refuses a leading `-` or space, as for every other name |
+| `ConfigurationChange` | `path` | the configuration path rule below; a leaf of the document just read, not inside a list; not in research D-30 |
+| | `value` / `secretEntry` | exactly one; ≤ 2,000 characters, no control characters; a masked setting takes `secretEntry` only; the value must fit the JSON type of the current value ("Type of a configuration value" below) |
+| `DbToleranceChange` | `faultThreshold`, `dropIntervalSeconds` | whole number 1 … 2,147,483,647, or the narrower documented limits that L-34 records |
+| | `dropRatePercent` | whole number 0 … 100, or the narrower documented limits that L-34 records |
 | `MessageRequest` | `subject` | 1 … 200 characters, no control characters; every other character is allowed and quoted per research D-33 |
 | | `text` | 1 … 1,000 characters, the same rule |
 
@@ -305,6 +309,7 @@ to INUBIT. "Name pattern" is `CliCommand.VALUE` (see "Validation rules").
 | `administer_users` | `login`, `group`, `groups`, `additionalGroups`, `role`, `processRole`, `parentGroup`, `basedOn`, `name` | name pattern; lists 1 … 20 names |
 | | `email` | `^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}@[A-Za-z0-9][A-Za-z0-9.-]{0,189}$`; sent in single quotes |
 | | `messageId` | whole number of up to 19 digits, unless LS-7 records another form |
+| | `recipients` | in the schema only if L-29 shows that INUBIT needs a recipient; then required: 1 … 20 names (exactly 1 if the recorded form takes one), each the name pattern; the description says whether they are users or groups, as recorded |
 | all | `secretEntry` | `SecretEntryName` (research D-10) |
 | | `file` | `UploadFiles` (research D-11) with the type below |
 
@@ -350,9 +355,9 @@ upload by path, size and SHA-256. Outcomes:
 | Input | Rule |
 |---|---|
 | server ids | the existing `target` / `node` patterns; changes take exactly one server |
-| workflow, module, group, role, user, tag names | the existing name patterns (`^[A-Za-z0-9_.][A-Za-z0-9_.\- ]{0,199}$`); rename targets `^[A-Za-z0-9_. -]{1,200}$` |
+| workflow, module, group, role, user, tag names | the existing name patterns (`^[A-Za-z0-9_.][A-Za-z0-9_.\- ]{0,199}$`); rename targets the same, without `.` and `..` |
 | repository paths | `CliCommand.REPOSITORY_PATH` |
-| numbers | threads 1 … licensed; privileged share 0 … 99; tolerance ranges from L-5 |
+| numbers | threads 1 … licensed; privileged share 0 … 99; tolerance per `DbToleranceChange` (limits: L-34) |
 | enumerations | fixed lists in the input schemas |
 | fields of `administer_objects` and `administer_users` | the table in "Inputs of US6 and US7" |
 | message text | 1 … 1,000 characters, no control characters |
@@ -364,4 +369,20 @@ upload by path, size and SHA-256. Outcomes:
 | excluded diagram groups (`excludeGroups`) | 1 … 20 group names (the name pattern), joined with commas |
 | operation id | UUID |
 | archive file name | D-4 |
-| configuration path | `^[A-Za-z][A-Za-z0-9_.]{0,199}(/[A-Za-z0-9_.]{1,200}){0,9}$` (JSON path of the leaf) |
+| configuration path | the section name, followed by the path `get_server_settings` shows for the leaf (`AlarmSystem/AlarmSystemInterval`, `MimetypesFileType/application~1wsdl+xml`; for a section that is a single value only its name). 1 … 10 segments joined by `/`, each of 1 … 200 characters without control characters; `/` and `~` in a key are written `~1` and `~0`, any other `~` is refused |
+
+### Type of a configuration value (`changeConfiguration`, research D-23)
+
+The format rules above are checked before any call. The rules of this table need the current document; they are
+checked right after it is read, for the preview and again before sending, and nothing is sent if one fails.
+
+| Current value in the document (before masking) | Accepted `value` | Sent as |
+|---|---|---|
+| number | `-?[0-9]{1,18}`; with a fraction only if the current value has one | JSON number |
+| boolean | `true` or `false` | JSON boolean |
+| text, also a text that holds digits or `True` | every text within the length rule | JSON text |
+| `null` | refused: the type is not known | – |
+| an element of a list, or a path through a list | refused: a list is changed in the Workbench | – |
+| an object, or a path the document does not hold | refused as unknown | – |
+
+A value from a `secretEntry` follows the same table; the error names the entry and the expected type, never the value.

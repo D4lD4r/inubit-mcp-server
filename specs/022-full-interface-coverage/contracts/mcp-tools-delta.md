@@ -23,7 +23,7 @@ each tool's test, as for the existing tools. Types and validation: [data-model.m
   `CLI_UNAVAILABLE`, `AUTH_FAILED`, `FORBIDDEN` (missing INUBIT role, named), `NOT_FOUND`
   (unknown user, object, message or operation id),
   `CONFIRMATION_INVALID`, `CONFLICT` (state changed; details carry the new preview),
-  `PRECONDITION_FAILED` (a second change on the same object), `MAINTENANCE_MODE`,
+  `PRECONDITION_FAILED` (a second change on the same object; a login to create that exists), `MAINTENANCE_MODE`,
   `UNEXPECTED_RESPONSE` (masked excerpt), `TIMEOUT`. No new error code.
 - **Annotations**: `destructive(title)` for every change tool (`readOnlyHint: false`,
   `destructiveHint: true`, `idempotentHint: false`). `readOnly(title, true)` for the three read
@@ -243,7 +243,7 @@ a value that breaks one is refused before any call to INUBIT (FR-020).
 | `deleteWorkflow` | `name`, exactly one of `version` and `allVersions: true` |
 | `deleteModule` | `name`, exactly one of `version` and `allVersions: true` |
 | `deleteRepositoryPath` | `path` |
-| `rename` | `kind`, `name`, `newName` |
+| `rename` | `kind` (`workflow`, `module`, `metadata`, `file`, `directory`), `name` (the full path for `file` and `directory`), `newName` (never a path) |
 | `importMetadata` | `file` |
 | `startIsConnector` | `workflow`, `module`, `file` |
 
@@ -283,7 +283,8 @@ a value that breaks one is refused before any call to INUBIT (FR-020).
   - `setPrivilegedShare {percent}`;
   - `setDbConnectionTolerance {faultThreshold, dropRatePercent, dropIntervalSeconds}`;
   - `changeConfiguration {changes: [{path, value | secretEntry}]}`: only the changed settings are sent
-    (D-23);
+    (D-23). `path` is the section name followed by the path `get_server_settings` shows; the JSON type of the
+    current value is kept;
   - `uploadLicense {file}`;
   - `setBackupStartOption`: in the schema only if L-16 finds a usable form; until then its rows are
     `planned` and a call is refused as not yet verified (AS21).
@@ -291,7 +292,11 @@ a value that breaks one is refused before any call to INUBIT (FR-020).
   - a thread count above the licensed number, or when that number cannot be read (AS5);
   - a percentage outside 0 … 99 (AS11);
   - a plain value for a masked setting (FR-022);
-  - a setting of the list in research D-30 (FR-019).
+  - a setting of the list in research D-30 (FR-019);
+  - tolerance values outside the limits of data-model.md `DbToleranceChange`.
+- **Refused after the read of the current configuration, nothing sent**: a path the document does not hold; an
+  element of a list (the description says that lists are changed in the Workbench); a value that does not fit
+  the JSON type of the current one (data-model.md "Type of a configuration value").
 - **Preview**: current and new value per setting, masked on both sides, with the warning that a wrong
   value can cut off the server's own access (AS6). Threads and share without root: the new value only, and
   why the current one cannot be read (AS18). License: current expiry and threads, file, size, checksum
@@ -312,7 +317,8 @@ a value that breaks one is refused before any call to INUBIT (FR-020).
   - `importUsers {file, parentGroup, overwriteRoles}`, `importGroups {file, parentGroup,
     overwriteRoles}` (all required);
   - `importLdapDetails {file}`, `syncLdapUsers {}`;
-  - `sendMessage {subject, text}` (`recipients` only per L-29), `deleteMessage {messageId}`,
+  - `sendMessage {subject, text}` (`recipients` only if L-29 shows that INUBIT needs one; then required, rule in
+    data-model.md), `deleteMessage {messageId}`,
     `deleteAllMessages {}` (once L-17 is recorded).
 - **Refused before any call**:
   - every change of the login user, its password, its groups (adding one included) or its roles (D-16);
@@ -320,12 +326,15 @@ a value that breaks one is refused before any call to INUBIT (FR-020).
     read completely;
   - `syncLdapUsers` and `importLdapDetails` when the login user is directory-managed or this cannot be
     determined;
+  - `createUser` for a login that is in `GET /user/users`, compared without regard to case
+    (`PRECONDITION_FAILED`);
   - a change that needs the additional groups while INUBIT does not show them (research D-32); a new group or
-    role with the name of a group or role of the login user;
+    role with the name of a known group or role of the login user;
   - a group with members, subgroups or owned objects, with the numbers, or when one cannot be read (AS14);
   - a cleanup choice whose affected objects cannot be listed (D-15);
   - a subject or text outside the limits of FR-020; an apostrophe, a quotation mark or a leading `-` is
-    allowed (research D-33).
+    allowed (research D-33). On Windows a non-ASCII character in either is refused as not yet verified there,
+    until L-33 was answered with a Windows client.
 - **Preview**: per AS1, AS5 and AS8 to AS14. `sendMessage` names the logged-in users and says that the
   message goes to everyone logged in when it is sent.
 - **Result**: no password field anywhere. The state comes from a re-read (AS5, AS9 to AS14); a new group or role
