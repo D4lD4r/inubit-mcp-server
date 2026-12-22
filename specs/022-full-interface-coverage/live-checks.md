@@ -117,6 +117,7 @@ The operator notes every current value first; the undo of each change is setting
 |---|---|---|---|
 | 1 | `threads setNumberOfWorkflowThreads <current + 1>` with the profile's login | thread number after a restart | allowed for a login other than root (L-26)? answer |
 | 2 | `privilegedWorkflows setThreadsPercentage <current + 1>` | share after a restart | the same (L-26) |
+| 2a | `GET /configurations`, before the values of steps 1 and 2 are set back | nothing | do `SchedulerThreadsCount` and `PrivilegedWorkflowThreadsPercentage` hold the new values (L-26, research D-30)? |
 | 3 | `dbconnectiontolerance --help` and the vendor page; `dbconnectiontolerance set …` with the current values | nothing | arguments and answer; the documented limits of fault threshold, drop rate and drop interval (L-34) |
 | 4 | `PUT /configurations` with one top-level setting (`TracingMaxBackupIndex`), then `GET /configurations` | one value | are all other settings unchanged (L-11)? |
 | 5 | `PUT /configurations` with one nested setting (`AlarmSystem/AlarmSystemInterval`) only, then `GET` | one value | are its siblings unchanged (L-11)? |
@@ -126,7 +127,9 @@ The operator notes every current value first; the undo of each change is setting
 | 7 | `startcli --help` and the vendor page for `--backupFile` / `--backupRepository`; one run only if the usage is clear | writes a backup file | what it writes and where (L-16) |
 
 Step 1 is not run with INUBIT's root user, and the server is not restarted for it. Fallbacks: **L-26**
-refused: the two rows are excluded: `needs the INUBIT root user`. **L-11** step 4 changes other settings:
+refused: the two rows are excluded: `needs the INUBIT root user`. **Step 2a** `changeConfiguration` refuses these settings
+with every answer. If `SchedulerThreadsCount` does not show the new value, or step 1 was refused, the error says that
+the setting is probably the number of workflow threads and that this is not verified. **L-11** step 4 changes other settings:
 `changeConfiguration` is not offered and a Question card is raised; step 5 changes siblings: only top-level
 settings can be changed; step 5a creates a second key: a path with `~1` is refused, and the second key is removed
 in the Workbench; step 5b shows another type than the one sent: settings of that type are refused, and the

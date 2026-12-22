@@ -354,7 +354,7 @@ The file is hashed while it is checked. Then:
 
 - **REST uploads** are sent as a stream from the checked file handle, opened once, so a swap after
   the check cannot change what is sent.
-- **StartCLI uploads** (`import --importMetadata`, `--importUserGroup`, `--overwriteUserRoles`,
+- **StartCLI uploads** (`import --importMetadata`, `--importUser`, `--importUserGroup`,
   `--importLDAPDetails`) need a path, and StartCLI opens the file again. Here the checked bytes
   are copied from the open handle into a private file (owner-only directory through
   `OwnerOnlyFolders`, file `rw-------`). The copy's SHA-256 is verified against the check, and
@@ -494,7 +494,7 @@ and again right before sending. It refuses:
 - deleting its primary group or a role it holds;
 - removing "CLI login access" from its role (if a change can express that; see L-15).
 
-File imports (`--importUserGroup`, `--overwriteUserRoles`, `--importLDAPDetails`) are parsed
+File imports (`--importUser`, `--importUserGroup`, `--importLDAPDetails`) are parsed
 before sending. The file format comes from L-12; an unparsable file is refused. A file that names
 the login user, its group or one of its roles is refused, naming which.
 
@@ -973,7 +973,7 @@ documented entry a state, and they need no protection beyond the objects area an
 - `deleteUser` (`DELETE /user/users/{name}` with both reference choices required; the result
   re-reads the list, because INUBIT always answers 200);
 - `deleteGroup` (`delete --deleteUserGroup`);
-- `importGroups`, `overwriteRoles`, `importLdapDetails` (file from an upload folder, D-16);
+- `importUsers`, `importGroups`, `importLdapDetails` (file from an upload folder, D-16);
 - `syncLdapUsers`;
 - `sendMessage` (`msgsend -s <subject> <text>`, session form, limits of FR-020, quoting per D-33) and `deleteMessage` (`msgdel <id>`).
 
@@ -1064,6 +1064,23 @@ the recorded 8.1 answer). `/**` means the whole section.
 | `LDAPProperties/**`, `KeycloakProperties/**` | authentication and automatic synchronisation of users |
 | `UserFailedLoginLimit`, `UserInactiveLock`, `UserInactiveLockLimit`, `UserInactiveDeletion`, `UserInactiveDeletionLimit`, `UserPasswordTimeout`, `UserPasswordTimeoutValue` | can lock, delete or expire the login user |
 | `ServerMaintenanceMode`, `NodeMaintenanceModeMap/**` | REST answers 503; `operate_server` does this |
+| `PrivilegedWorkflowThreadsPercentage`, `PrivilegedWorkflowThreadsAbsolute`, `PrivilegedWorkflowThreadsSelectionType` | an action of its own with a limit: `setPrivilegedShare`, 0 … 99 (US6 AS11) |
+| `SchedulerThreadsCount` | probably the number of workflow threads: `setWorkflowThreads`, limited by the license (US6 AS5) |
+| `TracingIsActive`, `TracingLevel` | an action of its own: `operate_server` (`setTrace`, `setTraceLevel`) |
+
+**Settings with an action of their own** (plan review r9). The list holds two kinds of settings: those that can cut off
+the server's own access (FR-019), and those another action changes. `changeConfiguration` checks a number only for its
+JSON type, so it would accept a privileged share of 120 or more threads than licensed (FR-020). It therefore refuses
+these settings, and the error names the action to use. An absolute number of privileged threads is not offered by any
+action (the documented command sets a percentage); the error says so and points to the Workbench.
+
+`SchedulerThreadsCount` is 401 in the recorded 8.1 configuration, and `NumberSchedulerThreads` of `/system/info` is 401
+as well. No document says that it is the value `threads setNumberOfWorkflowThreads` changes. LS-4 step 2a reads it after
+that command. The setting is refused in every case; the answer decides only the text of the error. `GUIThreadsCount` is
+not a workflow thread number and stays changeable.
+
+**Alternative**: the same limits inside `changeConfiguration` (rejected: two ways to one setting, with the license read
+and the restart notice built twice).
 
 The port and the TLS protocol of REST and StartCLI are not in this configuration; they are in the web
 server's files, which no tool of this feature changes. The recorded 9.0 answer holds the same

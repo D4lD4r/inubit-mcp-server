@@ -268,6 +268,11 @@ Parked until their live check (not built in US3; owner decision 2026-11-14):
 | `ArchiveValidation` | `accepted` | boolean |
 | | `problems` | masked, ≤ 50, each ≤ 500 characters |
 
+The answer of a change is `RuntimeTransferService.Response.Completed`: `result` (`ChangeResult`, unchanged),
+`runtimeExport?` (`RuntimeExport`), `runtimeImport?` (`RuntimeImport`) and `warnings`. At most one of the two optional
+fields is set, by the rule in the contract. The record is nested in the service, like `Response.Completed` of
+`ServerOperationService`. `ChangeResult`, `operate_server` and `manage_tags` do not change.
+
 ### ExportCondition, ExportFilter (new, US5)
 
 | Entity | Field | Rule (research D-5) |
@@ -284,7 +289,8 @@ Parked until their live check (not built in US3; owner decision 2026-11-14):
 | `RenameRequest` | `kind` | `workflow`, `module`, `metadata`, `file` or `directory` |
 | | `name` | per `kind`: `workflow`, `module` and `metadata` the name pattern; `file` and `directory` the full path, `CliCommand.REPOSITORY_PATH` |
 | | `newName` | the name pattern, and not `.` or `..`; never a path. The pattern refuses a leading `-` or space, as for every other name |
-| `ConfigurationChange` | `path` | the configuration path rule below; a leaf of the document just read, not inside a list; not in research D-30 |
+| `ConfigurationChange` | (list) | 1 … 20 changes per call; each `path` once, a repeated path is refused before any call |
+| | `path` | the configuration path rule below; a leaf of the document just read, not inside a list; not in research D-30 |
 | | `value` / `secretEntry` | exactly one; ≤ 2,000 characters, no control characters; a masked setting takes `secretEntry` only; the value must fit the JSON type of the current value ("Type of a configuration value" below) |
 | `DbToleranceChange` | `faultThreshold`, `dropIntervalSeconds` | whole number 1 … 2,147,483,647, or the narrower documented limits that L-34 records |
 | | `dropRatePercent` | whole number 0 … 100, or the narrower documented limits that L-34 records |

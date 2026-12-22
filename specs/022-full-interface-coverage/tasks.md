@@ -1175,16 +1175,19 @@ change needs the confirmation (US5 AS1–AS13).
   - `resume` and `deleteBlocked`: number and up to 50 ids, re-read before sending, more than 10,000
     → count only; the warnings about the other system (AS6–AS9); nothing blocked →
     `NOTHING_TO_DO` (AS10);
+  - the answer `Response.Completed` with `runtimeExport` or `runtimeImport` beside `result` (data-model.md
+    "RuntimeTransfer results"); `ChangeResult` is not changed;
   - a lost answer or an unreadable id → `UNKNOWN` with the text of AS13 in result and audit; never
     sent again; a known operation id is in the audit record (FR-023);
   - lock keys `node|RUNTIME_DATA|<operationId>`, `…|export:<fileName>`, `…|import:<fileName>`.
   - Failing tests first: `RuntimeTransferServiceTest` (one test per scenario AS1, AS2, AS4,
-    AS6–AS13; changed blocked set → `CONFLICT`; second call on the same key →
+    AS6–AS13; the two fields for `EXECUTED`, `UNKNOWN` and `FAILED`; changed blocked set → `CONFLICT`; second call on the same key →
     `PRECONDITION_FAILED`).
 - [ ] T073 [US5] Tool `mcp/tools/TransferRuntimeDataTool.java`, tool recipe; announced when some group
   has `administration.runtimeData`. The description names the order of steps, that the archive stays on
   the INUBIT hosts, the behaviour for an existing archive name and the way to find a lost id.
-  - Failing tests first: `TransferRuntimeDataToolTest`, the tests of the tool recipe,
+  - Failing tests first: `TransferRuntimeDataToolTest` (also the output schema: preview, change result with and without
+    `runtimeExport` or `runtimeImport`, `validation`, `page`), the tests of the tool recipe,
     `security/RuntimeTransferSecretLeakTest`.
 - [ ] T074 [US5] Delivery recipe for US5: `adapter/RuntimeTransferV81ContractTest.java`; `docs/setup.md`
   (`administration.runtimeData`); `delivered-stories` + US5. Then open the PR.
@@ -1371,13 +1374,15 @@ changes, and where INUBIT can export the object a backup exists before the chang
     and type for the preview and again before sending; a masked
     path needs a `secretEntry`, a plain value for it is refused (FR-022);
   - `domain/model/ProtectedSettings.java` lists the refused settings of D-30; a change of one is refused
-    before any call and names `operate_server` where that tool does it (FR-019);
+    before any call; for a setting with an action of its own the error names it: `setPrivilegedShare`,
+    `setWorkflowThreads` (with the text LS-4 step 2a decides) or `operate_server` (FR-019, FR-020);
   - preview: current and new value masked on both sides, and the warning of AS6; a value that changed
     since the preview → `CONFLICT`; all changed settings re-read, the others compared by checksum with
     the state before, a difference reported as a warning.
-  - Failing tests first: `ConfigurationChangeTest` (AS6; the path form with `~0`, `~1` and `+`, a single `~`, limits;
+  - Failing tests first: `ConfigurationChangeTest` (AS6; the path form with `~0`, `~1` and `+`, a single `~`, 1 and 20 changes accepted, 0 and 21 and a repeated path refused;
     unknown path, list element and a value of another type → refused, nothing sent; a type that changed since the
-    preview → `CONFLICT`), `ProtectedSettingsTest` (one case per listed setting; every name exists in the recorded
+    preview → `CONFLICT`), `ProtectedSettingsTest` (one case per listed setting with the action its error names, among them a privileged share of
+    120 and a thread number above the license; every name exists in the recorded
     8.1 and 9.0 `admin-configurations.json`); leak check (also the error for a `secretEntry` of the wrong type).
 - [ ] T091 [US6] Tool `mcp/tools/ChangeServerSettingsTool.java`, tool recipe, announced when some group
   has `settings`; delivery recipe: `adapter/SettingsChangeV81ContractTest.java`; the row
@@ -1419,7 +1424,14 @@ takes or returns a password; the login user cannot be changed (US7 AS1–AS14).
   - Failing tests first: `AdministrationInputsTest`, `CliCommandTest`, `CliSessionCommandTest`,
     `CliRunnerSessionTest`,
     `security/PasswordNeverOnCommandLineTest` (argv and environment of every recorded `LaunchSpec`).
-- [ ] T094 [US7] `application/OwnAccess.java` (D-16): reads the login user's groups and roles at the
+- [ ] T095 [US7] Adapter and port: `adapter/rest/v81/V81UserAdministrationAdapter.java`
+  (`DELETE /user/users/{name}` with both reference parameters always sent),
+  `adapter/cli/admin/CliUserAdministrationRunner.java`, `domain/port/UserAdministrationPort.java`, port
+  recipe; capability recipe with `USER_ADMINISTRATION`. The port offers `additionalGroupsShown()` (L-32), the
+  members of a group from the records of all users, and, where LS-5 found the commands, the group list with
+  parents (L-30) and the role list (L-31).
+  - Failing tests first: adapter and runner tests, `RestEndpointTest`; leak check.
+- [ ] T094 [US7] `application/OwnAccess.java` (D-16; after T095, whose port it uses): reads the login user's groups and roles at the
   preview and again before sending; refuses every change of the login user, of its password and of its
   main or additional groups (adding one included), and the deletion of one of its groups; the rule for
   roles per L-15. Not readable → refused. If the server does not show additional groups
@@ -1428,13 +1440,6 @@ takes or returns a password; the login user cannot be changed (US7 AS1–AS14).
   of the login user is refused; the creation itself does not depend on the additional groups (D-32).
   - Failing tests first: `OwnAccessTest` (each refusal; additional groups unknown; a change between preview
     and send).
-- [ ] T095 [US7] Adapter and port: `adapter/rest/v81/V81UserAdministrationAdapter.java`
-  (`DELETE /user/users/{name}` with both reference parameters always sent),
-  `adapter/cli/admin/CliUserAdministrationRunner.java`, `domain/port/UserAdministrationPort.java`, port
-  recipe; capability recipe with `USER_ADMINISTRATION`. The port offers `additionalGroupsShown()` (L-32), the
-  members of a group from the records of all users, and, where LS-5 found the commands, the group list with
-  parents (L-30) and the role list (L-31).
-  - Failing tests first: adapter and runner tests, `RestEndpointTest`; leak check.
 - [ ] T096 [US7] `application/UserAdministrationService.java`, `Area.USERS`, create and regroup:
   - `createUser` (without a password: what L-18 found), `createGroup`, `createRole`, `setGroups`,
     `addGroups`, `removeGroups`; the preview names login, group and roles, the parent group or base
@@ -1487,8 +1492,15 @@ takes or returns a password; the login user cannot be changed (US7 AS1–AS14).
     login user, its group or one of its roles, naming which (AS6, FR-019b);
   - `CliCommand`: `import --importUser|--importUserGroup <parent> --importFile <path>
     --overwriteUserRoles true|false`, `--importLDAPDetails --importFile <path>`, `--syncLDAPUsers`.
+  - `UserAdministrationPort` gains `importUsers`, `importGroups`, `importLdapDetails` and `syncLdapUsers`;
+    `adapter/cli/admin/CliUserAdministrationRunner.java` sends them, bounded by `cliExportTimeout` like the existing
+    imports; `adapter/cli/admin/UserImportAnswerParser.java` reads the answers T099 recorded and uses the existing
+    `ImportProtocolParser` if they hold its table. An answer it cannot read goes masked to
+    `application/RawOutputReport.java`, as in T081a, and T100a judges the import by the re-read. The user and group
+    imports are built under the condition of T100a.
   - Failing tests first: `UserImportFileParserTest`, `UserImportCheckTest` (each of the three; swap
-    after the check → the checked copy is sent), `CliCommandTest`.
+    after the check → the checked copy is sent), `CliCommandTest`, `UserImportAnswerParserTest`,
+    `CliUserAdministrationRunnerTest` (each command on the T099 fixtures; no answer in time).
 - [ ] T100a [US7] `application/UserImportService.java`, `importUsers` and `importGroups`; built only if L-30,
   L-31 and L-32 were answered with yes, otherwise the rows are excluded (fallbacks in LS-5) and T100 builds
   only the part for `importLdapDetails`:
@@ -1523,12 +1535,15 @@ takes or returns a password; the login user cannot be changed (US7 AS1–AS14).
     in its schemas, once L-17 is recorded; the text is masked and bounded, and the description names the
     read mark if `msgread` sets one (FR-008).
   - Failing tests first: `MessageListParserTest`, `CliUserRunnerTest`, `UserReadServiceTest`,
-    `ReadUsersToolTest`, `ReadUsersOutputSchemaTest`, `CliCommandTest`; leak check (message text).
+    `ReadUsersToolTest`, `ReadUsersOutputSchemaTest`, `CliCommandTest`; leak check (message text) in
+    `security/ReadUsersSecretLeakTest`.
 - [ ] T102a [US7] Message changes (after T102, whose list the deletions show in their preview):
   - `adapter/cli/CliSessionCommand.java` admits `msgsend -s <subject> <text>` through one method of its own that
     quotes both values with the form L-33 recorded (research D-33); `CliCommand` never admits `msgsend`;
     `msgsend -f` is never admitted (row `excluded:reads a file on the StartCLI client`);
   - `CliCommand`: `msgdel <id>`, `msgdel -a`;
+  - `UserAdministrationPort` gains `sendMessage`, `deleteMessage` and `deleteAllMessages`;
+    `adapter/cli/admin/CliUserAdministrationRunner.java` sends the first through the session and the other two as commands;
   - `domain/model/MessageRequest.java` and `application/UserMessageService.java` through
     `UserAdministrationPort`: `sendMessage` per data-model.md `MessageRequest.subject` and
     `MessageRequest.text`; the preview names the logged-in users, subject and text, and says that the message
@@ -1540,7 +1555,7 @@ takes or returns a password; the login user cannot be changed (US7 AS1–AS14).
   - Failing tests first: `CliSessionCommandTest` (`'`, `"`, `\` and a leading `-` in subject and in text stay
     one argument; a line break is refused), `UserMessageServiceTest` (AS8, each limit, `recipients` where L-29
     needs it, a non-ASCII text on Windows and on Linux, changed message list →
-    `CONFLICT`), `CliCommandTest`.
+    `CONFLICT`), `CliCommandTest`, `CliUserAdministrationRunnerTest` (each command on the T101 fixtures).
 - [ ] T102b [US7] `AdministerUsersTool` gains the actions; delivery recipe:
   `adapter/MessagesV81ContractTest.java`. US7 joins `delivered-stories` in T104 (from then on no `planned`
   row is allowed). Then open the PR.
@@ -1551,7 +1566,9 @@ takes or returns a password; the login user cannot be changed (US7 AS1–AS14).
   T054a and T066a:
   - run the approved sets, neutralize, fixtures with `.origin`, catalogue entries;
   - research.md "Live recording T103 (9.0, <date>)": the answers per set, and every difference from the 8.1 form with
-    the parser or adapter it concerns; T103b to T103d take their failing tests from this list.
+    the parser or adapter it concerns; T103b to T103d take their failing tests from this list;
+  - a difference the caller must know goes into the description of the tool, with its test (T066a, T103b to T103d). A
+    difference that changes a schema or an action needs a Question card.
 - [ ] T103b [US5] 9.0 for run-time data [BLOCKED: T103]: parser and adapter differences; the `v9_0` rows of US5 flipped,
   or excluded with the reason found; `RUNTIME_TRANSFER` on 9.0 (capability recipe); the version lines of
   `docs/tools.md` and the delivery recipe.

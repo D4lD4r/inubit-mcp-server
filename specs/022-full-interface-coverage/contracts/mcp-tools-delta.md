@@ -218,7 +218,10 @@ each tool's test, as for the existing tools. Types and validation: [data-model.m
   - `deleteBlocked`: server and number, removed from this server only, no backup, and this server cannot
     check whether an import on the target succeeded.
 - **Result**:
-  - `export` → `RuntimeExport`, `import` → `RuntimeImport`, inside `ChangeResult`;
+  - every change action → `{result: ChangeResult, warnings}`, as for `operate_server`; `ChangeResult` itself gets no new
+    field. Two optional fields stand beside `result`: `runtimeExport: RuntimeExport` for `export` and
+    `runtimeImport: RuntimeImport` for `import`. Each is present when the outcome is `EXECUTED` or `UNKNOWN`, and absent
+    for `FAILED` and for every other action;
   - `resume`, `deleteBlocked` → `ChangeResult` with the number INUBIT reports, or its answer, and the
     re-read list;
   - `validate` → `validation: ArchiveValidation` with `{node, fileName, source: "CLI"}`: `accepted` and at most
@@ -282,8 +285,8 @@ a value that breaks one is refused before any call to INUBIT (FR-020).
   - `setWorkflowThreads {count}`;
   - `setPrivilegedShare {percent}`;
   - `setDbConnectionTolerance {faultThreshold, dropRatePercent, dropIntervalSeconds}`;
-  - `changeConfiguration {changes: [{path, value | secretEntry}]}`: only the changed settings are sent
-    (D-23). `path` is the section name followed by the path `get_server_settings` shows; the JSON type of the
+  - `changeConfiguration {changes[1..20]: {path, value | secretEntry}}`: each path once, a repeated path is refused
+    before any call; only the changed settings are sent (D-23). `path` is the section name followed by the path `get_server_settings` shows; the JSON type of the
     current value is kept;
   - `uploadLicense {file}`;
   - `setBackupStartOption`: in the schema only if L-16 finds a usable form; until then its rows are
@@ -292,7 +295,8 @@ a value that breaks one is refused before any call to INUBIT (FR-020).
   - a thread count above the licensed number, or when that number cannot be read (AS5);
   - a percentage outside 0 … 99 (AS11);
   - a plain value for a masked setting (FR-022);
-  - a setting of the list in research D-30 (FR-019);
+  - a setting of the list in research D-30 (FR-019, FR-020); for a setting with an action of its own the error names it
+    (`setPrivilegedShare`, `setWorkflowThreads`, `operate_server`);
   - tolerance values outside the limits of data-model.md `DbToleranceChange`.
 - **Refused after the read of the current configuration, nothing sent**: a path the document does not hold; an
   element of a list (the description says that lists are changed in the Workbench); a value that does not fit

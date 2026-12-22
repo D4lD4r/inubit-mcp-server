@@ -28,6 +28,9 @@ PR #142). This revision changes the plan for the open work only. What is new:
 - **Plan review r8**: a configuration change keeps the path form and the JSON type of the read and refuses list
   elements (D-23); rules for `rename.name`, the tolerance values (L-34) and `recipients`; recipes and touch sets
   completed from the file list of the US4 delivery (c98bd7e3); T103 split per story.
+- **Plan review r9** (extra round granted by IMC-59): `changeConfiguration` refuses the settings that have an action of
+  their own (D-30); the export and import results stand beside `ChangeResult`, which is not changed (data-model.md);
+  T095 comes before T094; T100 and T102a name port, runner and parser; touch sets G, H and I completed.
 - Five minor findings of `spec-r6` are planned in their stricter reading (D-14, D-16, D-24); the spec is
   not changed.
 
@@ -113,7 +116,7 @@ touched).
   session for batched reads);
 - a user page of 25 users: one REST call plus one session;
 - every StartCLI run is bounded by `cliTimeout` (reads, simple changes) or `cliExportTimeout`
-  (backups, run-time data);
+  (backups, run-time data, imports);
 - an upload is limited only by its size limit and the HTTP timeout.
 
 **Constraints**:
@@ -554,7 +557,7 @@ G:
     - M/domain/port/{UserAdministrationPort,UserImportFilePort}.java
     - M/application/{UserImportCheck,UserImportService,RawOutputReport}.java
     - M/adapter/archive/v81/UserImportFileParser.java
-    - M/adapter/cli/admin/CliUserAdministrationRunner.java
+    - M/adapter/cli/admin/{CliUserAdministrationRunner,UserImportAnswerParser}.java
     - M/mcp/tools/AdministerUsersTool.java
     - T/application/{UserImportCheckTest,UserImportServiceTest,DirectorySyncServiceTest}.java
     - T/adapter/UserImportV81ContractTest.java
@@ -579,7 +582,7 @@ H:
     - T/adapter/cli/CliSessionCommandTest.java
     - T/adapter/cli/admin/**
     - T/mcp/tools/{AdministerUsersToolTest,ReadUsersToolTest,ReadUsersOutputSchemaTest}.java
-    - T/security/UserAdminSecretLeakTest.java
+    - T/security/{UserAdminSecretLeakTest,ReadUsersSecretLeakTest}.java
   contracts: [R/schemas/administer_users.input.json, R/schemas/administer_users.output.json, R/schemas/read_users.input.json, R/schemas/read_users.output.json]
   data: [X/fixtures/v8_1/cli/admin-messages-*]
   environments: [8.1 test server (LS-7)]
@@ -588,7 +591,9 @@ I:
   modules:
     - M/adapter/cli/admin/**
     - M/adapter/rest/v81/**
+    - M/mcp/tools/{OperateServerTool,TransferRuntimeDataTool,AdministerObjectsTool,ChangeServerSettingsTool,AdministerUsersTool,ReadUsersTool,ReadModelDetailsTool}.java
     - T/adapter/**
+    - T/mcp/tools/{OperateServerToolTest,TransferRuntimeDataToolTest,AdministerObjectsToolTest,ChangeServerSettingsToolTest,AdministerUsersToolTest,ReadUsersToolTest,ReadModelDetailsToolTest}.java
     - T/tools/**
   contracts: []
   data: [X/fixtures/v9_0/cli/admin-*, X/fixtures/v9_0/rest/admin-*]
