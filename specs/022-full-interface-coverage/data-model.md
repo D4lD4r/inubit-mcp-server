@@ -247,7 +247,7 @@ Parked until their live check (not built in US3; owner decision 2026-11-14):
 | Field | Content |
 |---|---|
 | `node`, `tool`, `action`, `target` | |
-| `outcome` | `EXECUTED`, `NOTHING_TO_DO` or `FAILED` |
+| `outcome` | `EXECUTED`, `NOTHING_TO_DO` or `FAILED`; for the changes of US5 to US7 also `UNKNOWN` (research D-29) |
 | `inubitAnswer` | masked, ≤ 2,000 characters |
 | `before`, `after` | the re-read state, or `reReadFailed: <reason>` |
 | `affectedCount` | the number INUBIT reports, for bulk actions |
@@ -257,15 +257,35 @@ Parked until their live check (not built in US3; owner decision 2026-11-14):
 
 ### RuntimeTransfer results (new, US5)
 
-- `RuntimeExport`: `operationId`, `host`, `archivePath`, `fileName`.
-- `RuntimeImport`: `operationId`, `blockedCount`.
-- `BlockedProcess`: `processId`, `workflow` (optional), `state` (optional), paged.
-- `ArchiveValidation`: `accepted`, `problems[]` (masked, ≤ 50, each ≤ 500 characters).
+| Entity | Field | Content |
+|---|---|---|
+| `RuntimeExport` | `operationId` | UUID, or empty: then the outcome is `UNKNOWN` |
+| | `host`, `fileName` | the INUBIT host that ran the export; the name of the call |
+| | `archivePath` | from INUBIT's answer, ≤ 500 characters, or empty |
+| `RuntimeImport` | `operationId` | as above |
+| | `blockedCount` | from `listBlocked` after the import, or empty with the reason |
+| `BlockedProcess` | `processId`, `workflow?`, `state?` | paged, ≤ 100 |
+| `ArchiveValidation` | `accepted` | boolean |
+| | `problems` | masked, ≤ 50, each ≤ 500 characters |
 
-### ExportCondition (new, US5)
+### ExportCondition, ExportFilter (new, US5)
 
-Either `{column, equals}` or `{column, in[]}`, validated by D-5. `ExportFilter` holds 1–10
-conditions and renders the vendor expression.
+| Entity | Field | Rule (research D-5) |
+|---|---|---|
+| `ExportCondition` | `column` | `^[A-Za-z][A-Za-z0-9_]{0,63}$` |
+| | `equals` | one value, `^[A-Za-z0-9]{1,200}$`; exactly one of `equals` and `in` |
+| | `in` | 1–50 such values |
+| `ExportFilter` | `conditions` | 1–10; never empty (US5 AS11) |
+
+### Inputs of US6 and US7 (new)
+
+| Entity | Field | Rule |
+|---|---|---|
+| `RenameRequest` | `newName` | `^[A-Za-z0-9_. -]{1,200}$`, no path |
+| `ConfigurationChange` | `path` | the configuration path rule below; a leaf the read shows; not in research D-30 |
+| | `value` / `secretEntry` | exactly one; ≤ 2,000 characters, no control characters; a masked setting takes `secretEntry` only |
+| `MessageRequest` | `subject` | 1 … 200 characters, no control characters or `'` |
+| | `text` | 1 … 1,000 characters, no control characters |
 
 ### Backup manifest (extended)
 
@@ -285,7 +305,8 @@ upload by path, size and SHA-256. Outcomes:
 
 - `CHALLENGE_ISSUED` (preview);
 - `PENDING` (forced before sending);
-- `EXECUTED` / `FAILED`;
+- `EXECUTED` / `FAILED`, and `UNKNOWN` for US5 to US7 (research D-29); a run-time data export or import
+  names the operation id, or that it is unknown (FR-023);
 - `REFUSED`.
 
 `NOTHING_TO_DO` is recorded as `EXECUTED` with details `nothing-to-do` (spec edge case).

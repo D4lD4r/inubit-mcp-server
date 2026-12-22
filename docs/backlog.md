@@ -75,15 +75,16 @@ for all seven stories. US1–US3 are delivered on INUBIT 8.1 and 9.0 (`get_serve
 `read_users`, `read_model_details`, the `export_archives` content forms, `find_processes`
 `userColumn`). The owner paused the feature after US3; the stories below stay specified in
 spec, plan and tasks. US4 resumed on 2026-11-17 (`tasks.md` Phase 6) and is delivered on 8.1;
-US5–US7 resumed on 2026-12-22 with a revised spec and continue from `tasks.md` Phase 7.
+US5–US7 resumed on 2026-12-22 with a revised spec and plan: ten mandates A to J (`plan.md`
+"Mandates", `tasks.md` from Phase 7), each starting with its live set (`live-checks.md`).
 Every story changes the server, so each needs the shared change infrastructure (T048–T050: preview, confirmation, audit, `ChangeGuard`)
 and live recordings with write commands on a non-production server, approved per command set.
 
 | Story | Tools | What it does | Live checks before parsers |
 |---|---|---|---|
-| US5 – Transfer and repair run-time data (P3) | `transfer_runtime_data` | export, validate, import, list, resume and delete blocked processes; archives stay on the INUBIT host | T069 (L-9, L-10) |
-| US6 – Administer objects, libraries and settings (P3) | `administer_objects`, `change_server_settings` | uploads from configured folders, named secret entries, backup before every delete, rename or replace; configuration changes | T079 (L-11, L-14, L-16, L-21) |
-| US7 – Administer users and groups (P4) | `administer_users` | create, change and delete users, groups and roles, passwords from named entries, imports, messages; never the server's own access | T092 (L-12, L-13, L-15, L-18) |
+| US5 – Transfer and repair run-time data (P3) | `transfer_runtime_data` | export, validate, import, list, resume and delete blocked processes; archives stay on the INUBIT host | T069 (LS-1) |
+| US6 – Administer objects, libraries and settings (P3) | `administer_objects`, `change_server_settings` | uploads from configured folders, named secret entries, backup before every delete, rename or replace; configuration changes | T079, T082, T087 (LS-2 to LS-4) |
+| US7 – Administer users and groups (P4) | `administer_users` | create, change and delete users, groups and roles, passwords from named entries, imports, messages; never the server's own access | T092, T099, T101 (LS-5 to LS-7) |
 
 **Also open from feature 022 (Phase 10 and follow-ups).**
 - T103: 9.0 recordings for the stories delivered later; T104: fallbacks for live checks still

@@ -1,41 +1,37 @@
-# Handoff — IMC-1 · Spec review → Planning (I14) · 2026-12-22 · spec review run 3
+# Handoff — IMC-1 · Planning → Plan review (I15) · 2026-12-22 · plan run
 
 ## Status
-Spec review round 3 of 3 of this revision (`reviews/spec-r6.md`): **APPROVED**, 0 blocker, 0 major,
-5 minor findings. The spec revision is merged with PR #142 (squash); the card moves to `Planning`
-after the merge. The merge commit is named in the I14 comment on IMC-1.
+`plan.md`, `research.md`, `data-model.md`, `contracts/`, `quickstart.md` and `tasks.md` are revised for
+US5 to US7 against the merged spec `4b4b97ac`. New: `live-checks.md` with the command sets LS-1 to LS-8.
+The work is cut into ten mandates A to J (plan.md "Mandates"), each a Draft card linked to IMC-1. No code
+was changed; no build and no test was run. No review of this revision exists yet.
 
 ## Next step
-Plan run: revise `plan.md` and `tasks.md` for US5 to US7 on a new branch from main, adapt the
-mandate cards IMC-3, IMC-4 and IMC-5 and pin them to the merge commit, then I15.
+Plan review, first round of this revision: write `reviews/plan-r7.md` (`plan-r1` to `plan-r6` belong to the
+plan of November). Then I16 or I17.
 
-## Minor findings of r6, logged and not fixed
-- US7 AS10 vs FR-019: may the login user be given an additional group? The spec does not say it
-  outright. If allowed, the server could widen its own rights.
-- US6 AS3: the upload preview does not say what happens to a library with the same name.
-- US6 AS20 vs AS4: is deleting one library refused until the list format is recorded?
-- US6 AS10: the content of the preview for `POST /isconnector` is not described.
-- US7 AS8: does a changed set of logged-in users invalidate the confirmation of a message?
+## What the reviewer should look at first
+- The mandate cut: a chain of ten, because every mandate extends the same registries (plan.md "Why a chain").
+- Risk: `high`, and `critical` for F and G (personal data). IMC-1 names no preliminary class.
+- D-23: a configuration change sends only the changed settings. D-30: the refused settings.
+- D-25: the import actions were corrected after the StartCLI help.
+- D-29: the new outcome `UNKNOWN`.
 
 ## Open questions
-- None.
+- None for a human now. L-10 (where an import reads the archive from) and L-11 (whether a partial
+  configuration changes other settings) can lead to a Question card after their live set.
 
 ## Assumptions, risks, gotchas
-- `plan.md`, `research.md`, `tasks.md` and `contracts/` lag behind the spec: at least T072, T079,
-  T088, T093, T100, T102 and the coverage rows `passwd --encryptedPassword`, `msgsend -f`,
-  `msgdel -a`, `create -o` need work. New for the plan: `conditions` and `excludeModel` of the
-  export become required, `version` or all versions is stated for a delete, the user and group
-  import takes the parent group and the overwrite choice, the refused configuration settings are
-  listed by name.
-- New live checks for the plan: how the operation id of a run-time data export or import can be found
-  without INUBIT's answer (for example the archive, the server log or `listBlocked` without an id);
-  what happens to the workflows of a deleted user.
-- Not checked on a real system: how INUBIT answers for the operation id of an export, whether the
-  number of matching processes can be read before an export (L-9), the import file formats (L-12)
-  and how a directory-managed user is marked (L-13).
-- IMC-1 names no preliminary risk class. M1 needs one for IMC-3, IMC-4 and IMC-5; IMC-2 was high.
-- The mandate cards IMC-3 to IMC-5 are still pinned to `915f2aef`.
-- The live checks T069, T079 and T092 need the owner's approval per command set (FR-026).
+- The tasks T067 to T102 were rewritten and renumbered; earlier reviews use the old numbers.
+- Every mandate with a live set waits for an Owner action (approval per set, FR-026). No Owner
+  action card exists yet, on purpose: the command sets are not reviewed. After I17 they are raised from
+  `live-checks.md`, at the latest by the run that claims the mandate (M13).
+- US7 joins `delivered-stories` only in T104: the coverage check allows no `planned` row once all stories
+  are delivered.
+- The five minor findings of `spec-r6` are planned in their stricter reading; the spec is unchanged.
+- IMC-12 is fixed in T093 unless it is released before.
+- The vendor facts used (help output of StartCLI, vendor pages of 8.1) were read on 2026-12-22; nothing was
+  checked on a real system.
 - The repository is public: no customer or artifact names.
 
 ## Budget

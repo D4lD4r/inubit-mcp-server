@@ -198,24 +198,34 @@ each tool's test, as for the existing tools. Types and validation: [data-model.m
 
 ## `transfer_runtime_data` (US5)
 
-- **Change actions**:
-  - `export {fileName, conditions?, excludeModel?}`;
+- **Change actions** (write enablement, opt-in, code):
+  - `export {fileName, conditions[1..10], excludeModel}`: all three required; without a condition the
+    call is refused, because it would block every process of the server (AS11, AS12);
   - `import {fileName}`;
-  - `resume {operationId}`;
-  - `deleteBlocked {operationId}`.
-- **Read actions** (no write enablement, no code):
+  - `resume {operationId}`, `deleteBlocked {operationId}`: the id of an export or an import on this
+    server.
+- **Read actions** (opt-in only, no code, audited):
   - `validate {fileName}`;
   - `listBlocked {operationId, offset, limit}`.
 - **Preview**:
-  - `export`: the filter, the count if known (L-9), and the blocking sentence;
-  - `resume` and `deleteBlocked`: the blocked count and ids (D-14);
-  - `import`: the file and the host.
+  - `export`: the conditions, the count or "unknown" (L-9), every matching process is blocked until it
+    is resumed or deleted, model data in or out, what happens to an existing archive name (L-23), what a
+    lost answer means (AS13);
+  - `import`: file and server, the processes stay blocked until resumed, the server cannot see whether
+    the file exists, what a lost answer means;
+  - `resume`: server and number, the processes run twice if they are also resumed on the other system,
+    which this server cannot check;
+  - `deleteBlocked`: server and number, removed from this server only, no backup, and this server cannot
+    check whether an import on the target succeeded.
 - **Result**:
-  - `export` → `RuntimeExport`;
-  - `import` → `RuntimeImport`;
-  - `resume` and `deleteBlocked` → `ChangeResult` with `affectedCount` and the re-read list.
-- **Description**: the archive stays on the INUBIT hosts and the operator moves it; the order
-  export → import → resume (target) → deleteBlocked (source).
+  - `export` → `RuntimeExport`, `import` → `RuntimeImport`, inside `ChangeResult`;
+  - `resume`, `deleteBlocked` → `ChangeResult` with the number INUBIT reports, or its answer, and the
+    re-read list;
+  - an id without blocked processes → "this server reports no blocked processes for that id" (AS10);
+  - no answer or no readable id → `outcome: UNKNOWN` with the text of AS13.
+- **Description**: the archive stays on the INUBIT hosts and the operator moves it; the order export →
+  move → import → resume (target) → deleteBlocked (source), or resume on the source if given up; the way
+  to find a lost operation id, or that there is none.
 
 ## `administer_objects` (US6, areas objects and libraries)
 
@@ -223,8 +233,8 @@ each tool's test, as for the existing tools. Types and validation: [data-model.m
 
 | Action | Fields |
 |---|---|
-| `deleteWorkflow` | `name`, `version?` |
-| `deleteModule` | `name`, `version?` |
+| `deleteWorkflow` | `name`, exactly one of `version` and `allVersions: true` |
+| `deleteModule` | `name`, exactly one of `version` and `allVersions: true` |
 | `deleteRepositoryPath` | `path` |
 | `rename` | `kind`, `name`, `newName` |
 | `importMetadata` | `file` |
@@ -237,19 +247,27 @@ each tool's test, as for the existing tools. Types and validation: [data-model.m
 | `uploadLibrary` | `file`, `libraryType` |
 | `deleteLibrary` | `name`, `libraryType` |
 | `deleteAllLibraries` | `libraryType` |
-| `registerPlugin` / `deregisterPlugin` | the vendor's arguments |
+| `registerPlugin` | `pluginName`, `pluginGroup`, `serverClass`, `clientClass?` |
+| `deregisterPlugin` | `pluginName` |
 | `deployEdiRules` | `file`, `ruleFileName` |
 | `deployKeys` | `file`, `module`, `owner`, `alias`, `propertyName`, `secretEntry` |
 
 - **Preview**:
-  - deletes name owner, versions, tags, the active flag and the users of the object (as far as the
-    inventory reads them);
-  - `backup` per D-15;
-  - uploads name the file, its size and SHA-256;
-  - `deleteAllLibraries` lists every file (AS4); while L-21 is open (`rowFormatVerified:
-    false`) it shows the count only, with the sentence that the format of the library list is
-    not verified (D-14).
-- **Result**: `ChangeResult` with `restartNeeded` for libraries.
+  - deletes name owner, versions, tags, the active flag, the users of the object as far as they can be
+    read, and which versions are deleted; an active workflow adds that it stops being available and the
+    number of its running processes, or why it cannot be read (AS2, AS17);
+  - `backup` per D-15; libraries: none, and the preview says so;
+  - uploads name the file, its size and SHA-256; `uploadLibrary` and `deployEdiRules` also whether a file
+    of that name exists (AS3, AS15);
+  - `deleteLibrary` names file and type; it is offered once L-21 is recorded; a file that is not in the
+    list is refused (AS20);
+  - `deleteAllLibraries` lists every file; while L-21 is open it shows the count only and says that the
+    list format is not verified (AS4);
+  - `startIsConnector` names workflow, owner, connector and file, and says that the workflow runs at once
+    and cannot be undone.
+- **Refused before any call**: neither or both of `version` and `allVersions`; the first, the latest or
+  the active version; a version delete below 8.1.6.
+- **Result**: `ChangeResult` with the re-read state; `restartNeeded` for libraries.
 
 ## `change_server_settings` (US6, area settings)
 
@@ -257,40 +275,48 @@ each tool's test, as for the existing tools. Types and validation: [data-model.m
   - `setWorkflowThreads {count}`;
   - `setPrivilegedShare {percent}`;
   - `setDbConnectionTolerance {faultThreshold, dropRatePercent, dropIntervalSeconds}`;
-  - `changeConfiguration {changes: [{path, value | secretEntry}]}`;
+  - `changeConfiguration {changes: [{path, value | secretEntry}]}`: only the changed settings are sent
+    (D-23);
   - `uploadLicense {file}`;
-  - `setBackupStartOption {option: backupFile | backupRepository, …}`: its arguments are defined
-    once L-16 shows the usage. It is offered only when its rows are `reachable`; otherwise the
-    rows are excluded and the action is absent from the schema.
-- **Validation**:
-  - the thread count must not exceed the licensed threads (`INVALID_INPUT` with the number,
-    AS5);
-  - a percentage outside 0 … 99 gives `INVALID_INPUT` (AS11);
-  - a masked path with a plain value gives `INVALID_INPUT` (FR-022).
-- **Preview**: current and new value per setting, masked on both sides (AS6). The license preview
-  shows the current expiry and threads (AS7). The tolerance preview carries the shut-down sentence
-  (AS13).
-- **Result**: the re-read values, `restartNeeded`.
+  - `setBackupStartOption`: in the schema only if L-16 finds a usable form; until then its rows are
+    `planned` and a call is refused as not yet verified (AS21).
+- **Refused before any call**:
+  - a thread count above the licensed number, or when that number cannot be read (AS5);
+  - a percentage outside 0 … 99 (AS11);
+  - a plain value for a masked setting (FR-022);
+  - a setting of the list in research D-30 (FR-019).
+- **Preview**: current and new value per setting, masked on both sides, with the warning that a wrong
+  value can cut off the server's own access (AS6). Threads and share without root: the new value only, and
+  why the current one cannot be read (AS18). License: current expiry and threads, file, size, checksum
+  (AS7). Tolerance: the shut-down sentence (AS13).
+- **Result**: the re-read values, or that they could not be read back; `restartNeeded`.
 
 ## `administer_users` (US7, area users)
 
 - **Actions**:
-  - `createUser {login, group, role, processRole?, email?, secretEntry?}`;
-  - `createGroup {name, parent?}`;
-  - `createRole {name, basedOn?}`;
-  - `setGroups {login, group?, additionalGroups?}`;
-  - `addGroups {login, groups}` and `removeGroups {login, groups}`;
+  - `createUser {login, email, group, role, processRole?, secretEntry?}` (`secretEntry` required if L-18
+    shows that INUBIT needs a password);
+  - `createGroup {name, parentGroup}`, `createRole {name, basedOn?}`;
+  - `setGroups {login, group?, additionalGroups?}` (at least one), `addGroups {login, groups}`,
+    `removeGroups {login, groups}`;
   - `setPassword {login, secretEntry}`;
   - `deleteUser {login, removeDiagramReferences, removeRepositoryReferences}` (both required);
   - `deleteGroup {name}`;
-  - `importGroups {file}`, `overwriteRoles {file}`, `importLdapDetails {file}`;
-  - `syncLdapUsers {}`;
-  - `sendMessage {recipients, subject, text}`;
-  - `deleteMessage {messageId}`.
-- **Refusals**:
-  - a change that touches the login user, its groups or its roles (FR-019, D-16);
-  - an import file containing them (naming which);
-  - `syncLdapUsers` when the login user is directory-managed or this cannot be determined;
-  - text longer than 1,000 characters or containing control characters.
-- **Result**: no password field anywhere. `deleteUser` re-reads the list (AS5). The audit names
+  - `importUsers {file, parentGroup, overwriteRoles}`, `importGroups {file, parentGroup,
+    overwriteRoles}` (all required);
+  - `importLdapDetails {file}`, `syncLdapUsers {}`;
+  - `sendMessage {subject, text}` (`recipients` only per L-29), `deleteMessage {messageId}`,
+    `deleteAllMessages {}` (once L-17 is recorded).
+- **Refused before any call**:
+  - every change of the login user, its password, its groups (adding one included) or its roles (D-16);
+  - an import file with the login user, its group or one of its roles, naming which; a file that cannot be
+    read completely;
+  - `syncLdapUsers` and `importLdapDetails` when the login user is directory-managed or this cannot be
+    determined;
+  - a group with members, subgroups or owned objects, with the numbers, or when one cannot be read (AS14);
+  - a cleanup choice whose affected objects cannot be listed (D-15);
+  - a subject or text outside the limits of FR-020.
+- **Preview**: per AS1, AS5 and AS8 to AS14. `sendMessage` names the logged-in users and says that the
+  message goes to everyone logged in when it is sent.
+- **Result**: no password field anywhere. The state comes from a re-read (AS5, AS9 to AS14). The audit names
   the `secretEntry`.

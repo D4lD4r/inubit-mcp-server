@@ -1,16 +1,35 @@
 # Implementation Plan: Full Coverage of the StartCLI and REST Interfaces
 
-**Branch**: `022-full-interface-coverage` | **Date**: 2026-11-12 | **Spec**: [spec.md](spec.md)
+**Branch**: `022-full-interface-coverage-us5-us7-plan` | **Date**: 2026-11-12, revised 2026-12-22 for
+US5 to US7 | **Spec**: [spec.md](spec.md) at `4b4b97ac`
 
 **Input**: Feature specification from `/specs/022-full-interface-coverage/spec.md`. Base: the
 head of `021-server-log-download` (0.9.1 + feature 021). Feature 021 is merged before increment 1
 is opened. Target `[Unreleased]`; each increment can be released on its own.
 
+## Revision 2026-12-22 (US5 to US7)
+
+US1 to US4 are delivered. The spec of US5 to US7 was revised and approved (`reviews/spec-r6.md`,
+PR #142). This revision changes the plan for the open work only. What is new:
+
+- **Live checks first**: eight command sets with undo and fallback in [live-checks.md](live-checks.md),
+  one Owner action each (D-28). They settle L-9 to L-18, L-21 and the new L-22 to L-29.
+- **Ten mandates** instead of three increments (section "Mandates", D-27).
+- **Unknown outcome** as a result of its own (D-29).
+- **Configuration changes send only the changed settings** (D-23). The first plan would have sent the
+  whole document back and would have damaged settings INUBIT prints as object texts.
+- **Refused configuration settings** by name (D-30).
+- **User imports** corrected after the StartCLI help: `importUsers` and `importGroups` with parent group and
+  overwrite choice; the former action `overwriteRoles` does not exist (D-25).
+- **Remembered archive paths dropped**; the bare file name only (D-4).
+- Five minor findings of `spec-r6` are planned in their stricter reading (D-14, D-16, D-24); the spec is
+  not changed.
+
 ## Summary
 
 The feature makes every documented StartCLI command and REST endpoint of INUBIT 8.1 and 9.0 for
 operation and administration either reachable through a tool, covered by one, or excluded with a
-reason. It is delivered in seven increments, one per user story:
+reason. US1 to US4 came as one increment per story; US5 to US7 come as ten mandates:
 
 - **Coverage list as data** (D-2): a TSV resource lists every documented entry with one state per
   version. It produces `docs/interface-coverage.md`, is checked by tests against everything the
@@ -140,7 +159,9 @@ touched).
 
 ## Constitution Check
 
-*GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.* Constitution v1.1.0.
+*GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.* Constitution v2.1.0
+(re-checked 2026-12-22 for US5 to US7; the later versions add rules for INUBIT 6.1 and
+7.4, unverified reads and pinned certificates over StartCLI; US5 to US7 touch none of them).
 
 | Principle | Pre-research | Post-design |
 |---|---|---|
@@ -157,7 +178,7 @@ touched).
 **Result**: PASS, no deviation. Three items are design weights, not deviations (Complexity
 Tracking).
 
-### Open questions for the owner (do not block the plan; defaults chosen)
+### Decided questions (defaults applied; the merged spec confirms 1 and 3)
 
 1. **US5 changed by the vendor facts** (spec "Planning", D-3, D-4). The run-time data export is a
    change with write enablement and confirmation, and the archives stay on the INUBIT hosts.
@@ -181,7 +202,8 @@ Tracking).
 ```text
 specs/022-full-interface-coverage/
 ├── plan.md
-├── research.md                 # D-1…D-27, live checks L-1…L-21
+├── research.md                 # D-1…D-31, live checks L-1…L-29
+├── live-checks.md              # command sets LS-1…LS-8 for US5 to US7 (Owner actions)
 ├── data-model.md
 ├── quickstart.md               # offline table per increment, live checks, smoke, validation record
 ├── contracts/
@@ -189,7 +211,7 @@ specs/022-full-interface-coverage/
 │   ├── configuration-delta.md
 │   └── coverage-list.md
 ├── checklists/requirements.md
-├── reviews/                    # spec-r1…r3, plan reviews
+├── reviews/                    # spec, plan and implementation reviews
 └── tasks.md                    # /speckit-tasks
 ```
 
@@ -213,7 +235,7 @@ src/main/java/de/dadecker/inubit/mcp/
 │                        # SettingsAdministrationService, UserAdministrationService, ChangeGuard,
 │                        # RuntimeReadGuard, ChangeLocks, ChangeChallenges, OwnAccess, UserImportCheck,
 │                        # UploadFiles, ActionSpec, ActionCatalog, ChangeAudit, AdministrationBackups,
-│                        # RuntimeExportPaths (new); BackupStore, ImportService (restore), VersionGate, NodeOverview,
+│                        # SendFailure (new); BackupStore, ImportService (restore), VersionGate, NodeOverview,
 │                        # ExportArchives service
 ├── adapter/             # PortSet, V81PortSet, V81Gateway, AdapterGatewayFactory, StaleReportingPorts,
 │                        # RefusingPorts, NodeSecrets (entry)
@@ -246,10 +268,11 @@ docs/interface-coverage.md (generated), docs/tools.md, docs/setup.md, docs/resea
 docs/backlog.md (entry removed at the end), docs/live-tests.md, README.md, SECURITY.md, CHANGELOG.md
 ```
 
-**Structure Decision**: the same single module. Seven increments; each ends with a green
-`mvn -o -q clean verify`, a review, and a pull request to `main` (D-27). Live checks run in
-parallel as the operator can approve them; an increment can merge with rows still `planned` while
-their live check is open, with the action not offered, as FR-004 allows.
+**Structure Decision**: the same single module. US1 to US4 were increments 1 to 4; US5 to US7 are the
+mandates A to J (next section). Each ends with a green
+`mvn -o -q clean verify`, a review, and a pull request to `main` (D-27). For US5 to
+US7 the live set comes first in its mandate; a mandate can still merge with rows `planned` when a check
+could not be run, with the action not offered, as FR-004 allows.
 
 1. **Increment 1 – US1 + coverage foundation**:
    - `RestEndpoint` and the move of every adapter to it (no behaviour change, existing tests
@@ -274,7 +297,7 @@ their live check is open, with the action not offered, as FR-004 allows.
      covered, L-8);
    - the PR delivers 8.1; 9.0 stays "not yet verified" (`waits` `9.0-followup`) and follows in a
      separate 9.0 PR (T039a, T046a, T047a), as for US1 and US2, with T046b–T046d only where
-     L-19, L-20 or L-7 on 9.0 record a working form; L-21 is recorded in T079 (US6), after the
+     L-19, L-20 or L-7 on 9.0 record a working form; L-21 is recorded in T082 (US6), after the
      test upload.
 4. **Increment 4 – US4**:
    - `ChangeGuard`, `ChangeLocks`, `ChangePreview`/`ChangeResult`, `ChangeAudit`, preview-state
@@ -284,24 +307,287 @@ their live check is open, with the action not offered, as FR-004 allows.
      after T054: excluded, research D-2),
      `processdelete error`, the new `tag` options;
    - L-2, L-3, L-4 (approved).
-5. **Increment 5 – US5**: `ExportFilter`, `RuntimeReadGuard`, `transfer_runtime_data`, the
-   `administration.runtimeData` opt-in (the `administration` block starts here); L-9, L-10
-   (approved).
-6. **Increment 6 – US6**:
-   - the enforcement of the opt-ins `objects`, `libraries` and `settings` (the `administration`
-     block itself arrives in increment 5);
-   - `UploadsConfig` and `UploadFiles`;
-   - secret entries (`NodeSecrets.entry`, namespaces);
-   - `InubitHttpClient` PUT, DELETE and multipart;
-   - `administer_objects` and `change_server_settings`;
-   - the `ADMINISTRATION` backups for objects and the `restore_backup` acceptance;
-   - L-11 (write), L-14, L-16.
-7. **Increment 7 – US7**: the `users` opt-in, `OwnAccess`, the user import file parser,
-   `administer_users` with the session password path; L-12, L-13, L-15, L-18. At the end, no
-   `planned` row is left (SC-001), and the backlog entry is removed (FR-027).
 
 Docs (`docs/tools.md`, `docs/setup.md`, the research note, `CHANGELOG.md`, the generated coverage
-page) change in the increment that changes behaviour (FR-027).
+page) change in the increment or mandate that changes behaviour (FR-027).
+
+## Mandates
+
+Cut as task ranges of tasks.md, pinned to the merged spec `4b4b97acc67576e5644ba31b5bc16951fbda72bd`.
+Accountable human for all: Daniel Decker (Product Engineer).
+
+| Mandate | Tasks | Spec scope | First step (Owner action) | Requires | Risk |
+|---|---|---|---|---|---|
+| **A – run-time data transfer** (IMC-3) | T067–T074 | US5 AS1–AS13; FR-016a; FR-014–FR-017, FR-020, FR-023–FR-026 for US5 | LS-1 | – | high |
+| **B – uploads, secret entries, REST writes** | T075–T078a | FR-021, FR-022 (inputs; no scenario of its own) | – | A | high |
+| **C – objects** (IMC-4) | T079–T081c | US6 AS1, AS2, AS9, AS10, AS12, AS16, AS17; FR-018 | LS-2 | B | high |
+| **D – libraries, plug-ins, EDI rules, keys** | T082–T086 | US6 AS3, AS4, AS8, AS14, AS15, AS20; FR-017, FR-018, FR-022 | LS-3 | C | high |
+| **E – server settings** | T087–T091 | US6 AS5–AS7, AS11, AS13, AS18, AS19, AS21; FR-019, FR-020, FR-022 | LS-4 | D | high |
+| **F – users, groups, roles, passwords** (IMC-5) | T092–T098b | US7 AS1–AS5, AS9, AS10, AS14; FR-018, FR-019, FR-022 | LS-5 | E | critical |
+| **G – user imports and directory** | T099–T100c | US7 AS6, AS7, AS11–AS13; FR-017, FR-019b, FR-024 | LS-6 | F | critical |
+| **H – messages** | T101–T102a | US7 AS8; US2 AS6; FR-008, FR-017, FR-020 | LS-7 | G | high |
+| **I – INUBIT 9.0** | T054a, T066a, T103 | FR-025, FR-026 on 9.0 for US4 to US7 | LS-8 | H | high |
+| **J – completion** | T046b–T046d, T104–T107 | FR-002, FR-027; SC-001–SC-009 | – | I | high |
+
+**Why a chain.** All mandates extend the same registries (list below), so two at a time would collide on
+every one of them. Changing these registries first in a contract mandate was rejected: it would announce
+capabilities and ports without a user, and each mandate would still edit `CliCommand`, the coverage list
+and `docs/tools.md`. The logical needs are smaller than the chain: C needs A and B; D needs C; E needs B;
+F needs B and C; G and H need F. If a live set is late, the order of D, E and F may change by moving the
+`requires` link; the touch sets stay sequential. The live sets themselves can run early, in any order.
+
+**Autonomy** (all): autonomous within the touch set, with offline tests; no contact to an INUBIT server
+or a real StartCLI except the approved commands of the named live set. A change of the spec, of the
+architecture or of a tool contract beyond `contracts/` needs a Question card. Not night-ready (P2-22).
+
+**Risk** (P2-22, the highest factor wins; IMC-1 names no preliminary class, IMC-2 was `high`):
+
+| Factor | A–E, H–J | F, G |
+|---|---|---|
+| Reversibility | high: the code is reverted by redeploy, but a released tool deletes or changes objects on INUBIT servers; every area is off by default | the same |
+| Data | low to medium: backups and audit records | **critical: personal data** (user records) |
+| Contracts | high: new tools and actions for every MCP client | high |
+| Security | high: write paths, uploads, secrets | high: accounts, passwords |
+| Blast radius | medium: one system, shared registries | medium |
+| Verification | high: key behaviour only checkable in the live sets, with the operator | high |
+
+J has no write path of its own; it is `high` because it decides the final state of every coverage row.
+
+**Known unknowns** are the checks of the live sets, each with its fallback in `live-checks.md`. Two of
+them can change the spec and then lead to a Question card: L-10 (where an import reads the archive from)
+and L-11 (whether a partial configuration changes other settings).
+
+### Touch sets
+
+`M` = `src/main/java/de/dadecker/inubit/mcp`, `T` = `src/test/java/de/dadecker/inubit/mcp`, `R` =
+`src/main/resources`, `X` = `src/test/resources`, `S` = `specs/022-full-interface-coverage`.
+
+**Shared hotspots**, one by one. Group `base` belongs to every mandate; the others are named per mandate:
+
+```yaml
+base:
+  - M/adapter/cli/CliCommand.java
+  - M/Wiring.java
+  - M/domain/model/CapabilityMatrix.java
+  - R/coverage/interface-coverage.tsv
+  - T/adapter/cli/CliCommandTest.java
+  - T/architecture/InterfaceCoverageCheckTest.java
+  - T/domain/model/CapabilityMatrixTest.java
+  - T/ToolAnnouncementTest.java
+  - T/testing/**
+  - docs/interface-coverage.md
+  - docs/tools.md
+  - docs/setup.md
+  - docs/backlog.md
+  - docs/research/inubit-interfaces.md
+  - CHANGELOG.md
+  - SECURITY.md
+  - S/research.md
+  - S/tasks.md
+  - S/quickstart.md
+  - S/reviews/implementation.md
+port:
+  - M/domain/port/Gateway.java
+  - M/adapter/{PortSet,V81PortSet,V81Gateway,RefusingPorts,StaleReportingPorts}.java
+  - T/{WiringAuditTest,TestWiring}.java
+  - T/adapter/StaleReportingPortsTest.java
+capability:
+  - M/domain/model/Capability.java
+  - M/application/NodeOverview.java
+  - R/schemas/list_nodes.output.json
+  - T/mcp/tools/ListNodesToolTest.java
+tool:
+  - M/application/ActionCatalog.java
+  - T/mcp/{ToolHintsTest,SchemaResourcesTest}.java
+  - T/application/{WriteRaceToolsTest,ChangeToolsProductionRefusalTest}.java
+config:
+  - M/config/{GroupConfig,ProfileConfig,Defaults,ConfigLoader,ConfigValidator,ConfigSummary,EffectiveNodeConfig}.java
+  - T/config/{ConfigLoaderTest,ConfigValidatorTest,ConfigSummaryTest,EffectiveNodeConfigTest}.java
+rest:
+  - M/adapter/rest/{RestEndpoint,InubitHttpClient}.java
+  - T/adapter/rest/{RestEndpointTest,InubitHttpClientTest,InubitHttpClientAcceptTest}.java
+```
+
+**Per mandate**, in addition to `base`:
+
+```yaml
+A:
+  shared: [port, capability, tool, config]
+  modules:
+    - M/config/AdministrationConfig.java
+    - M/mcp/tools/{ListNodesTool,TransferRuntimeDataTool}.java
+    - M/domain/model/{ChangeOutcome,AuditOutcome,CoverageEntry,ExportCondition,ExportFilter,RuntimeExport,RuntimeImport,BlockedProcess,ArchiveValidation}.java
+    - M/domain/port/RuntimeTransferPort.java
+    - M/application/{ChangeAudit,SendFailure,RuntimeReadGuard,RuntimeTransferService}.java
+    - M/adapter/V81RuntimeTransferAdapter.java
+    - M/adapter/rest/InubitHttpClient.java
+    - M/adapter/cli/admin/{CliRuntimeTransferRunner,RuntimeExportAnswerParser,RuntimeImportAnswerParser,BlockedListParser,ValidateExportParser}.java
+    - T/domain/model/{ChangeRecordsTest,InterfaceCoverageTest,ExportFilterTest}.java
+    - T/application/{ChangeAuditTest,SendFailureTest,RuntimeReadGuardTest,RuntimeTransferReadTest,RuntimeTransferServiceTest}.java
+    - T/adapter/RuntimeTransferV81ContractTest.java
+    - T/adapter/rest/InubitHttpClientTest.java
+    - T/adapter/cli/admin/**
+    - T/mcp/tools/TransferRuntimeDataToolTest.java
+    - T/security/RuntimeTransferSecretLeakTest.java
+  contracts: [R/schemas/transfer_runtime_data.input.json, R/schemas/transfer_runtime_data.output.json]
+  data: [X/fixtures/v8_1/cli/admin-runtime-*]
+  environments: [8.1 test server (LS-1)]
+B:
+  shared: [config, rest]
+  modules:
+    - M/config/{UploadsConfig,CredentialNames}.java
+    - M/domain/model/SecretEntryName.java
+    - M/domain/port/SecretEntryPort.java
+    - M/application/{UploadFiles,UploadFile,PrivateUploadCopy}.java
+    - M/adapter/NodeSecrets.java
+    - M/adapter/rest/Multipart.java
+    - T/config/UploadsConfigTest.java
+    - T/domain/model/SecretEntryNameTest.java
+    - T/application/UploadFilesTest.java
+    - T/adapter/NodeSecretsEntryTest.java
+    - T/adapter/rest/InubitHttpClientWriteTest.java
+  contracts: []
+  data: []
+  environments: []
+C:
+  shared: [port, capability, tool, rest]
+  modules:
+    - M/domain/model/RenameRequest.java
+    - M/domain/port/ObjectAdministrationPort.java
+    - M/application/{AdministrationBackups,BackupStore,ImportService,RawOutputReport,ObjectAdministrationService}.java
+    - M/adapter/rest/v81/V81ObjectAdministrationAdapter.java
+    - M/adapter/cli/admin/CliObjectRunner.java
+    - M/mcp/tools/AdministerObjectsTool.java
+    - T/application/{AdministrationBackupsTest,RestoreBackupAdministrationTest,ObjectAdministrationServiceTest}.java
+    - T/adapter/ObjectsV81ContractTest.java
+    - T/adapter/rest/v81/V81ObjectAdministrationAdapterTest.java
+    - T/adapter/cli/admin/**
+    - T/mcp/tools/AdministerObjectsToolTest.java
+    - T/security/AdministrationSecretLeakTest.java
+  contracts: [R/schemas/administer_objects.input.json, R/schemas/administer_objects.output.json]
+  data: [X/fixtures/v8_1/cli/admin-objects-*, X/fixtures/v8_1/rest/admin-objects-*]
+  environments: [8.1 test server (LS-2)]
+D:
+  shared: [port, tool, rest]
+  modules:
+    - M/domain/port/LibraryAdministrationPort.java
+    - M/application/{LibraryAdministrationService,AdministrationBackups,ModelDetailService}.java
+    - M/adapter/rest/v81/V81LibraryAdministrationAdapter.java
+    - M/adapter/cli/admin/{CliLibraryRunner,LibraryListParser}.java
+    - M/mcp/tools/{AdministerObjectsTool,ReadModelDetailsTool}.java
+    - T/application/LibraryAdministrationServiceTest.java
+    - T/adapter/LibrariesV81ContractTest.java
+    - T/adapter/rest/v81/V81LibraryAdministrationAdapterTest.java
+    - T/adapter/cli/admin/**
+    - T/mcp/tools/{AdministerObjectsToolTest,ReadModelDetailsToolTest}.java
+    - T/security/AdministrationSecretLeakTest.java
+  contracts: [R/schemas/administer_objects.input.json, R/schemas/administer_objects.output.json]
+  data: [X/fixtures/v8_1/cli/admin-libraries-*, X/fixtures/v8_1/rest/admin-libraries-*]
+  environments: [8.1 test server (LS-3)]
+E:
+  shared: [port, capability, tool, rest]
+  modules:
+    - M/domain/model/{ProtectedSettings,ConfigurationChange}.java
+    - M/domain/port/SettingsAdministrationPort.java
+    - M/application/SettingsAdministrationService.java
+    - M/adapter/rest/v81/V81SettingsAdministrationAdapter.java
+    - M/adapter/cli/admin/CliSettingsRunner.java
+    - M/mcp/tools/ChangeServerSettingsTool.java
+    - T/domain/model/ProtectedSettingsTest.java
+    - T/application/{SettingsAdministrationServiceTest,ConfigurationChangeTest}.java
+    - T/adapter/SettingsChangeV81ContractTest.java
+    - T/adapter/rest/v81/V81SettingsAdministrationAdapterTest.java
+    - T/adapter/cli/admin/**
+    - T/mcp/tools/ChangeServerSettingsToolTest.java
+    - T/security/AdministrationSecretLeakTest.java
+  contracts: [R/schemas/change_server_settings.input.json, R/schemas/change_server_settings.output.json]
+  data: [X/fixtures/v8_1/cli/admin-settings-change-*, X/fixtures/v8_1/rest/admin-settings-change-*]
+  environments: [8.1 test server (LS-4)]
+F:
+  shared: [port, capability, tool, rest]
+  modules:
+    - M/domain/port/UserAdministrationPort.java
+    - M/application/{OwnAccess,UserAdministrationService,AdministrationBackups}.java
+    - M/adapter/cli/{CliSessionCommand,CliSessionParser,CliRunner}.java
+    - M/adapter/cli/admin/{CliUserRunner,CliSettingsRunner,CliTagAdminRunner,CliUserAdministrationRunner}.java
+    - M/adapter/rest/v81/V81UserAdministrationAdapter.java
+    - M/mcp/tools/AdministerUsersTool.java
+    - T/application/{OwnAccessTest,UserAdministrationServiceTest,UserDeletionServiceTest,UserPasswordServiceTest,AdministrationBackupsTest}.java
+    - T/adapter/UserAdminV81ContractTest.java
+    - T/adapter/cli/{CliSessionCommandTest,CliSessionParserTest,CliRunnerSessionTest}.java
+    - T/adapter/cli/admin/**
+    - T/adapter/rest/v81/V81UserAdministrationAdapterTest.java
+    - T/mcp/tools/AdministerUsersToolTest.java
+    - T/security/{PasswordNeverOnCommandLineTest,UserAdminSecretLeakTest}.java
+  contracts: [R/schemas/administer_users.input.json, R/schemas/administer_users.output.json]
+  data: [X/fixtures/v8_1/cli/admin-users-change-*, X/fixtures/v8_1/rest/admin-users-change-*]
+  environments: [8.1 test server (LS-5)]
+G:
+  shared: [port, tool]
+  modules:
+    - M/domain/port/{UserAdministrationPort,UserImportFilePort}.java
+    - M/application/{UserImportCheck,UserImportService,RawOutputReport}.java
+    - M/adapter/archive/v81/UserImportFileParser.java
+    - M/adapter/cli/admin/CliUserAdministrationRunner.java
+    - M/mcp/tools/AdministerUsersTool.java
+    - T/application/{UserImportCheckTest,UserImportServiceTest,DirectorySyncServiceTest}.java
+    - T/adapter/UserImportV81ContractTest.java
+    - T/adapter/archive/v81/UserImportFileParserTest.java
+    - T/adapter/cli/admin/**
+    - T/mcp/tools/AdministerUsersToolTest.java
+    - T/security/UserAdminSecretLeakTest.java
+  contracts: [R/schemas/administer_users.input.json, R/schemas/administer_users.output.json]
+  data: [X/fixtures/v8_1/cli/admin-users-import-*]
+  environments: [8.1 test server (LS-6)]
+H:
+  shared: [port, tool]
+  modules:
+    - M/domain/model/MessageRequest.java
+    - M/domain/port/{UserAdministrationPort,UserDirectoryPort}.java
+    - M/application/{UserMessageService,UserReadService}.java
+    - M/adapter/cli/admin/{CliUserAdministrationRunner,CliUserRunner,MessageListParser}.java
+    - M/mcp/tools/{AdministerUsersTool,ReadUsersTool}.java
+    - T/application/{UserMessageServiceTest,UserReadServiceTest}.java
+    - T/adapter/MessagesV81ContractTest.java
+    - T/adapter/cli/admin/**
+    - T/mcp/tools/{AdministerUsersToolTest,ReadUsersToolTest,ReadUsersOutputSchemaTest}.java
+    - T/security/UserAdminSecretLeakTest.java
+  contracts: [R/schemas/administer_users.input.json, R/schemas/administer_users.output.json, R/schemas/read_users.input.json, R/schemas/read_users.output.json]
+  data: [X/fixtures/v8_1/cli/admin-messages-*]
+  environments: [8.1 test server (LS-7)]
+I:
+  shared: [port, capability]
+  modules:
+    - M/domain/model/ProtectedSettings.java
+    - M/adapter/cli/admin/**
+    - M/adapter/rest/v81/**
+    - T/adapter/**
+    - T/tools/**
+  contracts: []
+  data: [X/fixtures/v9_0/cli/admin-*, X/fixtures/v9_0/rest/admin-*]
+  environments: [9.0 test server (LS-8)]
+J:
+  shared: []
+  modules:
+    - M/domain/model/{ProcessMetadata,IsConnectorCheck}.java
+    - M/domain/port/ModelDetailPort.java
+    - M/application/ModelDetailService.java
+    - M/adapter/rest/v81/**
+    - M/adapter/rest/RestEndpoint.java
+    - M/mcp/tools/{ReadModelDetailsTool,ExportArchivesTool}.java
+    - T/adapter/**
+    - T/application/**
+    - T/mcp/tools/**
+    - T/live/AdministrationLiveTest.java
+  contracts: [R/schemas/read_model_details.input.json, R/schemas/read_model_details.output.json, R/schemas/export_archives.input.json]
+  data: [X/fixtures/v8_1/**, X/fixtures/v9_0/**]
+  other: [README.md, docs/live-tests.md]
+  environments: [8.1 and 9.0 test servers (smoke steps of quickstart.md)]
+```
+
+**Across Intents.** IMC-12 changes `CliUserRunner` and `CliSettingsRunner` (T093); whichever comes first
+makes the other's part void. The mandates of IMC-15 and IMC-34 must be compared with these touch sets when
+A is claimed (shared test support, `ImportService.java`, `docs/tools.md`, `CHANGELOG.md`).
 
 ### Touch points with other work
 
