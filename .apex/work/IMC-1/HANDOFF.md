@@ -1,33 +1,32 @@
-# Handoff — IMC-1 · Planning · 2026-12-22 · two extra plan review rounds granted (IMC-61)
+# Handoff — IMC-1 · Plan review · 2026-12-22 · findings of r11 worked in, ready for round 6 of 7
 
 ## Status
-Plan review r11 (round 5 of 5, the round granted by IMC-60) ended with **CHANGES_REQUESTED**: 0 blocker, 1 major,
-3 minor. Daniel Decker answered IMC-61 with option B: two more plan review rounds (decisions/0023). Plan, tasks and
-mandate cards are unchanged since r11, so no new round was held: IMC-61 is Applied, the flag is cleared and the card
-is back in Planning (I16) with the findings of r11. The ten mandates stay in Draft. The spec pin is unchanged
-(`4b4b97ac`). PR #143 (documents only) is open and is merged with the approval.
+The four findings of plan review r11 (1 major, 3 minor) are worked in, commit 20f791d0. All ten mandate cards are updated
+to this commit and stay in Draft. The spec pin is unchanged (`4b4b97ac`). PR #143 (documents only) is open and is merged
+with the approval. No open Question.
 
-- Review file: `specs/022-full-interface-coverage/reviews/plan-r11.md`, commit a87cd1f9
-- Reviewed: commit 50a15286. All findings of r10 are resolved.
+## Findings of r11 and where they are resolved
+| Finding | Resolution | Place |
+|---|---|---|
+| 1 (major) recipients of `sendMessage` on 9.0 | New live check L-36: does `--who` list a Workbench login by its INUBIT login? Asked per version. Yes: `sendMessage` is offered, on 9.0 also the view `logins`. No: not offered, row excluded (FR-002). LS-7 needs the operator's confirmation that nobody else is logged in | research D-34; live-checks.md LS-7 step 0 and fallback, LS-8; T102a, T103, T103d; contract `read_users`, `administer_users`; touch sets H and I; IMC-56, IMC-57 |
+| 2 (minor) L-35 missing in the contract | named beside L-17, `deleteMessage` included, sentence for description and empty page | contracts/mcp-tools-delta.md |
+| 3 (minor) `InubitRefusal` can get lost | `withNode` and `withWarnings` keep the type; runners use it; the test per text calls the port | research D-29; refusal rule and T068 in tasks.md; touch set A (`InubitRefusalTest`) |
+| 4 (minor) files of T087a if F comes before E | they move to F with the task | plan.md "Why a chain" |
 
-## Open findings
-| Finding | Place |
-|---|---|
-| 1 (major) on 9.0 the logins cannot be read, so the preview of `sendMessage` cannot name the recipients (US7 AS8), and "nobody else is logged in" cannot be checked before LS-7 | T102a, T103d, live-checks.md LS-7 and LS-8, research "Live checks", contract `administer_users`, touch set I, card IMC-57 |
-| 2 (minor) contract names L-17 without L-35 | contracts/mcp-tools-delta.md `read_users`, `administer_users` |
-| 3 (minor) `InubitRefusal` can get lost when a runner rebuilds the error | T068, refusal rule in tasks.md, research D-29 |
-| 4 (minor) files of T087a missing in touch set F if F comes before E | plan.md "Why a chain" |
+## Beyond the findings
+- L-36 is also asked on 8.1: T028a left open whether `--who` shows the INUBIT login or the operating-system user, and no
+  Workbench login was recorded there. The same rule holds for both versions.
+- If L-36 shows a Workbench login on 9.0, the view `logins` is offered there. The owner refused it on 2026-11-14 because
+  the listing showed no client connection; that reason would then be gone (D-34).
+- Fixture READMEs are named in the delivery recipe and in the touch sets (base, I).
 
 ## Next
-- Plan run: resolve the findings of r11 as the reviewer proposes (finding 1: live check of `--who` on 9.0 with an open
-  Workbench session; if it shows no logins, `sendMessage` is not offered on 9.0 and its rows are excluded, FR-002),
-  update plan, tasks, live checks, contract and the card IMC-57, then take I15.
-- Then plan review `plan-r12.md`, round 6 of 7. `plan-r13.md` is round 7 of 7, the last round granted by IMC-61. It ends
-  like the third: approval, or a new Question card and the flag.
+- Plan review `plan-r12.md`, round 6 of 7. `plan-r13.md` is round 7 of 7, the last round granted by IMC-61. It ends like
+  the third: approval, or a new Question card and the flag.
 
 ## Checked, and not checked
-- The major finding was checked against the coverage list, the 9.0 recording notes, the spec and the tasks.
-- The touch set of every card matches plan.md; the `requires` chain is linked on the board.
+- The coverage gate was read in the code: an action whose declared entry is not reachable is refused before any call.
+- Every card was read back after the edit; its touch set is taken from plan.md. The `requires` chain is linked.
 - Nothing was built or tested; no INUBIT system was contacted.
 
 ## Later
