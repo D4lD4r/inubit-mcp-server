@@ -51,3 +51,6 @@
 - Validation run 4 (2026-12-22, after spec review round 4): the three major and nine minor findings
   are worked into the spec; the decisions are recorded in the Clarifications section "Spec review
   round 4". No [NEEDS CLARIFICATION] marker. All items pass.
+- Validation run 5 (2026-12-22, after spec review round 5): the major and the five minor findings
+  are worked into the spec; the decisions are recorded in the Clarifications section "Spec review
+  round 5". No [NEEDS CLARIFICATION] marker. All items pass.
