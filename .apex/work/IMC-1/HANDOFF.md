@@ -1,10 +1,11 @@
-# Handoff — IMC-1 · Plan review · 2026-12-22 · blocked by IMC-61
+# Handoff — IMC-1 · Planning · 2026-12-22 · two extra plan review rounds granted (IMC-61)
 
 ## Status
 Plan review r11 (round 5 of 5, the round granted by IMC-60) ended with **CHANGES_REQUESTED**: 0 blocker, 1 major,
-3 minor. No round is left, so there is no transition: the card stays in Plan review with the flag. Question: IMC-61
-(another plan review round, recommendation A). The ten mandates stay in Draft. The spec pin is unchanged (`4b4b97ac`).
-PR #143 (documents only) is open and is merged with the approval.
+3 minor. Daniel Decker answered IMC-61 with option B: two more plan review rounds (decisions/0023). Plan, tasks and
+mandate cards are unchanged since r11, so no new round was held: IMC-61 is Applied, the flag is cleared and the card
+is back in Planning (I16) with the findings of r11. The ten mandates stay in Draft. The spec pin is unchanged
+(`4b4b97ac`). PR #143 (documents only) is open and is merged with the approval.
 
 - Review file: `specs/022-full-interface-coverage/reviews/plan-r11.md`, commit a87cd1f9
 - Reviewed: commit 50a15286. All findings of r10 are resolved.
@@ -18,8 +19,11 @@ PR #143 (documents only) is open and is merged with the approval.
 | 4 (minor) files of T087a missing in touch set F if F comes before E | plan.md "Why a chain" |
 
 ## Next
-When IMC-61 is answered, the plan review run applies it (QC5). If it grants a round and plan, tasks and cards are
-unchanged: I16 with the findings of r11, no new review file. The next review file is then `plan-r12.md`.
+- Plan run: resolve the findings of r11 as the reviewer proposes (finding 1: live check of `--who` on 9.0 with an open
+  Workbench session; if it shows no logins, `sendMessage` is not offered on 9.0 and its rows are excluded, FR-002),
+  update plan, tasks, live checks, contract and the card IMC-57, then take I15.
+- Then plan review `plan-r12.md`, round 6 of 7. `plan-r13.md` is round 7 of 7, the last round granted by IMC-61. It ends
+  like the third: approval, or a new Question card and the flag.
 
 ## Checked, and not checked
 - The major finding was checked against the coverage list, the 9.0 recording notes, the spec and the tasks.
