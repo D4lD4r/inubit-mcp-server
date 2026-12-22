@@ -3,7 +3,8 @@
 ## Status
 `plan.md`, `research.md`, `data-model.md`, `contracts/`, `quickstart.md` and `tasks.md` are revised for
 US5 to US7 against the merged spec `4b4b97ac`. New: `live-checks.md` with the command sets LS-1 to LS-8.
-The work is cut into ten mandates A to J (plan.md "Mandates"), each a Draft card linked to IMC-1. No code
+The work is cut into ten mandates A to J (plan.md "Mandates"), each a Draft card linked to IMC-1
+(A IMC-3, B IMC-52, C IMC-4, D IMC-53, E IMC-54, F IMC-5, G IMC-55, H IMC-56, I IMC-57, J IMC-58). No code
 was changed; no build and no test was run. No review of this revision exists yet.
 
 ## Next step

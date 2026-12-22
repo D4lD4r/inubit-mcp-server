@@ -319,15 +319,15 @@ Accountable human for all: Daniel Decker (Product Engineer).
 | Mandate | Tasks | Spec scope | First step (Owner action) | Requires | Risk |
 |---|---|---|---|---|---|
 | **A – run-time data transfer** (IMC-3) | T067–T074 | US5 AS1–AS13; FR-016a; FR-014–FR-017, FR-020, FR-023–FR-026 for US5 | LS-1 | – | high |
-| **B – uploads, secret entries, REST writes** | T075–T078a | FR-021, FR-022 (inputs; no scenario of its own) | – | A | high |
+| **B – uploads, secret entries, REST writes** (IMC-52) | T075–T078a | FR-021, FR-022 (inputs; no scenario of its own) | – | A | high |
 | **C – objects** (IMC-4) | T079–T081c | US6 AS1, AS2, AS9, AS10, AS12, AS16, AS17; FR-018 | LS-2 | B | high |
-| **D – libraries, plug-ins, EDI rules, keys** | T082–T086 | US6 AS3, AS4, AS8, AS14, AS15, AS20; FR-017, FR-018, FR-022 | LS-3 | C | high |
-| **E – server settings** | T087–T091 | US6 AS5–AS7, AS11, AS13, AS18, AS19, AS21; FR-019, FR-020, FR-022 | LS-4 | D | high |
+| **D – libraries, plug-ins, EDI rules, keys** (IMC-53) | T082–T086 | US6 AS3, AS4, AS8, AS14, AS15, AS20; FR-017, FR-018, FR-022 | LS-3 | C | high |
+| **E – server settings** (IMC-54) | T087–T091 | US6 AS5–AS7, AS11, AS13, AS18, AS19, AS21; FR-019, FR-020, FR-022 | LS-4 | D | high |
 | **F – users, groups, roles, passwords** (IMC-5) | T092–T098b | US7 AS1–AS5, AS9, AS10, AS14; FR-018, FR-019, FR-022 | LS-5 | E | critical |
-| **G – user imports and directory** | T099–T100c | US7 AS6, AS7, AS11–AS13; FR-017, FR-019b, FR-024 | LS-6 | F | critical |
-| **H – messages** | T101–T102a | US7 AS8; US2 AS6; FR-008, FR-017, FR-020 | LS-7 | G | high |
-| **I – INUBIT 9.0** | T054a, T066a, T103 | FR-025, FR-026 on 9.0 for US4 to US7 | LS-8 | H | high |
-| **J – completion** | T046b–T046d, T104–T107 | FR-002, FR-027; SC-001–SC-009 | – | I | high |
+| **G – user imports and directory** (IMC-55) | T099–T100c | US7 AS6, AS7, AS11–AS13; FR-017, FR-019b, FR-024 | LS-6 | F | critical |
+| **H – messages** (IMC-56) | T101–T102a | US7 AS8; US2 AS6; FR-008, FR-017, FR-020 | LS-7 | G | high |
+| **I – INUBIT 9.0** (IMC-57) | T054a, T066a, T103 | FR-025, FR-026 on 9.0 for US4 to US7 | LS-8 | H | high |
+| **J – completion** (IMC-58) | T046b–T046d, T104–T107 | FR-002, FR-027; SC-001–SC-009 | – | I | high |
 
 **Why a chain.** All mandates extend the same registries (list below), so two at a time would collide on
 every one of them. Changing these registries first in a contract mandate was rejected: it would announce
