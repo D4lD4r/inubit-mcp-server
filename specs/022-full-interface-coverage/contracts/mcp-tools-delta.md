@@ -63,13 +63,13 @@ each tool's test, as for the existing tools. Types and validation: [data-model.m
   - `offset` (0–9999), `limit` (1–25, default 25).
 
   `messages`, `message` and `messageId` are offered once L-17 is recorded (owner decision
-  2026-11-13).
+  2026-11-13) and L-35 showed that a later StartCLI run lists a message (LS-7).
 - **Output**: `{ node, view, sources, page?: Page<UserSummary | LoginEntry | MessageSummary>,
   user?: UserDetail, message?: MessageText, warnings }`. `sources` maps each fact to its channel
   (FR-009):
   - `logins`: REST (`GET /user/users`);
   - `groups`, `roles`, `email`, `personal`, `loggedIn`: CLI;
-  - `accountState` once a recording shows one (L-6), `messages` once L-17 is recorded: CLI.
+  - `accountState` once a recording shows one (L-6), `messages` once L-17 and L-35 are recorded: CLI.
 
   The user shapes are in data-model.md "UserSummary, UserDetail": flat (`user.login`), without
   `accountState`; `additionalGroups` in both views when INUBIT shows them (9.0, T037a). A user
@@ -80,9 +80,11 @@ each tool's test, as for the existing tools. Types and validation: [data-model.m
   - an unknown login gives `NOT_FOUND`, with the next step "list the users" (AS3);
   - `logins` on 9.0 is refused with `UNSUPPORTED_VERSION` and the exclusion reason of the row
     `-who`, never answered with an empty page: the 9.0 `--who` lists no client connection (owner
-    decision 2026-11-14);
+    decision 2026-11-14). If L-36 shows on 9.0 that a Workbench login is listed by its INUBIT login, the view is offered
+    there; the description then says that StartCLI's own connection is not listed (research D-34);
   - the description names the `msgread` side effect found by L-17 once the message views are
-    offered; until then it says that the messages are not offered yet.
+    offered; until then it says that the messages are not offered yet. If L-35 found a message listed only while
+    another session of its recipient is open, the description and an empty page of `messages` say so.
 
 ## `read_model_details` (US3)
 
@@ -322,8 +324,8 @@ a value that breaks one is refused before any call to INUBIT (FR-020).
     overwriteRoles}` (all required);
   - `importLdapDetails {file}`, `syncLdapUsers {}`;
   - `sendMessage {subject, text}` (`recipients` only if L-29 shows that INUBIT needs one; then required, rule in
-    data-model.md), `deleteMessage {messageId}`,
-    `deleteAllMessages {}` (once L-17 is recorded).
+    data-model.md; offered on a version only if L-36 showed there that `--who` lists the Workbench logins),
+    `deleteMessage {messageId}`, `deleteAllMessages {}` (both once L-17 and L-35 are recorded, as the view `messages`).
 - **Refused before any call**:
   - every change of the login user, its password, its groups (adding one included) or its roles (D-16);
   - an import file with the login user, its group or one of its roles, naming which; a file that cannot be
@@ -340,7 +342,9 @@ a value that breaks one is refused before any call to INUBIT (FR-020).
     allowed (research D-33). On Windows a non-ASCII character in either is refused as not yet verified there,
     until L-33 was answered with a Windows client.
 - **Preview**: per AS1, AS5 and AS8 to AS14. `sendMessage` names the logged-in users and says that the
-  message goes to everyone logged in when it is sent.
+  message goes to everyone logged in when it is sent. If the logins cannot be read, there is no preview and nothing is
+  sent; on 9.0 the preview says that the login of this call is not in the list. Where INUBIT does not list the logins,
+  `sendMessage` is refused with `UNSUPPORTED_VERSION` and the exclusion reason (research D-34).
 - **Result**: no password field anywhere. The state comes from a re-read (AS5, AS9 to AS14); a new group or role
   that INUBIT cannot list is reported as "could not be read back" with the reason. The audit names
   the `secretEntry`.

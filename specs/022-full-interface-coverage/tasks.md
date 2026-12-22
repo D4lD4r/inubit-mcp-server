@@ -1,7 +1,7 @@
 # Tasks: Full Coverage of the StartCLI and REST Interfaces
 
 **Input**: Design documents from `specs/022-full-interface-coverage/`: spec, plan, research
-D-1…D-33 and L-1…L-35, `live-checks.md`, data-model, `contracts/mcp-tools-delta.md`,
+D-1…D-34 and L-1…L-36, `live-checks.md`, data-model, `contracts/mcp-tools-delta.md`,
 `contracts/configuration-delta.md`, `contracts/coverage-list.md`, quickstart, reviews/.
 
 ## Conventions
@@ -96,8 +96,11 @@ numbers.
   `mcp/tools/KnowledgeToolsReferenceTest`, `mcp/tools/ArtifactToolsReferenceTest`; test doubles go to
   `application/Fake*.java`; description, typed input and result shape as in `contracts/` (FR-007).
 - **Refusal rule** (D-29; T071, T080, T083, T088, T095, T100, T102a): the adapter or runner turns the refusal texts its live
-  set recorded into `InubitRefusal`, with one test per text; any other error text stays `UNEXPECTED_RESPONSE`.
-- **Delivery recipe**: the contract test on the recorded fixtures; the rows of
+  set recorded into `InubitRefusal`; any other error text stays `UNEXPECTED_RESPONSE`. A runner that adds the node to an
+  error (`failed(e.error())`) keeps the type: it uses `InubitRefusal.withNode`, never a new `ToolErrorException`. One test
+  per text calls the port method and checks the type `InubitRefusal`, the node and the masked text.
+- **Delivery recipe**: the contract test on the recorded fixtures; their description in
+  `src/test/resources/fixtures/v8_1/cli/README.md` (9.0: `fixtures/v9_0/README.md` and `NOT_RECORDABLE.txt`); the rows of
   `src/main/resources/coverage/interface-coverage.tsv` to `reachable` (FR-025), `covered` or `excluded`, with
   `waits` where a row stays `planned`; `docs/interface-coverage.md` (generated); `CapabilityMatrix`;
   `docs/tools.md`, `docs/setup.md`, `docs/research/inubit-interfaces.md`, `docs/backlog.md` (feature 022
@@ -1125,14 +1128,16 @@ change needs the confirmation (US5 AS1–AS13).
   - `UNKNOWN` in `domain/model/ChangeOutcome.java` and `domain/model/AuditOutcome.java`;
     `ChangeAudit.Call.unknown(text)` closes a `PENDING` record;
   - `domain/model/InubitRefusal.java`: a recorded refusal by INUBIT, a `ToolErrorException` of its own type (D-29);
+    `withNode` and `withWarnings` return an `InubitRefusal` again;
   - `application/SendFailure.java` decides `FAILED` or `UNKNOWN` from the type of the error, then from its code (table in
     D-29);
   - `adapter/rest/InubitHttpClient.java` marks a connection that was never opened, so it is
     `FAILED`, not `UNKNOWN`;
   - `operate_server`, `manage_tags` and their schemas stay unchanged (SC-009);
-  - `WAITS_ITEM` in `domain/model/CoverageEntry.java` admits `L-1` … `L-35`.
+  - `WAITS_ITEM` in `domain/model/CoverageEntry.java` admits `L-1` … `L-36`.
   - Failing tests first: `SendFailureTest` (every `ErrorCode` has a decision; `UNEXPECTED_RESPONSE` as
-    `InubitRefusal` → `FAILED`, plain → `UNKNOWN`), `ChangeAuditTest`,
+    `InubitRefusal` → `FAILED`, plain → `UNKNOWN`), `domain/model/InubitRefusalTest` (type, details and code after
+    `withNode` and `withWarnings`), `ChangeAuditTest`,
     `ChangeRecordsTest` (data-model.md `ChangeResult.outcome`), `InterfaceCoverageTest`,
     `InubitHttpClientTest` (refused connection against timeout after sending).
 - [ ] T069 [LIVE-W] [OWNER] [US5] Live set LS-1 (`live-checks.md`): L-9, L-10, L-22, L-23. Neutralize
@@ -1536,7 +1541,7 @@ takes or returns a password; the login user cannot be changed (US7 AS1–AS14).
 
 ### Mandate H – messages
 
-- [ ] T101 [LIVE-W] [OWNER] [US7] Live set LS-7: L-17, L-29, L-33, L-35, into
+- [ ] T101 [LIVE-W] [OWNER] [US7] Live set LS-7: L-17, L-29, L-33, L-35, L-36, into
   `src/test/resources/fixtures/v8_1/cli/admin-messages-*` and `research.md`.
 - [ ] T102 [US7] Message reads (US2 AS6) [BLOCKED: T101]:
   - `CliCommand`: `msglist`, `msgread <id>`, sent in script mode, the form of LS-7 step 2 (D-20; the session form named in
@@ -1546,9 +1551,12 @@ takes or returns a password; the login user cannot be changed (US7 AS1–AS14).
   - `adapter/cli/admin/MessageListParser.java` and `CliUserRunner`; `UserDirectoryPort`;
     `application/UserReadService.java`; the views `messages` and `message` of `read_users` with `messageId`
     in its schemas, once L-17 is recorded; the text is masked and bounded, and the description names the
-    read mark if `msgread` sets one (FR-008).
+    read mark if `msgread` sets one (FR-008);
+  - the description of the view `logins` follows L-36 (D-34): it says so if Workbench logins are not listed, or if the
+    name is not the INUBIT login; `adapter/cli/admin/WhoParser.java` follows the form of the Workbench row recorded in LS-7
+    step 0, where it differs from the row of StartCLI's own connection.
   - Failing tests first: `MessageListParserTest`, `CliUserRunnerTest`, `UserReadServiceTest`,
-    `ReadUsersToolTest`, `ReadUsersOutputSchemaTest`, `CliCommandTest`; leak check (message text) in
+    `ReadUsersToolTest`, `ReadUsersOutputSchemaTest`, `CliCommandTest`, `WhoParserTest` (LS-7 step 0); leak check (message text) in
     `security/ReadUsersSecretLeakTest`.
 - [ ] T102a [US7] Message changes (after T102, whose list the deletions show in their preview):
   - `adapter/cli/CliSessionCommand.java` admits `msgsend -s <subject> <text>` through one method of its own that
@@ -1558,10 +1566,15 @@ takes or returns a password; the login user cannot be changed (US7 AS1–AS14).
     L-35 ended in its fallback without a message list;
   - `UserAdministrationPort` gains `sendMessage`, `deleteMessage` and `deleteAllMessages`;
     `adapter/cli/admin/CliUserAdministrationRunner.java` sends the first through the session and the other two as commands;
+  - `sendMessage` is built only if L-36 showed on 8.1 that `--who` lists a Workbench login by its INUBIT login; otherwise
+    it is not offered and the row `msgsend -s` is excluded (fallback L-36 of LS-7, D-34);
+  - its `ActionSpec` declares the entries `msgsend -s` and `-who`, so the gate refuses it before any call where the
+    logins are not readable (9.0 until T103d);
   - `domain/model/MessageRequest.java` and `application/UserMessageService.java` through
     `UserAdministrationPort`: `sendMessage` per data-model.md `MessageRequest.subject` and
-    `MessageRequest.text`; the preview names the logged-in users, subject and text, and says that the message
-    goes to everyone logged in when it is sent; the confirmation is bound to subject and text (AS8);
+    `MessageRequest.text`; the preview names the logged-in users (`UserDirectoryPort.loggedIn()`), subject and
+    text, and says that the message goes to everyone logged in when it is sent; the confirmation is bound to subject and text (AS8);
+    if the logins cannot be read, there is no preview and no code, and nothing is sent; an empty list is named as empty;
     `recipients` only if L-29 needs it, with the rule of data-model.md; on Windows a non-ASCII character in subject or
     text is refused as not yet verified, unless L-33 was recorded with a Windows client (D-33); not offered if L-33 ended in its fallback (LS-7);
   - `deleteMessage`; `deleteAllMessages` as a bulk change over the listed ids (FR-017); the audit holds at
@@ -1569,7 +1582,9 @@ takes or returns a password; the login user cannot be changed (US7 AS1–AS14).
   - Failing tests first: `CliSessionCommandTest` (`'`, `"`, `\` and a leading `-` in subject and in text stay
     one argument; a line break is refused), `UserMessageServiceTest` (AS8, each limit, `recipients` where L-29
     needs it, a non-ASCII text on Windows and on Linux, changed message list →
-    `CONFLICT`), `CliCommandTest`, `CliUserAdministrationRunnerTest` (each command on the T101 fixtures).
+    `CONFLICT`, logins not readable → error without a code, no login listed → the preview says so),
+    `AdministerUsersToolTest` (9.0 with the row `-who` excluded → `UNSUPPORTED_VERSION`, nothing sent),
+    `CliCommandTest`, `CliUserAdministrationRunnerTest` (each command on the T101 fixtures).
 - [ ] T102b [US7] `AdministerUsersTool` gains the actions; delivery recipe:
   `adapter/MessagesV81ContractTest.java`. US7 joins `delivered-stories` in T104 (from then on no `planned`
   row is allowed). Then open the PR.
@@ -1582,7 +1597,8 @@ takes or returns a password; the login user cannot be changed (US7 AS1–AS14).
   - research.md "Live recording T103 (9.0, <date>)": the answers per set, and every difference from the 8.1 form with
     the parser or adapter it concerns; T103b to T103d take their failing tests from this list;
   - a difference the caller must know goes into the description of the tool, with its test (T066a, T103b to T103d). A
-    difference that changes a schema or an action needs a Question card.
+    difference that changes a schema or an action needs a Question card, except the two results of L-36, which D-34
+    decides (T103d).
 - [ ] T103b [US5] 9.0 for run-time data [BLOCKED: T103]: parser and adapter differences; the `v9_0` rows of US5 flipped,
   or excluded with the reason found; `RUNTIME_TRANSFER` on 9.0 (capability recipe); the version lines of
   `docs/tools.md` and the delivery recipe.
@@ -1592,9 +1608,19 @@ takes or returns a password; the login user cannot be changed (US7 AS1–AS14).
   - Failing tests first: `adapter/ObjectsV90ContractTest`, `adapter/LibrariesV90ContractTest`,
     `adapter/SettingsChangeV90ContractTest`; one test per difference.
 - [ ] T103d [US7] 9.0 for users, imports and messages [BLOCKED: T103]: the same for the rows of US7 and
-  `USER_ADMINISTRATION`; the fallbacks of LS-5 to LS-7 decided for 9.0 on their own. Then open the PR.
+  `USER_ADMINISTRATION`; the fallbacks of LS-5 to LS-7 decided for 9.0 on their own.
+  - Recipients of `sendMessage` on 9.0 (L-36, D-34), one of two results:
+    - Workbench login listed by its INUBIT login: the 9.0 row `-who` becomes `reachable:read_users/logins`;
+      `adapter/cli/admin/WhoParser.java` takes the column widths from the header line (64 on 8.1, 65 on 9.0); `application/UserReadService.java` and
+      `mcp/tools/ReadUsersTool.java` offer the view `logins` on 9.0 and say that StartCLI's own connection is not listed;
+      the preview of `application/UserMessageService.java` says that the login of this call is not in the list;
+    - otherwise: `sendMessage` is not offered on 9.0, the 9.0 row `msgsend -s` is excluded with the reason of D-34, the
+      view `logins` stays refused, and the description of `administer_users` names the missing action on 9.0.
   - Failing tests first: `adapter/UserAdminV90ContractTest`, `adapter/UserImportV90ContractTest`,
-    `adapter/MessagesV90ContractTest`; one test per difference.
+    `adapter/MessagesV90ContractTest`; one test per difference. For L-36 on the 9.0 recording: listed →
+    `WhoParserTest`, `UsersV90ContractTest`, `UserReadServiceTest`, `UserMessageServiceTest` (the preview names the login
+    and the missing own connection); not listed → `AdministerUsersToolTest` (`sendMessage` on 9.0 →
+    `UNSUPPORTED_VERSION` with the reason, nothing sent) and `UsersV90ContractTest` as today. Then open the PR.
 - [ ] T103a [LIVE-W] [OWNER] Live set LS-9 (`live-checks.md`, mandate J), steps 1 and 2: L-4 and L-19. The
   smoke steps 3 to 5 follow in T107. Recordings into `src/test/resources/fixtures/{v8_1,v9_0}/{cli,rest}/` under the prefixes named
   there and into `research.md`; a recorded active-tag pair flips its rows for `manage_tags` (with

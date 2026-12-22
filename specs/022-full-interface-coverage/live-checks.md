@@ -35,7 +35,7 @@ request behind each Owner action: the commands, what they change and how to undo
 | LS-4 Settings | T087 | E | L-11 (configuration), L-16, L-26, L-34 | `admin-settings-change-*` |
 | LS-5 Users, groups, roles, passwords | T092 | F | L-15, L-18, L-27, L-28, L-30, L-31, L-32 | `admin-users-change-*` |
 | LS-6 Imports and directory | T099 | G | L-12, L-13 | `admin-users-import-*` |
-| LS-7 Messages | T101 | H | L-17, L-29, L-33, L-35 | `admin-messages-*` |
+| LS-7 Messages | T101 | H | L-17, L-29, L-33, L-35, L-36 | `admin-messages-*` |
 | LS-8 INUBIT 9.0 | T103 | I | every set above on 9.0 | `v9_0`, same prefixes |
 | LS-9 Completion and smoke | T103a (steps 1, 2), T107 (steps 3 to 5) | J | L-4, L-19; smoke steps of `quickstart.md` | `admin-model-metadata*`, `admin-tags-*` |
 
@@ -194,7 +194,10 @@ checked: no test system with a directory service`.
 
 ## LS-7 Messages (T101)
 
-Only while no one but the tester is logged in to the test server (`--who`). The forms are those the server will send:
+Only while no one but the tester is logged in to the test server. `--who` alone does not prove this: whether it lists a
+Workbench login is the question of step 0. The operator therefore confirms in the approval that nobody else uses the server
+during the set; if step 0 showed that Workbench logins are listed, `--who` is also run directly before step 1 and must
+list no login but the tester's. The forms are those the server will send:
 `msgsend` in a stdin session of its own that ends with `exit` (research D-33); `msglist`, `msgread` and `msgdel` after
 that session has ended, in script mode, one client run each, with the same login (research D-20). The recording names the
 operating system of the StartCLI client. If the prompt does not come back because a quotation mark is still open, the
@@ -202,6 +205,7 @@ session is ended and that form counts as failed.
 
 | # | Command | Changes | Question |
 |---|---|---|---|
+| 0 | the tester logs in to the Workbench with an INUBIT login whose name differs from the operating-system user of that computer, and stays logged in; `startcli.sh … --who <url>`; then the tester logs out | nothing | is the Workbench login listed as a `Toolset` row, and is the name in parentheses the INUBIT login (L-36)? |
 | 1 | `msgsend --help`; then in a session `msgsend -s 'L22 test' 'text'` and `exit` | sends a message | who gets it? how is a recipient given (the vendor example puts a group name first; L-29)? |
 | 2 | after that session has ended: `msglist`, `msgread <id>`, `msglist` | maybe the read mark | is the message still listed in a later client run (L-35)? row format; does reading mark it (L-17)? |
 | 2a | only if step 2 lists no message: the tester logs in to the Workbench with the login of the profile and stays logged in; then steps 1 and 2 again | sends a message | is it listed while another session of its recipient is open (L-35)? |
@@ -210,7 +214,12 @@ session is ended and that form counts as failed.
 | 3a | in a session, with that form, read back in the same way: subject `-f x`, text `-a "b" \c %PATH% $HOME ü` | sends a message | is every character unchanged, and is a leading `-` not read as an option (L-33)? Once more from a Windows client, if the operator has one |
 | 4 | only if step 2 or 2a listed a message: `msgdel <id>`; two more messages as in step 1; `msgdel -a`; `msglist` | deletes the test messages | only the login user's messages, or everyone's (L-29)? |
 
-Fallbacks: **L-29** no form without a recipient: `recipients` becomes a required field (rule in data-model.md) if the vendor's form
+Fallbacks: **L-36** the Workbench login is not listed, or the name is not the INUBIT login: the preview could not name the
+recipients (US7 AS8), so `sendMessage` is not offered on this version; the row `msgsend -s` is excluded: `cannot be made
+safe: INUBIT does not list who is logged in` (FR-002, research D-34). Steps 3 and 3a are then left out, because L-33 is
+not needed. If step 0 cannot be run, the same holds with the reason `could not be checked: no Workbench login on a test
+system`. Steps 1, 2, 2a and 4 still run: the message views and the deletions do not depend on L-36.
+**L-29** no form without a recipient: `recipients` becomes a required field (rule in data-model.md) if the vendor's form
 is recorded, else `msgsend` is excluded. **L-17** open: the views `messages` and `message`, `deleteMessage` and
 `deleteAllMessages` are not offered, because the messages cannot be listed; rows excluded: `could not be
 checked: no message to read on a test system`. **L-35** listed only while another session of the recipient is open
@@ -228,7 +237,16 @@ with a non-ASCII character is refused before any call as not yet verified there 
 The sets LS-1 to LS-7 on the 9.0 test server, plus the operate forms of T054a. Each set is approved on its
 own. A command that behaved differently on 8.1 than documented is run first.
 
-L-32 is answered for 9.0 (T024: a row `Additional user group`). L-30, L-31, L-33 and L-35 are asked again on 9.0.
+L-32 is answered for 9.0 (T024: a row `Additional user group`). L-30, L-31, L-33, L-35 and L-36 are asked again on 9.0.
+
+**L-36 on 9.0** is the first command of this set (step 0 of LS-7). The 9.0 recording of T028b listed no login, not even
+StartCLI's own connection, and no Workbench was connected then. Its answer decides about 9.0 on its own, whatever 8.1 showed:
+
+- **Workbench login listed**: LS-7 runs in full. `sendMessage` and the view `logins` of `read_users` are offered on 9.0
+  (research D-34).
+- **Not listed**: `sendMessage` is not offered on 9.0 and its row is excluded (fallback L-36 of LS-7); the view `logins`
+  stays refused as today. Before LS-7 only the operator's confirmation in the approval says that nobody else is logged
+  in; without it LS-7 does not run on 9.0, and the message rows get the fallback of L-17.
 
 ## LS-9 Completion and smoke (T103a, T107)
 

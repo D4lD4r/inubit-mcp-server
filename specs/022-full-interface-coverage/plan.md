@@ -13,7 +13,7 @@ US1 to US4 are delivered. The spec of US5 to US7 was revised and approved (`revi
 PR #142). This revision changes the plan for the open work only. What is new:
 
 - **Live checks first**: eight command sets with undo and fallback in [live-checks.md](live-checks.md),
-  one Owner action each (D-28). They settle L-9 to L-18, L-20, L-21 and the new L-22 to L-35;
+  one Owner action each (D-28). They settle L-9 to L-18, L-20, L-21 and the new L-22 to L-36;
   LS-9 holds L-4, L-19 and the changing smoke steps of the last mandate.
 - **Ten mandates** instead of three increments (section "Mandates", D-27).
 - **Unknown outcome** as a result of its own (D-29).
@@ -34,6 +34,10 @@ PR #142). This revision changes the plan for the open work only. What is new:
 - **Plan review r10** (extra round granted by IMC-60): the fix for sessions with exit code 1 moves from mandate F to E
   (T087a, D-31); LS-7 records every message command in the form it is sent in, with the new check L-35 (D-20, D-33); a
   recorded refusal has a type of its own (`InubitRefusal`, D-29); `ExecuteQueuedProcesses` is refused (D-30).
+- **Plan review r11** (extra rounds granted by IMC-61): `sendMessage` is offered on a version only where `--who` lists
+  the Workbench logins, checked by the new L-36 on 8.1 and on 9.0, else it is excluded (D-34); LS-7 needs the operator's
+  confirmation that nobody else is logged in; the contract names L-35 beside L-17; `InubitRefusal` keeps its type when
+  the node or warnings are added (D-29); the files of T087a move with it.
 - Five minor findings of `spec-r6` are planned in their stricter reading (D-14, D-16, D-24); the spec is
   not changed.
 
@@ -214,7 +218,7 @@ Tracking).
 ```text
 specs/022-full-interface-coverage/
 ├── plan.md
-├── research.md                 # D-1…D-33, live checks L-1…L-35
+├── research.md                 # D-1…D-34, live checks L-1…L-36
 ├── live-checks.md              # command sets LS-1…LS-9 for US5 to US7 (Owner actions)
 ├── data-model.md
 ├── quickstart.md               # offline table per increment, live checks, smoke, validation record
@@ -346,7 +350,9 @@ every one of them. Changing these registries first in a contract mandate was rej
 capabilities and ports without a user, and each mandate would still edit `CliCommand`, the coverage list
 and `docs/tools.md`. The logical needs are smaller than the chain: C needs A and B; D needs C; E needs B;
 F needs B, C and T087a of E; G and H need F. If a live set is late, the order of D, E and F may change by moving the
-`requires` link (T087a then goes with the first of E and F); the touch sets stay sequential. The live sets themselves
+`requires` link (T087a then goes with the first of E and F, and with it, if F comes first, its files `CliSettingsRunner`,
+`CliTagAdminRunner`, `CliSessionParser` and `CliSessionParserTest` go to the touch set of F, `CliUserRunner` is in it already);
+the touch sets stay sequential. The live sets themselves
 can run early, in any order.
 
 **Autonomy** (all): autonomous within the touch set, with offline tests; no contact to an INUBIT server
@@ -371,7 +377,8 @@ them can change the spec and then lead to a Question card: L-10 (where an import
 L-11 (whether a partial configuration changes other settings) and L-33 (whether a message text can be passed
 unchanged). L-30 to L-32 (whether INUBIT lists groups, roles and additional groups) decide which user
 actions of F and G exist at all (D-32), and L-35 (whether a later StartCLI run still lists a message) decides about the
-message views and deletions of H (D-20).
+message views and deletions of H (D-20). L-36 (whether `--who` lists a Workbench login by its INUBIT login) decides on
+each version whether `sendMessage` is offered: on 8.1 in H, on 9.0 in I (D-34).
 
 ### Touch sets
 
@@ -391,6 +398,7 @@ base:
   - T/domain/model/CapabilityMatrixTest.java
   - T/ToolAnnouncementTest.java
   - T/testing/**
+  - X/fixtures/v8_1/cli/README.md
   - docs/interface-coverage.md
   - docs/tools.md
   - docs/setup.md
@@ -451,7 +459,7 @@ A:
     - M/adapter/V81RuntimeTransferAdapter.java
     - M/adapter/rest/InubitHttpClient.java
     - M/adapter/cli/admin/{CliRuntimeTransferRunner,RuntimeExportAnswerParser,RuntimeImportAnswerParser,BlockedListParser,ValidateExportParser}.java
-    - T/domain/model/{ChangeRecordsTest,InterfaceCoverageTest,ExportFilterTest}.java
+    - T/domain/model/{ChangeRecordsTest,InterfaceCoverageTest,InubitRefusalTest,ExportFilterTest}.java
     - T/application/{ChangeAuditTest,SendFailureTest,RuntimeReadGuardTest,RuntimeTransferReadTest,RuntimeTransferServiceTest}.java
     - T/adapter/RuntimeTransferV81ContractTest.java
     - T/adapter/rest/InubitHttpClientTest.java
@@ -582,7 +590,7 @@ H:
     - M/domain/port/{UserAdministrationPort,UserDirectoryPort}.java
     - M/application/{UserMessageService,UserReadService}.java
     - M/adapter/cli/CliSessionCommand.java
-    - M/adapter/cli/admin/{CliUserAdministrationRunner,CliUserRunner,MessageListParser}.java
+    - M/adapter/cli/admin/{CliUserAdministrationRunner,CliUserRunner,MessageListParser,WhoParser}.java
     - M/mcp/tools/{AdministerUsersTool,ReadUsersTool}.java
     - T/application/{UserMessageServiceTest,UserReadServiceTest}.java
     - T/adapter/MessagesV81ContractTest.java
@@ -596,14 +604,16 @@ H:
 I:
   shared: [port, capability]
   modules:
+    - M/application/{UserMessageService,UserReadService}.java
     - M/adapter/cli/admin/**
     - M/adapter/rest/v81/**
     - M/mcp/tools/{OperateServerTool,TransferRuntimeDataTool,AdministerObjectsTool,ChangeServerSettingsTool,AdministerUsersTool,ReadUsersTool,ReadModelDetailsTool}.java
+    - T/application/{UserMessageServiceTest,UserReadServiceTest}.java
     - T/adapter/**
     - T/mcp/tools/{OperateServerToolTest,TransferRuntimeDataToolTest,AdministerObjectsToolTest,ChangeServerSettingsToolTest,AdministerUsersToolTest,ReadUsersToolTest,ReadModelDetailsToolTest}.java
     - T/tools/**
   contracts: []
-  data: [X/fixtures/v9_0/cli/admin-*, X/fixtures/v9_0/rest/admin-*]
+  data: [X/fixtures/v9_0/cli/admin-*, X/fixtures/v9_0/rest/admin-*, 'X/fixtures/v9_0/{README.md,NOT_RECORDABLE.txt}']
   environments: [9.0 test server (LS-8)]
 J:
   shared: [port, capability, tool]

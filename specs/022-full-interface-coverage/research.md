@@ -8,7 +8,7 @@ and the code at the base of this branch (0.9.1 + feature 021). Class names refer
 `src/main/java/de/dadecker/inubit/mcp/`.
 
 Every decision has the form Decision / Rationale / Alternatives. The open points that only a test
-system can settle are collected as live checks L-1 … L-35 at the end; each names what happens if
+system can settle are collected as live checks L-1 … L-36 at the end; each names what happens if
 the check fails.
 
 ## D-1 Tool set (FR-005, FR-006, SC-007)
@@ -1051,7 +1051,11 @@ US7. `SendFailure` maps the error of a sent change:
 block that starts with `EXECUTION ERROR`, and the error code alone does not tell them apart. The adapter or runner that
 knows the command decides: only a refusal text its live set recorded for that endpoint or command becomes
 `domain/model/InubitRefusal`, a `ToolErrorException` of its own type (like `InubitHttpClient.EndpointMissing`) with the
-code `UNEXPECTED_RESPONSE` and the masked text. `SendFailure` looks at the type first, then at the code. Every other
+code `UNEXPECTED_RESPONSE` and the masked text. `SendFailure` looks at the type first, then at the code. The type must
+survive on the way there (plan review r11): the StartCLI runners rebuild every error as a plain `ToolErrorException` to add
+the node (`failed(e.error())`). `InubitRefusal` therefore has a `withNode` of its own and overrides `withWarnings`, both
+returning an `InubitRefusal` (like `ContactedException`), and a runner that catches one adds the node with it instead of
+rebuilding the error. Every other
 error text stays a plain `UNEXPECTED_RESPONSE` and gives `UNKNOWN`, because INUBIT may have changed something before it
 failed. No new error code is needed.
 
@@ -1165,6 +1169,40 @@ further command input.
 **Alternatives**: refusing `'` in the subject only (first plan; the text had the same gap); replacing the
 apostrophe by a similar character (changes what the operator confirmed).
 
+## D-34 Recipients in the preview of a message (US7 AS8, plan review r11)
+
+**Facts**: a message goes to everyone logged in, and the preview must name them. The only source is `--who`. On 8.1 it
+listed StartCLI's own connection as a `Toolset` row; no Workbench login was recorded, and it is open whether the name in
+parentheses is the INUBIT login or the operating-system user (T028a). On 9.0 it listed no login at all, and no Workbench
+was connected (T028b).
+
+**Decision**: `sendMessage` is offered on a version only if L-36 showed there that `--who` lists a Workbench login by its
+INUBIT login. L-36 is answered per version, in step 0 of LS-7 and again on 9.0 as the first command of LS-8.
+
+| L-36 | `sendMessage` | View `logins` of `read_users` |
+|---|---|---|
+| Workbench login listed with the INUBIT login | offered | 8.1: as today. 9.0: offered, the row `-who` becomes `reachable:read_users/logins` |
+| not listed | not offered, row `msgsend -s` `excluded:cannot be made safe: INUBIT does not list who is logged in` | 8.1: offered as today, its description says that Workbench logins are not listed. 9.0: refused as today |
+| could not be checked (no Workbench login on a test system) | not offered, row `msgsend -s` `excluded:could not be checked: no Workbench login on a test system` | as today on both versions |
+| listed, but with another name than the INUBIT login | not offered, the same reason | 8.1: offered as today, its description says what the name is. 9.0: refused; the reason in the row `-who` names what was found |
+
+- The action declares two entries, `msgsend -s` and `-who` (`ActionSpec.callEntries`). The gate then refuses it before any
+  call on every version whose row `-who` is not reachable, which on 9.0 is so until L-36 is recorded.
+- `UserMessageService` reads the logins with `UserDirectoryPort.loggedIn()` for the preview. If that read fails, there is no
+  preview, no confirmation code and no message; the error names the read. An empty list is shown as "no login is
+  listed", never left out.
+- On 9.0 StartCLI's own connection is not listed. The preview then says that the list leaves out the login of this call.
+- The names are not part of the confirmation (D-14), because logins change all the time.
+
+**The view `logins` on 9.0.** The owner decided on 2026-11-14 to refuse it, because the listing showed no client connection
+at all. If L-36 shows a Workbench login on 9.0, that reason is gone, and FR-002 leaves no other one for an exclusion.
+`WhoParser` then takes the column widths from the header line instead of fixed ones (64 on 8.1, 65 on 9.0, "Live
+recording T024/T028b").
+
+**Alternatives**: a preview that says the recipients are unknown (rejected: it deviates from US7 AS8 and would need a spec
+change; option C of IMC-61, not chosen); all users of `GET /user/users` as possible recipients (rejected: it names people
+who get no message).
+
 ## Live checks
 
 The table names each check. For the checks of US5 to US7 the fallback stands only in
@@ -1211,8 +1249,9 @@ check marked (W) changes the server and runs only after the operator's approval 
 | L-33 (W) | Which quoting form carries an apostrophe, a quotation mark, a backslash, a leading `-` and a non-ASCII letter unchanged through `msgsend` in a session? | LS-7 |
 | L-34 | Arguments of `dbconnectiontolerance set` and the documented limits of its three values | LS-4 |
 | L-35 (W) | Is a message still listed by a later StartCLI run after the session that received it has ended, or only while another session of the recipient is open? | LS-7 |
+| L-36 | Does `--who` list a login of the Workbench as a `Toolset` row, and is the name in parentheses the INUBIT login or the operating-system user? Open on 8.1 (T028a: only StartCLI's own connection, both names equal) and on 9.0 (T028b: no login at all) | LS-7, on 9.0 first in LS-8 |
 
-L-9 to L-18 and L-21 to L-35 are recorded as the sets LS-1 to LS-7, L-20 with LS-2, L-4 and L-19 with LS-9 (D-28).
+L-9 to L-18 and L-21 to L-36 are recorded as the sets LS-1 to LS-7, L-20 with LS-2, L-4 and L-19 with LS-9 (D-28).
 
 ## Live recording T014 (8.1, 2026-11-13)
 
