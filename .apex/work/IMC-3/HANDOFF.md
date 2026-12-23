@@ -1,7 +1,7 @@
 # Handoff — IMC-3 · Executing · 2026-12-23 19:00 · live set LS-1 with the owner
 
 ## Status
-T067 to T069 done. LS-1 ran on an 8.1.17 development node; both `import` commands were left out by the owner. T070 onward waits for the answer to L-10 (Question card, to be created).
+T067 to T069 done. LS-1 ran on an 8.1.17 development node; both `import` commands were left out by the owner. T070 onward waits for the answer to L-10 ([IMC-64](https://danieldecker.atlassian.net/browse/IMC-64)).
 Branch `claude/022-imc-3-mandate-a`, base `main` bb921c1f. Spec `specs/022-full-interface-coverage/spec.md` @ 4b4b97ac.
 Plan and tasks: `specs/022-full-interface-coverage/plan.md`, `tasks.md` T067–T074 (incl. T072a).
 
@@ -9,10 +9,10 @@ Plan and tasks: `specs/022-full-interface-coverage/plan.md`, `tasks.md` T067–T
 - T069: fixtures `admin-runtime-*`, answers in research.md "Live recording T069", recorder `RuntimeDataLiveTest`.
 
 ## Next step
-Question card for L-10: `validateExport` reads the archive on the StartCLI computer, not on the INUBIT host; `import` is not recorded. After the answer: T070. Export, `listBlocked`, `resume` and `deleteBlocked` do not depend on it.
+[IMC-64](https://danieldecker.atlassian.net/browse/IMC-64) must be answered (L-10): `validateExport` reads the archive on the StartCLI computer, not on the INUBIT host; `import` is not recorded. After the answer: T070. Export, `listBlocked`, `resume` and `deleteBlocked` do not depend on it.
 
 ## Open questions
-- L-10 (Question card): are `validate` and `import` offered, and where does the archive come from?
+- [IMC-64](https://danieldecker.atlassian.net/browse/IMC-64) (Question, L-10): are `validate` and `import` offered, and where does the archive come from?
 - [IMC-63](https://danieldecker.atlassian.net/browse/IMC-63) (Owner action): recorded; the owner moves it to Done.
 
 ## Decisions received
