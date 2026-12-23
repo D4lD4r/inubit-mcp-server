@@ -1,10 +1,9 @@
-# Handoff — IMC-3 · Executing · 2026-12-23 07:52 · execution run (APEX Executor)
+# Handoff — IMC-3 · Executing · 2026-12-23 08:05 · execution run (APEX Executor)
 
 ## Status
-T067 and T068 done (approved in round 2 and round 1). All remaining work depends on LS-1.
+T067 and T068 done (approved in round 2 and round 1). All remaining work depends on LS-1. The run ended: only blocked work is left, no PR is open.
 Branch `claude/022-imc-3-mandate-a`, base `main` bb921c1f. Spec `specs/022-full-interface-coverage/spec.md` @ 4b4b97ac.
 Plan and tasks: `specs/022-full-interface-coverage/plan.md`, `tasks.md` T067–T074 (incl. T072a).
-**Running:** full build `mvn -o clean verify` at the T068 commit, expected 15 to 25 minutes from the time above.
 
 ## Done since last handoff
 - T067 `administration` configuration, reviews T067-r1 and T067-r2.
@@ -30,7 +29,8 @@ After IMC-63 is done or answered: T069 with the approval Daniel gives in the cha
 - `docs/setup.md` lists the audit outcomes; `unknown` must be added there with the first tool that emits it (T073/T074).
 
 ## Claims for verification
-- None yet.
+- Full build `mvn -o -B clean verify` at 90c8cd83 (local, macOS): BUILD SUCCESS, 11962 tests (62 skipped), then 18 and 4, no failure. Python tests: 441, OK. CI on Linux and Windows has not run; it comes with the PR.
+- `operate_server`, `manage_tags` and their schemas are unchanged (SC-009).
 
 ## Budget
 Not metered in the pilot.
