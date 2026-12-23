@@ -3462,4 +3462,71 @@ class ConfigValidatorTest {
             assertThat(validate(oneHttpServer("", httpAddresses)).errors()).isEmpty();
         }
     }
+
+    /**
+     * Feature 022 (T067, research D-9): findings for the {@code administration} opt-ins
+     * (contracts/configuration-delta.md).
+     */
+    @Nested
+    class AdministrationOptIn {
+
+        private static final String WRITE = "    write:\n      enabled: true\n";
+
+        private static String profile(boolean production, String settings) {
+            return NodeToolOptIn.profile(production, settings);
+        }
+
+        private static String optIn(String area) {
+            return "    administration:\n      " + area + ": true\n";
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"objects", "libraries", "settings", "users", "runtimeData"})
+        void eachAreaOnAProductionGroupIsAWarning(String area) {
+            ValidationReport report = validate(profile(true, WRITE + optIn(area)));
+
+            assertThat(report.errors()).isEmpty();
+            assertThat(report.warnings()).containsExactly("administration." + area
+                + " is enabled on production group prod");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"objects", "libraries", "settings", "users"})
+        void anAreaOfAGroupWithoutAWriteEnabledNodeIsAnError(String area) {
+            ValidationReport report = validate(profile(false, optIn(area)));
+
+            assertThat(report.errors()).containsExactly("administration." + area
+                + " has no effect on group test: write.enabled is false on every node");
+            assertThat(report.warnings()).isEmpty();
+        }
+
+        @Test
+        void runtimeDataOfAGroupWithoutAWriteEnabledNodeIsAWarning() {
+            ValidationReport report = validate(profile(false, optIn("runtimeData")));
+
+            assertThat(report.errors()).isEmpty();
+            assertThat(report.warnings()).containsExactly("administration.runtimeData allows only"
+                + " reads on group test: write.enabled is false on every node");
+        }
+
+        @Test
+        void oneWriteEnabledNodeIsEnough() {
+            ValidationReport report = validate(profile(false, WRITE + optIn("objects")).replace(
+                "baseUrl: https://inubit.example.test:8443\n",
+                "baseUrl: https://inubit.example.test:8443\n"
+                    + "        write:\n          enabled: false\n"));
+
+            assertThat(report.errors()).isEmpty();
+            assertThat(report.warnings()).isEmpty();
+        }
+
+        @Test
+        void aDisabledAreaIsNoFinding() {
+            ValidationReport report = validate(profile(true,
+                "    administration:\n      objects: false\n"));
+
+            assertThat(report.errors()).isEmpty();
+            assertThat(report.warnings()).isEmpty();
+        }
+    }
 }

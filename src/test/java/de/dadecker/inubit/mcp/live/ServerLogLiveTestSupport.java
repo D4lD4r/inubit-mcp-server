@@ -233,7 +233,7 @@ final class ServerLogLiveTestSupport {
                     group.versionLine(), group.timeout(), group.cliTimeout(),
                     group.cliExportTimeout(), group.hangingThreshold(), group.confirmationTtl(),
                     group.development(), group.e2eTests(), group.e2e(), group.deploy(),
-                    group.credentials(), group.archives(), group.unsupported()))
+                    group.credentials(), group.archives(), group.unsupported(), group.administration()))
             .toList();
         return new ProfileConfig(config.profile(), config.terminology(), config.credentials(),
             groups, config.defaults(), config.auditDirectory(), config.logLevel(),

@@ -141,8 +141,10 @@ class ServerLogDocsTest {
 
         assertThat(block(TEXT_BLOCK, check, "serverLogRead: enabled (unsupported)")).isEqualTo(
             "Group test: archives: allowed, serverLogRead: enabled (unsupported)\n"
+                + "  administration: none\n"
                 + "Group prod (production): archives: refused (no archives.productionOptIn),"
-                + " serverLogRead: off\n");
+                + " serverLogRead: off\n"
+                + "  administration: none\n");
         assertThat(folded(check)).contains("`unsupported.serverLogRead is enabled on production"
             + " group prod: the web service log is read through an undocumented INUBIT interface"
             + " without vendor support`");

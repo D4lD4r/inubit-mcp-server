@@ -225,8 +225,10 @@ class NodeToolsDocsTest {
         assertThat(block(TEXT_BLOCK, check, "nodeStatusRead: enabled (unsupported)")).isEqualTo(
             "Group test: archives: allowed, nodeStatusRead: enabled (unsupported),"
                 + " logLevelWrite: enabled (unsupported)\n"
+                + "  administration: none\n"
                 + "Group prod (production): archives: refused (no archives.productionOptIn),"
-                + " nodeStatusRead: off, logLevelWrite: off\n");
+                + " nodeStatusRead: off, logLevelWrite: off\n"
+                + "  administration: none\n");
         assertThat(folded(check)).contains(
             "`queueEntryRead`, `serverLogRead`, `nodeStatusRead`, `ioLogRead`, `nodeConfigRead`,"
                 + " `logLevelWrite`",

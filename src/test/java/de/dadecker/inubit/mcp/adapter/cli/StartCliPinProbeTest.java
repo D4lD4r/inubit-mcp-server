@@ -201,7 +201,7 @@ class StartCliPinProbeTest {
             built.cliExportTimeout(), built.hangingThreshold(), built.confirmationTtl(),
             built.credentialPrefix(), built.development(), built.secretPlan(),
             built.archivesProductionOptIn(), false, false, false, false,
-            false, false, built.cliSources());
+            false, false, built.administration(), built.cliSources());
         FakeProcessLauncher launcher = FakeProcessLauncher.of("", "", 0);
         CliRunner runner = TestCliRunners.forHost(launcher, Map.of("PATH", "/usr/bin"),
             new CliResources("acme", PrivateFiles.forHost()), probe,

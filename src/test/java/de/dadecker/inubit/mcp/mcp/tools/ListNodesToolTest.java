@@ -19,6 +19,7 @@ import de.dadecker.inubit.mcp.adapter.cli.ProcessLauncher;
 import de.dadecker.inubit.mcp.adapter.rest.RestFixtures;
 import de.dadecker.inubit.mcp.adapter.rest.TestCertificates;
 import de.dadecker.inubit.mcp.application.NodeOverview;
+import de.dadecker.inubit.mcp.config.AdministrationConfig;
 import de.dadecker.inubit.mcp.application.NodeVersions;
 import de.dadecker.inubit.mcp.config.ConfigLoader;
 import de.dadecker.inubit.mcp.config.ConfirmationMode;
@@ -107,7 +108,9 @@ class ListNodesToolTest {
             TestNodeConfig.node().id("dev/inubit01")
                 .baseUrl("https://inubit01.dev.example.test:8443")
                 .write(true, false, ConfirmationMode.CLIENT).cliHome(CLI_HOME)
-                .versionLine(VersionSetting.AUTO).build(),
+                .versionLine(VersionSetting.AUTO)
+                .administration(new AdministrationConfig(true, false, false, true, false))
+                .build(),
             TestNodeConfig.node().id("dev/inubit02")
                 .baseUrl("https://inubit02.dev.example.test:8443")
                 .development(new EffectiveNodeConfig.Development(true, ConfirmationMode.SERVER,
@@ -187,6 +190,8 @@ class ListNodesToolTest {
             assertThat(dev1.path("confirmationMode").asString()).isEqualTo("CLIENT");
             assertThat(dev1.path("versionLine").asString()).isEqualTo("AUTO");
             assertThat(dev1.path("cliAvailable").asBoolean()).isTrue();
+            assertThat(dev1.path("administration")).extracting(JsonNode::asString)
+                .containsExactly("objects", "users");
 
             JsonNode dev2 = groups.get(0).path("nodes").get(1);
             assertThat(dev2.path("id").asString()).isEqualTo("dev/inubit02");
@@ -199,6 +204,8 @@ class ListNodesToolTest {
                 .isTrue();
             assertThat(dev1.path("repositoryWrite").asBoolean()).isFalse();
             assertThat(dev2.path("cliAvailable").asBoolean()).as("no CLI home").isFalse();
+            assertThat(dev2.path("administration").isArray()).isTrue();
+            assertThat(dev2.path("administration")).isEmpty();
             assertThat(dev2.path("versionLine").asString()).as("009: the configured pin")
                 .isEqualTo("8.1.17");
 
@@ -253,7 +260,8 @@ class ListNodesToolTest {
                 .path("nodes").path(0);
             assertThat(node.propertyNames()).containsExactly("id", "group", "node",
                 "production", "writeEnabled", "developmentEnabled", "confirmationMode",
-                "repositoryWrite", "versionLine", "cliAvailable", "startCli", "version");
+                "repositoryWrite", "administration", "versionLine", "cliAvailable", "startCli",
+                "version");
         }
     }
 

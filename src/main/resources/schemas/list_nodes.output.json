@@ -38,8 +38,8 @@
               "type": "object",
               "description": "NodeSummary (data-model.md); never URLs, usernames or credentials",
               "required": ["id", "group", "node", "production", "writeEnabled",
-                "developmentEnabled", "confirmationMode", "repositoryWrite", "versionLine",
-                "cliAvailable", "startCli", "version"],
+                "developmentEnabled", "confirmationMode", "repositoryWrite", "administration",
+                "versionLine", "cliAvailable", "startCli", "version"],
               "properties": {
                 "id": { "type": "string", "description": "{Node} id `<{group}>/<{node}>`, e.g. test/node1" },
                 "group": { "type": "string" },
@@ -57,6 +57,11 @@
                 "repositoryWrite": {
                   "type": "boolean",
                   "description": "Repository file tools may write: `development.repository` resolves to WRITE on a development {node}"
+                },
+                "administration": {
+                  "type": "array",
+                  "items": { "enum": ["objects", "libraries", "settings", "users", "runtimeData"] },
+                  "description": "The administration areas the {group} has opted in to (`administration.*`); an area whose tools are not delivered yet has no effect"
                 },
                 "versionLine": {
                   "type": "string",

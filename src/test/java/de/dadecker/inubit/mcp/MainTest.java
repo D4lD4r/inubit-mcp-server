@@ -319,10 +319,12 @@ class MainTest {
             Workspace: %s (ok)
             Knowledge: %s (absent), recording on, 0 notes
             Group dev: archives: allowed
+              administration: none
               Node dev/node1: read-only, cli: unavailable, inubit: V8_1, \
             secrets: credentialStore (macOS Keychain), \
             username ← INUBIT_ACME_DEV_USERNAME ok, password ← INUBIT_ACME_DEV_PASSWORD ok
             Group qa: archives: allowed
+              administration: none
               Node qa/node2: read-only, cli: unavailable, inubit: AUTO, \
             secrets: credentialStore (macOS Keychain), \
             username ← INUBIT_ACME_QA_NODE2_USERNAME ok, password ← INUBIT_ACME_QA_PASSWORD ok
@@ -338,8 +340,8 @@ class MainTest {
 
     @Test
     void checkConfigShowsTheQueueEntryReadStateOnlyOnceAGroupOptsIn() throws IOException {
-        // feature 020 (T028, FR-017, US2-3, US2-5): without any opt-in the output above stays
-        // byte-for-byte; with one, every group line ends with the state and a production group
+        // feature 020 (T028, FR-017, US2-3, US2-5): without any opt-in the output shows no
+        // queue entry state; with one, every group line ends with the state and a production group
         // gets the warning
         credentials();
         entries.put("INUBIT_ACME_PROD_USERNAME", "prod-user");
@@ -386,11 +388,13 @@ class MainTest {
             Workspace: %s (ok)
             Knowledge: %s (absent), recording on, 0 notes
             Group dev: archives: allowed, queueEntryRead: off
+              administration: none
               Node dev/node1: read-only, cli: unavailable, inubit: V8_1, \
             secrets: credentialStore (macOS Keychain), \
             username ← INUBIT_ACME_DEV_USERNAME ok, password ← INUBIT_ACME_DEV_PASSWORD ok
             Group prod (production): archives: refused (no archives.productionOptIn), \
             queueEntryRead: enabled (unsupported)
+              administration: none
               Node prod/node2: read-only, cli: unavailable, inubit: AUTO, \
             secrets: credentialStore (macOS Keychain), \
             username ← INUBIT_ACME_PROD_USERNAME ok, password ← INUBIT_ACME_PROD_PASSWORD ok

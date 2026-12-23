@@ -207,6 +207,7 @@ public final class ConfigValidator {
         checkQueueEntryReadOptIn(config, findings);
         checkServerLogReadOptIn(config, findings);
         checkNodeToolOptIns(config, findings);
+        checkAdministrationOptIns(config, findings);
         checkE2eNodeNames(config, findings);
         checkChain(config, findings);
         boolean cliConfigured = !config.defaults().cliClients().isEmpty()
@@ -1227,6 +1228,34 @@ public final class ConfigValidator {
                 findings.termWarning("unsupported.logLevelWrite has no effect on {group} %s: write"
                     + " access is off (cleanup resets of recorded leases still run)", group.name());
             }
+        }
+    }
+
+    /**
+     * Feature 022 (research D-9): each administration area on a production group is a warning. An
+     * area on a group none of whose nodes has {@code write.enabled} is an error, since it would
+     * have no effect; {@code runtimeData} then only warns, because its reads need no write access.
+     */
+    private static void checkAdministrationOptIns(ProfileConfig config, Findings findings) {
+        for (GroupConfig group : config.groups()) {
+            List<String> areas = group.administration().enabledKeys();
+            if (group.production()) {
+                areas.forEach(area -> findings.termWarning(
+                    "administration.%s is enabled on production {group} %s", area, group.name()));
+            }
+            if (nodesOf(config, group.name()).stream().noneMatch(node -> node.write().enabled())) {
+                areas.forEach(area -> reportWithoutWrite(group, area, findings));
+            }
+        }
+    }
+
+    private static void reportWithoutWrite(GroupConfig group, String area, Findings findings) {
+        if (area.equals("runtimeData")) {
+            findings.termWarning("administration.runtimeData allows only reads on {group} %s:"
+                + " write.enabled is false on every {node}", group.name());
+        } else {
+            findings.termError("administration.%s has no effect on {group} %s: write.enabled is"
+                + " false on every {node}", area, group.name());
         }
     }
 

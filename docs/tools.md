@@ -743,7 +743,7 @@ part of the result.
 ```json
 {"profile":{"name":"acme","description":"ACME test"},
  "terminology":{"group":{"singular":"Umgebung","plural":"Umgebungen"},"node":{"singular":"Knoten","plural":"Knoten"}},
- "groups":[{"name":"test","production":false,"nodes":[{"id":"test/node1","group":"test","node":"node1","production":false,"writeEnabled":false,"developmentEnabled":true,"confirmationMode":"SERVER","repositoryWrite":false,"versionLine":"AUTO","cliAvailable":true,
+ "groups":[{"name":"test","production":false,"nodes":[{"id":"test/node1","group":"test","node":"node1","production":false,"writeEnabled":false,"developmentEnabled":true,"confirmationMode":"SERVER","repositoryWrite":false,"administration":[],"versionLine":"AUTO","cliAvailable":true,
    "startCli":{"clientDirectory":"/opt/inubit/client","source":"defaults","address":"servlet_path","final":true},
    "version":{"setting":"AUTO","access":"rest_and_cli","server":{"version":"8.1.17","source":"detected","at":"2026-10-18T09:12:03Z"},
     "client":{"version":"8.1.17","supportedFrom":"4.0.1","supportedTo":"8.1.17","comparison":"match"},
@@ -759,6 +759,7 @@ part of the result.
 | `developmentEnabled` | a development stage: `development.enabled && !production`; `import_artifacts`, `restore_backup`, `set_active` and `tag_artifacts` work on this node |
 | `confirmationMode` | `SERVER` (two-step confirmation by the MCP server) or `CLIENT` |
 | `repositoryWrite` | `import_artifacts` and `restore_backup` may create and change repository files on this node (feature 008): `development.repository` resolves to `WRITE` and the node is a development stage (`developmentEnabled`); `false` by default (see [setup.md](setup.md#development-settings)) |
+| `administration` | the administration areas the node's group has opted in to (`objects`, `libraries`, `settings`, `users`, `runtimeData`; feature 022), empty by default; an area whose tools are not delivered yet has no effect (see [setup.md](setup.md#administration-areas)) |
 | `versionLine` | as configured: `AUTO`, `V6_1`, `V7_4`, `V8_1`, `V9_0`, `V9_X` or a concrete version such as `8.1.17` (a string; see [setup.md](setup.md#inubit-version-versionline)) |
 | `cliAvailable` | a CLI home is configured and its `bin/startcli.sh` (`.bat` on Windows) exists; since feature 017 for the client currently chosen (see `startCli`) |
 | `startCli` | the StartCLI client chosen for the node's current version (feature 017), see the table below |

@@ -1113,7 +1113,7 @@ deletes blocked processes; the archives stay on the INUBIT hosts (US5, FR-016a).
 and the host; an import names an archive of the backup folder and returns the operation id; every
 change needs the confirmation (US5 AS1–AS13).
 
-- [ ] T067 [US5] `administration` configuration (D-9, `contracts/configuration-delta.md`):
+- [X] T067 [US5] `administration` configuration (D-9, `contracts/configuration-delta.md`):
   - `config/AdministrationConfig.java` with the five areas, on `config/GroupConfig.java` only;
     `config/Defaults.java`, strict booleans in `config/ConfigLoader.java`, warnings and errors in
     `config/ConfigValidator.java`, the line in `config/ConfigSummary.java`;

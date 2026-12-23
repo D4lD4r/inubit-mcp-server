@@ -196,9 +196,9 @@ use REST tools only.
 
   The durations (`timeout`, `cliTimeout`, `hangingThreshold`, `cliExportTimeout`,
   `confirmationTtl`) and `inventory` can be set in `defaults`, per group or per node
-  (`deployConfirmationTtl` only in `defaults`, `deploy`, `archives` and `unsupported` only per
-  group, see [Stage chain and deployments](#stage-chain-and-deployments),
-  [Workbench archives](#workbench-archives) and
+  (`deployConfirmationTtl` only in `defaults`, `administration`, `deploy`, `archives` and
+  `unsupported` only per group, see [Stage chain and deployments](#stage-chain-and-deployments),
+  [Workbench archives](#workbench-archives), [Administration areas](#administration-areas) and
   [Unsupported functions](#unsupported-functions));
   `versionLine`, `write`, `tls` and `cli` (`cli.home`, `cli.javaHome`, `cli.url`) per group or
   per node (`tls.pinPerServer` per group only, see
@@ -846,6 +846,45 @@ role "System Administrator" for the configured account (vendor documentation), t
 the right "CLI login access". `manage_tags` is refused on every INUBIT version until its active-tag
 actions are verified (see [its reference](tools.md#manage_tags)).
 
+### Administration areas
+
+Changes of server administration need a group opt-in per area, in addition to write access. Every
+area is off by default.
+
+| Setting | Level | Default | Area |
+|---|---|---|---|
+| `administration.objects` | group | `false` | delete, rename, metadata import, repository delete, IS Connector start |
+| `administration.libraries` | group | `false` | libraries, plug-ins, EDI rules, module keys |
+| `administration.settings` | group | `false` | threads, privileged share, DB tolerance, configuration, license, backup start options |
+| `administration.users` | group | `false` | users, groups, roles, imports, messages |
+| `administration.runtimeData` | group | `false` | run-time data export, import, resume, delete, validate, list blocked |
+
+```yaml
+groups:
+  - name: test
+    write:
+      enabled: true
+    administration:
+      objects: true
+    nodes:
+      - name: node1
+        baseUrl: https://inubit-test-01.example.test:8443
+```
+
+**Delivered areas:** none yet. No tool of any of the five areas is delivered, so each setting is
+accepted and has no effect. `operate_server` and `manage_tags` need no area opt-in.
+
+- The value must be a YAML boolean, only `true` or `false`; an empty value is the default
+  `false`; anything else (also `yes`, `1` or the text `"true"`) is a startup error that does not
+  echo the value.
+- `administration` on a node or in `defaults`, and any other key under it, is a startup error
+  (unknown key): the opt-in is a decision per group.
+- An enabled area on a group with `production: true` is a warning.
+- An enabled area on a group none of whose nodes has `write.enabled: true` is an error. For
+  `runtimeData` it is only a warning, because its two reads need no write access.
+- `list_nodes` shows the enabled areas of each node, and `--check-config`
+  ([section 6](#6-check-the-configuration)) shows them per group.
+
 ### Workbench archives
 
 `export_archives` (feature 015, [reference](tools.md#export_archives)) writes Workbench-importable
@@ -1420,6 +1459,7 @@ or `e2e: FORBIDDEN`. The first `read-only` of the line is the restart and kill w
 
 ```text
 Group dev: archives: allowed
+  administration: none
   Node dev/node1: read-only, development: on (confirmation SERVER), repository: write, e2e: CONFIRM (https://inubit-dev-1.example.test:8443), cli: available, inubit: AUTO, client: 8.1.17 (4.0.1–8.1.17), server version: determined at runtime, secrets: credentialStore (macOS Keychain), username ← INUBIT_ACME_DEV_USERNAME ok, password ← INUBIT_ACME_DEV_PASSWORD ok
 ```
 
@@ -1510,6 +1550,7 @@ Chains:
   dev → int → prod (package only)
   int excludes: diagramGroup GRP-SYS, name CFG_*, repositoryPath /Root/*/stage/**
 Group int: archives: allowed
+  administration: none
   Node int/node1: read-only, development: off, e2e: CONFIRM (https://inubit-int-1.example.test:8443), cli: available, inubit: AUTO, client: 8.1.17 (4.0.1–8.1.17), server version: determined at runtime, deploy: from dev (EXECUTE), secrets: credentialStore (macOS Keychain), username ← INUBIT_ACME_INT_USERNAME ok, password ← INUBIT_ACME_INT_PASSWORD ok
 ```
 
@@ -2503,7 +2544,9 @@ a group has a `deploy` record — a `Chains:` block (one line per stage chain, t
 of each target, see [Stage chain and deployments](#stage-chain-and-deployments)), then per group
 a line with its name, `(production)` for a production group and the archive state of the group
 (`archives: …`, whether `export_archives` may run there, see
-[Workbench archives](#workbench-archives)), followed by one line per node — id, read-only or
+[Workbench archives](#workbench-archives)), then a line `administration: <areas>` or
+`administration: none` ([Administration areas](#administration-areas)), followed by one line per
+node — id, read-only or
 write flag, the development settings (if any node has them,
 see [Development settings](#development-settings)), CLI availability, the INUBIT version setting
 and the StartCLI client (see below), for a node of a target group `deploy: from <group> (<mode>)`,
@@ -2530,9 +2573,11 @@ Audit directory: /Users/jdoe/.inubit-mcp/acme/audit
 Workspace: /Users/jdoe/.inubit-mcp/acme/workspace (ok)
 Knowledge: /Users/jdoe/.inubit-mcp/acme/knowledge (absent), recording on, 0 notes
 Umgebung test: archives: allowed
+  administration: none
   Knoten test/node1: write enabled (confirmation SERVER), cli: available, inubit: AUTO, client: 8.1.17 (4.0.1–8.1.17), server version: determined at runtime, secrets: credentialStore (macOS Keychain), username ← INUBIT_ACME_TEST_USERNAME ok, password ← INUBIT_ACME_TEST_PASSWORD ok
   Knoten test/node2: write enabled (confirmation SERVER), cli: available, inubit: AUTO, client: 8.1.17 (4.0.1–8.1.17), server version: determined at runtime, secrets: credentialStore (macOS Keychain), username ← INUBIT_ACME_TEST_USERNAME ok, password ← INUBIT_ACME_TEST_PASSWORD ok
 Umgebung prod (production): archives: refused (no archives.productionOptIn)
+  administration: none
   Knoten prod/node1: read-only, cli: available, inubit: AUTO, client: 8.1.17 (4.0.1–8.1.17), server version: determined at runtime, secrets: credentialStore (macOS Keychain), username ← INUBIT_ACME_PROD_USERNAME ok, password ← INUBIT_ACME_PROD_PASSWORD ok
 Warnings:
   - test/node1: hostname verification is disabled; the certificate is checked against the pinned SHA-256 fingerprint instead
@@ -2557,9 +2602,11 @@ with the opt-in on `test`:
 
 ```text
 Umgebung test: archives: allowed, queueEntryRead: enabled (unsupported)
+  administration: none
   Knoten test/node1: …
   Knoten test/node2: …
 Umgebung prod (production): archives: refused (no archives.productionOptIn), queueEntryRead: off
+  administration: none
   Knoten prod/node1: …
 ```
 
@@ -2574,7 +2621,9 @@ after the `queueEntryRead` state if that one is shown. The group lines with the 
 
 ```text
 Group test: archives: allowed, serverLogRead: enabled (unsupported)
+  administration: none
 Group prod (production): archives: refused (no archives.productionOptIn), serverLogRead: off
+  administration: none
 ```
 
 An opt-in on a group with `production: true` is a warning as well: `unsupported.serverLogRead is
@@ -2590,7 +2639,9 @@ terminology):
 
 ```text
 Group test: archives: allowed, nodeStatusRead: enabled (unsupported), logLevelWrite: enabled (unsupported)
+  administration: none
 Group prod (production): archives: refused (no archives.productionOptIn), nodeStatusRead: off, logLevelWrite: off
+  administration: none
 ```
 
 An opt-in on a group with `production: true` is a warning:
@@ -2662,11 +2713,14 @@ The version part of a node line ([INUBIT version](#inubit-version-versionline)):
 
 ```text
 Group dev: archives: allowed
+  administration: none
   Node dev/node1: read-only, cli: available, inubit: AUTO, client: 8.1.17 (4.0.1–8.1.17), server version: determined at runtime, secrets: credentialStore (macOS Keychain), username ← INUBIT_ACME_DEV_USERNAME ok, password ← INUBIT_ACME_DEV_PASSWORD ok
   Node dev/node2: read-only, cli: available, inubit: 8.1.17, client: 8.1.17 (4.0.1–8.1.17), client vs pin: match, secrets: credentialStore (macOS Keychain), username ← INUBIT_ACME_DEV_USERNAME ok, password ← INUBIT_ACME_DEV_PASSWORD ok
 Group next: archives: allowed
+  administration: none
   Node next/node1: read-only, cli: unavailable, client: none, address: base URL, inubit: V9_X, secrets: credentialStore (macOS Keychain), username ← INUBIT_ACME_NEXT_USERNAME ok, password ← INUBIT_ACME_NEXT_PASSWORD ok
 Group legacy: archives: allowed
+  administration: none
   Node legacy/node1: read-only, cli: available, inubit: V6_1 (INUBIT 6.1, StartCLI only; available: monitoring, process diagnosis; refused: log diagnosis, inventory, partner management, workspace export, development writes, deployment, end-to-end test, process control, downloading the trace log, reading server settings, reading users, reading model details, operating the server, managing tags, checking module management), client: 6.1.0 (4.0.1–6.1.0; options: no trust-store option, no host-name option), server version: determined at runtime, secrets: credentialStore (macOS Keychain), username ← INUBIT_ACME_LEGACY_USERNAME ok, password ← INUBIT_ACME_LEGACY_PASSWORD ok
 client /opt/inubit-8.1/client (Java 17): CLI 8.1.17 (4.0.1–8.1.17)
 client /opt/inubit-6.1/client (Java 8): CLI 6.1.0 (4.0.1–6.1.0)
@@ -2713,8 +2767,10 @@ prefix. For the example of
 
 ```text
 Group dev: archives: allowed
+  administration: none
   Node dev/node1: read-only, cli: unavailable, inubit: AUTO, secrets: credentialStore (macOS Keychain), username ← INUBIT_ACME_DEV_USERNAME ok, password ← INUBIT_ACME_DEV_PASSWORD ok
 Group prod (production): archives: refused (no archives.productionOptIn)
+  administration: none
   Node prod/node1: read-only, cli: unavailable, inubit: AUTO, secrets: awsParameterStore (eu-west-1, profile prod-account), username ← /inubit/prod/username ok, password ← /inubit/prod/node1/password ok
   Node prod/node2: read-only, cli: unavailable, inubit: AUTO, secrets: awsParameterStore (eu-west-1, profile prod-account), username ← /inubit/prod/username ok, password ← /inubit/prod/password ok
 Result: OK

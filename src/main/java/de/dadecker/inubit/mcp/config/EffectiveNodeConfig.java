@@ -1,6 +1,5 @@
 package de.dadecker.inubit.mcp.config;
 
-import de.dadecker.inubit.mcp.application.ActionSpec;
 import de.dadecker.inubit.mcp.domain.model.CapabilityMatrix;
 import de.dadecker.inubit.mcp.domain.model.DevelopmentPolicy;
 import de.dadecker.inubit.mcp.config.CliChoice.AddressKind;
@@ -45,6 +44,8 @@ import java.util.function.Predicate;
  *     D-5), built-in {@code false}
  * @param logLevelWrite the group's {@code unsupported.logLevelWrite} (feature 024, research D-5),
  *     built-in {@code false}
+ * @param administration the group's {@code administration} (feature 022, research D-9), every
+ *     area built-in off; it gates the changes of its areas (D-12 step 4)
  * @param cli the StartCLI settings in use: {@link #cliFor} of the pinned version (version-less
  *     for {@code AUTO} and {@code V9_X}), or the choice a launch selected ({@link #withCli})
  * @param cliSources the layers {@link #cliFor} chooses from (feature 017, research D-2)
@@ -74,6 +75,7 @@ public record EffectiveNodeConfig(
     boolean ioLogRead,
     boolean nodeConfigRead,
     boolean logLevelWrite,
+    AdministrationConfig administration,
     CliSources cliSources) {
 
     /** Path of the StartCLI SOAP endpoint relative to the base URL (8.1). */
@@ -102,6 +104,7 @@ public record EffectiveNodeConfig(
             throw new IllegalArgumentException("The secret plan of " + secretPlan.node()
                 + " does not belong to " + id);
         }
+        Objects.requireNonNull(administration, "administration");
         Objects.requireNonNull(cliSources, "cliSources");
     }
 
@@ -118,7 +121,7 @@ public record EffectiveNodeConfig(
         this(id, production, baseUrl, allowInsecureHttp, versionLine, write, tls, cli, inventory,
             timeout, cliTimeout, cliExportTimeout, hangingThreshold, confirmationTtl,
             credentialPrefix, development, secretPlan, archivesProductionOptIn, false, false, false,
-            false, false, false,
+            false, false, false, Defaults.BUILTIN_ADMINISTRATION,
             baseUrl == null || cli == null ? null : CliSources.of(baseUrl, cli));
     }
 
@@ -264,29 +267,13 @@ public record EffectiveNodeConfig(
             development.e2eTests(), development.soapBaseUrl(), development.repositoryWrite());
     }
 
-    /**
-     * Feature 022 (research D-12 step 4, data-model.md → AdministrationConfig): the
-     * administration opt-ins of this node's group. Stub until the {@code administration}
-     * settings exist (T067): only {@code OPERATION} and {@code READ}, which need no opt-in, are
-     * enabled.
-     */
-    public Administration administration() {
-        return area -> area == ActionSpec.Area.OPERATION || area == ActionSpec.Area.READ;
-    }
-
-    /** Whether the changes of an area are enabled (research D-12 step 4). */
-    @FunctionalInterface
-    public interface Administration {
-        boolean enabled(ActionSpec.Area area);
-    }
-
     /** The same settings with another REST {@code timeout} (e.g. for short probes). */
     public EffectiveNodeConfig withTimeout(Duration newTimeout) {
         return new EffectiveNodeConfig(id, production, baseUrl, allowInsecureHttp, versionLine,
             write, tls, cli, inventory, newTimeout, cliTimeout, cliExportTimeout, hangingThreshold,
             confirmationTtl, credentialPrefix, development, secretPlan,
             archivesProductionOptIn, queueEntryRead, serverLogRead, nodeStatusRead, ioLogRead,
-            nodeConfigRead, logLevelWrite, cliSources);
+            nodeConfigRead, logLevelWrite, administration, cliSources);
     }
 
     /**
@@ -298,7 +285,7 @@ public record EffectiveNodeConfig(
             write, tls, chosen, inventory, timeout, cliTimeout, cliExportTimeout,
             hangingThreshold, confirmationTtl, credentialPrefix, development, secretPlan,
             archivesProductionOptIn, queueEntryRead, serverLogRead, nodeStatusRead, ioLogRead,
-            nodeConfigRead, logLevelWrite, cliSources);
+            nodeConfigRead, logLevelWrite, administration, cliSources);
     }
 
     /**
@@ -320,7 +307,7 @@ public record EffectiveNodeConfig(
             write, new Tls(Optional.empty(), false, Optional.empty()), only, inventory, timeout,
             cliTimeout, cliExportTimeout, hangingThreshold, confirmationTtl, credentialPrefix,
             development, secretPlan, archivesProductionOptIn, queueEntryRead, serverLogRead,
-            nodeStatusRead, ioLogRead, nodeConfigRead, logLevelWrite,
+            nodeStatusRead, ioLogRead, nodeConfigRead, logLevelWrite, administration,
             CliSources.of(baseUrl, only));
     }
 
@@ -460,8 +447,8 @@ public record EffectiveNodeConfig(
     public NodeSummary summary(Predicate<Path> exists, boolean windows) {
         return new NodeSummary(id, id.group(), id.name(), production, effectiveWriteEnabled(),
             development.enabled() && !production, write.confirmation().name(),
-            development.repositoryWrite(), versionLine.text(), cliAvailable(exists, windows),
-            Optional.empty(), Optional.empty());
+            development.repositoryWrite(), administration.enabledKeys(), versionLine.text(),
+            cliAvailable(exists, windows), Optional.empty(), Optional.empty());
     }
 
     /** StartCLI below the CLI home: {@code bin/startcli.sh}, {@code .bat} on Windows. */
@@ -559,6 +546,7 @@ public record EffectiveNodeConfig(
             group.unsupported().ioLogRead().orElse(Defaults.BUILTIN_IO_LOG_READ),
             group.unsupported().nodeConfigRead().orElse(Defaults.BUILTIN_NODE_CONFIG_READ),
             group.unsupported().logLevelWrite().orElse(Defaults.BUILTIN_LOG_LEVEL_WRITE),
+            group.administration(),
             cliSources);
     }
 }

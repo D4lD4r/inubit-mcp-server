@@ -18,6 +18,8 @@ import java.util.Optional;
  *                    {@code queueEntryRead}, {@code serverLogRead}, {@code nodeStatusRead},
  *                    {@code ioLogRead}, {@code nodeConfigRead} and {@code logLevelWrite}
  *                    (group-level only, see {@link UnsupportedConfig})
+ * @param administration feature 022: the opt-ins for the administration areas (group-level only,
+ *                       see {@link AdministrationConfig})
  */
 public record GroupConfig(
     String name,
@@ -39,7 +41,8 @@ public record GroupConfig(
     Optional<DeployConfig> deploy,
     CredentialsConfig credentials,
     ArchivesConfig archives,
-    UnsupportedConfig unsupported) {
+    UnsupportedConfig unsupported,
+    AdministrationConfig administration) {
 
     public GroupConfig {
         name = Optionals.orDefault(name, "");
@@ -61,5 +64,6 @@ public record GroupConfig(
         credentials = Optionals.orDefault(credentials, CredentialsConfig.EMPTY);
         archives = Optionals.orDefault(archives, ArchivesConfig.EMPTY);
         unsupported = Optionals.orDefault(unsupported, UnsupportedConfig.EMPTY);
+        administration = Optionals.orDefault(administration, Defaults.BUILTIN_ADMINISTRATION);
     }
 }

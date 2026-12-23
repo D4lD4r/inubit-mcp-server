@@ -10,6 +10,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -18,6 +19,7 @@ import java.util.OptionalInt;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -74,7 +76,7 @@ class EffectiveNodeConfigTest {
     private static GroupConfig group(boolean production, DevelopmentConfig development,
         NodeConfig node) {
         return new GroupConfig("dev", production, List.of(node), null, null, null, null, null,
-            null, null, null, null, null, development, null, null, null, null, null, null);
+            null, null, null, null, null, development, null, null, null, null, null, null, null);
     }
 
     /** Resolves without any {@code credentials} section (prefix {@code INUBIT}). */
@@ -151,7 +153,7 @@ class EffectiveNodeConfigTest {
             null, null, null, null);
         GroupConfig group = new GroupConfig("dev", false, List.of(node), null, null, null, null,
             Optional.ofNullable(groupValue), null, null, null, null, null, null, null, null, null,
-            null, null, null);
+            null, null, null, null);
         return resolve(Defaults.EMPTY, group, node).versionLine();
     }
 
@@ -191,7 +193,7 @@ class EffectiveNodeConfigTest {
         NodeConfig node = node(null);
         GroupConfig group = new GroupConfig("prod", production, List.of(node), null, null, null,
             null, null, null, null, null, null, null, null, null, null, null, null, archives,
-            null);
+            null, null);
         return resolve(Defaults.EMPTY, group, node).archivesProductionOptIn();
     }
 
@@ -213,12 +215,12 @@ class EffectiveNodeConfigTest {
         NodeConfig node = node(null);
         GroupConfig group = new GroupConfig("prod", true, List.of(node),
             new WriteConfig(Optional.of(true), Optional.of(true), Optional.empty()), null, null,
-            null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+            null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
         EffectiveNodeConfig withWrite = resolve(Defaults.EMPTY, group, node);
         GroupConfig optedIn = new GroupConfig("prod", true, List.of(node),
             new WriteConfig(Optional.of(false), Optional.empty(), Optional.empty()), null, null,
             null, null, null, null, null, null, null, null, null, null, null, null,
-            new ArchivesConfig(Optional.of(true)), null);
+            new ArchivesConfig(Optional.of(true)), null, null);
         EffectiveNodeConfig archives = resolve(Defaults.EMPTY, optedIn, node);
 
         assertThat(withWrite.effectiveWriteEnabled()).isTrue();
@@ -232,16 +234,36 @@ class EffectiveNodeConfigTest {
     private static EffectiveNodeConfig withUnsupported(UnsupportedConfig unsupported) {
         NodeConfig node = node(null);
         GroupConfig group = new GroupConfig("prod", true, List.of(node), null, null, null, null,
-            null, null, null, null, null, null, null, null, null, null, null, null, unsupported);
+            null, null, null, null, null, null, null, null, null, null, null, null, unsupported, null);
         return resolve(Defaults.EMPTY, group, node);
     }
 
-    /** Feature 022 (T049, research D-12 step 4): the stub until the opt-ins exist (T067). */
+    /** Feature 022 (T067, research D-9, D-12 step 4): OPERATION and READ need no opt-in. */
     @ParameterizedTest
     @EnumSource(ActionSpec.Area.class)
-    void theAdministrationStubEnablesOnlyOperationAndRead(ActionSpec.Area area) {
+    void withoutOptInsOnlyOperationAndReadAreEnabled(ActionSpec.Area area) {
         assertThat(withUnsupported(null).administration().enabled(area))
             .isEqualTo(area == ActionSpec.Area.OPERATION || area == ActionSpec.Area.READ);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"OBJECTS, objects", "LIBRARIES, libraries", "SETTINGS, settings",
+        "USERS, users", "RUNTIME_DATA, runtimeData"})
+    void anAreaOptInIsTheGroupValueAndEnablesOnlyThatArea(ActionSpec.Area area, String key) {
+        AdministrationConfig only = new AdministrationConfig(key.equals("objects"),
+            key.equals("libraries"), key.equals("settings"), key.equals("users"),
+            key.equals("runtimeData"));
+        GroupConfig group = new GroupConfig("dev", false, List.of(node(null)), null, null, null,
+            null, null, null, null, null, null, null, null, null, null, null, null, null, null,
+            only);
+        EffectiveNodeConfig server = resolve(Defaults.EMPTY, group, node(null));
+
+        assertThat(Arrays.stream(ActionSpec.Area.values())
+            .filter(server.administration()::enabled))
+            .containsExactly(ActionSpec.Area.OPERATION, area, ActionSpec.Area.READ);
+        assertThat(server.administration().enabledKeys()).containsExactly(key);
+        assertThat(server.withTimeout(Duration.ofSeconds(1))
+            .entryProbe(Path.of("client"), Optional.empty()).administration()).isEqualTo(only);
     }
 
     private static UnsupportedConfig queueEntryRead(boolean value) {
@@ -329,7 +351,7 @@ class EffectiveNodeConfigTest {
             null, null, null, null, null, null, null, null, null, null, null);
         GroupConfig group = new GroupConfig("prod", true, List.of(first, second), null, null,
             null, null, null, null, null, null, null, null, null, null, null, null, null, null,
-            NodeToolOptIns.only(key, true));
+            NodeToolOptIns.only(key, true), null);
 
         assertThat(NodeToolOptIns.of(resolve(Defaults.EMPTY, group, first), key)).isTrue();
         assertThat(NodeToolOptIns.of(resolve(Defaults.EMPTY, group, second), key)).isTrue();
