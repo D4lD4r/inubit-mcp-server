@@ -1232,8 +1232,8 @@ check marked (W) changes the server and runs only after the operator's approval 
 | L-6 | `user <name>`, `finger`, `-who`, `GET /user/users`: fields, account state | no account state in the result |
 | L-7 | `fetchXSLT1.0 -ef`: where the file is written (8.1: the command does not exist, T039; 9.0 open, T039a) | entry excluded (file on the INUBIT host, or command not found) |
 | L-8 | `ps -u` output (8.1: answered by T039, covered through the REST `queueLog` field `userDefined<i>`; 9.0 open, T039a) | `covered` by `find_processes`, or excluded |
-| L-9 | Can the number of processes a run-time export filter matches be read before the export? | LS-1 |
-| L-10 (W) | `process export <name>`, `validateExport`, `import` with a bare file name | LS-1 |
+| L-9 | Can the number of processes a run-time export filter matches be read before the export? (8.1: no way found, T069) | LS-1 |
+| L-10 (W) | `process export <name>`, `validateExport`, `import` with a bare file name (8.1: `validateExport` reads the file on the StartCLI client; `import` not run, T069) | LS-1 |
 | L-11 (W) | `GET`/`PUT /configurations`: root key, partial document, restart notice | LS-2 (deletes), LS-4 (configuration) |
 | L-12 | Format of user, group and role import files | LS-6 |
 | L-13 | How `finger` / `user` mark a directory-managed user | LS-6 |
@@ -1245,8 +1245,8 @@ check marked (W) changes the server and runs only after the operator's approval 
 | L-19 | `GET /process/metadata/{name}` for a workflow that has metadata (positive answer: media type, shape, secret values) | `metadata` not offered; the row `excluded:cannot be built from the documentation: answer form not recordable` (FR-002); applied in Phase 10 (T104) at the latest; a working form is built in T046b |
 | L-20 | Authentication of `GET /isconnector`: which user store or credential form INUBIT accepts (the profile's Basic auth gets `401` on 8.1.17) | `checkIsConnector` not offered; the row `excluded:cannot be built from the documentation: authentication not documented` (FR-002); applied in Phase 10 (T104) at the latest; a working form is built in T046c |
 | L-21 | `library --list --type driver\|plugin` on a server with an uploaded driver and plug-in: the row format (recorded in T082 after `PUT /libraries`) | LS-3 |
-| L-22 (W) | How can the operation id of a run-time data export or import be found without INUBIT's answer (archive, server log, queue log, `listBlocked`)? | LS-1 |
-| L-23 (W) | What does `process export` do with an existing archive name? | LS-1 |
+| L-22 (W) | How can the operation id of a run-time data export or import be found without INUBIT's answer (archive, server log, queue log, `listBlocked`)? (8.1: trace log and `archive.properties`, T069) | LS-1 |
+| L-23 (W) | What does `process export` do with an existing archive name? (8.1: overwrites it without a notice, T069) | LS-1 |
 | L-24 (W) | Does INUBIT update references when an object is renamed? | LS-2 |
 | L-25 (W) | What do `PUT /libraries` and `PUT /edirules` do with an existing name, and where is the rule file written? | LS-3 |
 | L-26 (W) | Does INUBIT accept `threads set…` and `privilegedWorkflows set…` from a login other than root? | LS-4 |
@@ -1793,3 +1793,58 @@ expects is still not known).
 - `ps -u` on 9.0: no StartCLI recording needed; the `userColumn` case uses
   `fixtures/queue-entry/v9_0/error_entry.rows.json`.
 - `GET /process/metadata/{name}` (L-19) and `GET /isconnector` (L-20) stay `planned` on 9.0.
+
+## Live recording T069 (8.1, 2026-12-23)
+
+Live set LS-1 on an INUBIT 8.1.17 development node (non-production), StartCLI 8.1.17 in script mode
+from another computer than the INUBIT host, with the profile's account. The owner approved the reads
+as a set and each changing command with its own line. Test data: a throw-away workflow that sets the
+variable `l22Key`, the name typed for the user-defined Queue Manager column 3, and then waits; two
+processes with the value `l22test`, one with `l22other`. Each command ran once.
+
+| Step | Command | Answer (after the usual preamble) | Exit | Fixture `admin-runtime-…` |
+|---|---|---|---|---|
+| 1 | `process --help` | `Unrecognized option: --help`, although the vendor page names it | 1 | `help-refused` |
+| 2 | `process export l22a.zip --excludeModel --filterExpression 'l22Key=l22test'` | `Runtime data export was successful! …`, `cluster:`, `node:`, `file path:`, `Operation ID is: <uuid>`; no number of processes | 0 | `export` |
+| 3 | `process listBlocked <op>` | `Processes currently blocked:` and one process id per line | 0 | `list-blocked` |
+| 4 | `process validateExport l22a.zip` | `The export archive file could not be found in path specified.` | 1 | `validate-name-not-found` |
+| 4 | the same with the `file path` step 2 printed | the same refusal | 1 | `validate-server-path-not-found` |
+| 4 (added) | the same with the path of a copy on the StartCLI computer | `Archive source version: 8.1.17`, `Validation Errors:`, one line per process | **0** | `validate-problems` |
+| 5 | `process resume <op>` | `Resume of processes successful`; no number | 0 | `resume` |
+| 6 | the command of step 2 again, the archive exists, two new processes | the same answer as step 2 with a new operation id, no notice | 0 | `export-existing-name` |
+| 7 | `process import …` | **not run**, see below | | |
+| 8 | `process listBlocked <unknown uuid>` | `There are no blocked processes for operation ID <uuid>.` | 1 | `list-blocked-unknown` |
+| 8 | `process import l22missing.zip` | **not run** | | |
+| 9 | `process deleteBlocked <op>` | `Deleting blocked processes successful for operation id: <uuid>`; no number | 0 | `delete-blocked` |
+
+**L-9: no way found to count the matches before the export.** There is no usage text (step 1) and the
+export answer has no number. The fallback applies: the preview says that the number is unknown.
+`listBlocked` gives the number after the export.
+
+**L-10: `validateExport` reads the archive on the computer StartCLI runs on**, not on the INUBIT host.
+A bare name and the server's absolute path are not found; the path of a local copy is. This
+contradicts D-4 (the archive never passes through the MCP machine). For `import` it is **not
+recorded**: the owner left step 7 out because of the archive's content (below). By the rule of
+`live-checks.md`, `validate` and `import` are not offered until the Question card is answered.
+
+**L-22: the operation id is in two places.** The trace log has, at level INFO, `RuntimeDataServiceImpl
+Starting export of runtime data. Operation ID: <uuid>`; `archive.properties` in the archive has
+`operationId=<uuid>` and `sourceVersion=8.1.17`. The `queueLog` rows of the blocked processes do not
+hold it. The line of an import is not recorded.
+
+**L-23: an existing archive is overwritten without a notice.** After step 6 the backup folder held one
+`l22a.zip` with a new time, size and checksum.
+
+**Also seen**
+
+- The filter name is the name typed for the user-defined column, which is also the name of the
+  workflow variable.
+- A blocked process still shows as `Waiting` in the `queueLog`, without any mark. Its wait time
+  passed while it was blocked and it did not go on; after `resume` it ended at once. The process with
+  `l22other` was not touched and ended on time.
+- `validateExport` exits 0 although it reports validation errors: the text decides, not the exit
+  code. Whether the reported error comes from `--excludeModel` is not known.
+- `--excludeModel` does not keep model and configuration data out of the archive. It held, among
+  others, `workflow.xml`, `usertags.xml` and `user.xml` of the owner **and of its user group**,
+  `conf/logsDBConfig.xml` and `conf/deploy/ibis.jar` (37 MB for two processes). Whether an import
+  writes any of it back is not known. The archive is confidential and is not committed.

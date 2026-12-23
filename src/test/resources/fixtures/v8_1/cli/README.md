@@ -378,3 +378,21 @@ run each; raw outputs private, never committed):
   password in clear text, encrypted or not at all is not recorded; the plant assumes clear text.
   No metadata could be planted: the server has no metadata, and no positive answer of `GET
   /process/metadata` exists to plant into.
+
+### Run-time data (T069)
+
+Script mode, 8.1.17, 2026-12-23 (research "Live recording T069"). Operation ids, process ids, the
+cluster id, host and paths are fictitious.
+
+| Case | Command | What it is |
+|---|---|---|
+| `admin-runtime-help-refused` | `process --help` | `Unrecognized option: --help`, exit 1 |
+| `admin-runtime-export` | `process export l22a.zip --excludeModel --filterExpression 'l22Key=l22test'` | cluster, node, file path and operation id, no number; exit 0 |
+| `admin-runtime-export-existing-name` | the same, the archive exists | the same form, no notice; exit 0 |
+| `admin-runtime-list-blocked` | `process listBlocked <op>` | one process id per line; exit 0 |
+| `admin-runtime-list-blocked-unknown` | `process listBlocked <unknown uuid>` | `There are no blocked processes …`, exit 1 |
+| `admin-runtime-validate-name-not-found` | `process validateExport l22a.zip` | archive not found, exit 1 |
+| `admin-runtime-validate-server-path-not-found` | the same with the path the export printed | archive not found, exit 1 |
+| `admin-runtime-validate-problems` | the same with a path on the StartCLI computer | validation errors with exit **0** |
+| `admin-runtime-resume` | `process resume <op>` | no number; exit 0 |
+| `admin-runtime-delete-blocked` | `process deleteBlocked <op>` | no number; exit 0 |

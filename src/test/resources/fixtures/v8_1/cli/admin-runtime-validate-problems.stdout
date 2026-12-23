@@ -1,0 +1,8 @@
+JAVA_HOME is set
+Password: 
+SECURITY WARNING: Hostname verification is disabled. Your connection might not be secured!
+Archive source version: 8.1.17
+Validation Errors:
+Found queue manager entries for user/user group : 100000001, but the respective user/user group is not exported
+Found queue manager entries for user/user group : 100000002, but the respective user/user group is not exported
+

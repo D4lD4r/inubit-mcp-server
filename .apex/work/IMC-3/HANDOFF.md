@@ -1,25 +1,25 @@
-# Handoff — IMC-3 · Executing · 2026-12-23 08:05 · execution run (APEX Executor)
+# Handoff — IMC-3 · Executing · 2026-12-23 19:00 · live set LS-1 with the owner
 
 ## Status
-T067 and T068 done (approved in round 2 and round 1). All remaining work depends on LS-1. The run ended: only blocked work is left, no PR is open.
+T067 to T069 done. LS-1 ran on an 8.1.17 development node; both `import` commands were left out by the owner. T070 onward waits for the answer to L-10 (Question card, to be created).
 Branch `claude/022-imc-3-mandate-a`, base `main` bb921c1f. Spec `specs/022-full-interface-coverage/spec.md` @ 4b4b97ac.
 Plan and tasks: `specs/022-full-interface-coverage/plan.md`, `tasks.md` T067–T074 (incl. T072a).
 
 ## Done since last handoff
-- T067 `administration` configuration, reviews T067-r1 and T067-r2.
-- T068 unknown outcome (`UNKNOWN`, `InubitRefusal`, `SendFailure`), review T068-r1.
+- T069: fixtures `admin-runtime-*`, answers in research.md "Live recording T069", recorder `RuntimeDataLiveTest`.
 
 ## Next step
-After IMC-63 is done or answered: T069 with the approval Daniel gives in the chat (commands on the card), neutralize into `src/test/resources/fixtures/v8_1/cli/admin-runtime-*`, answers into research.md; then T070.
+Question card for L-10: `validateExport` reads the archive on the StartCLI computer, not on the INUBIT host; `import` is not recorded. After the answer: T070. Export, `listBlocked`, `resume` and `deleteBlocked` do not depend on it.
 
 ## Open questions
-- [IMC-63](https://danieldecker.atlassian.net/browse/IMC-63) (Owner action): approval of the live set LS-1. Blocks T069 and with it T070–T074 and the PR.
+- L-10 (Question card): are `validate` and `import` offered, and where does the archive come from?
+- [IMC-63](https://danieldecker.atlassian.net/browse/IMC-63) (Owner action): recorded; the owner moves it to Done.
 
 ## Decisions received
-- None.
+- 2026-12-23, owner in the chat: the import of LS-1 is left out, because the archive holds model and configuration data of the whole user group even with `--excludeModel`.
 
 ## Assumptions, risks, gotchas
-- T067 and T068 do not use an answer of LS-1, so they are built before it; everything from T070 on waits.
+- **From LS-1, for T071/T072:** `validateExport` exits 0 with validation errors; `resume`, `deleteBlocked` and `export` report no number; an existing archive is overwritten without a notice; blocked processes look like `Waiting`.
 - Full builds take about 15 minutes and are run by the orchestrator, not by subagents; never two at the same time.
 - An approval counts only when Daniel gives it in the chat.
 - T067: the implementer did not observe the new tests failing before the code existed.
@@ -29,6 +29,7 @@ After IMC-63 is done or answered: T069 with the approval Daniel gives in the cha
 - `docs/setup.md` lists the audit outcomes; `unknown` must be added there with the first tool that emits it (T073/T074).
 
 ## Claims for verification
+- T069 changed no production code. The full build below was run before T069.
 - Full build `mvn -o -B clean verify` at 90c8cd83 (local, macOS): BUILD SUCCESS, 11962 tests (62 skipped), then 18 and 4, no failure. Python tests: 441, OK. CI on Linux and Windows has not run; it comes with the PR.
 - `operate_server`, `manage_tags` and their schemas are unchanged (SC-009).
 

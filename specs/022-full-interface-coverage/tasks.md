@@ -1140,7 +1140,7 @@ change needs the confirmation (US5 AS1–AS13).
     `withNode` and `withWarnings`), `ChangeAuditTest`,
     `ChangeRecordsTest` (data-model.md `ChangeResult.outcome`), `InterfaceCoverageTest`,
     `InubitHttpClientTest` (refused connection against timeout after sending).
-- [ ] T069 [LIVE-W] [OWNER] [US5] Live set LS-1 (`live-checks.md`): L-9, L-10, L-22, L-23. Neutralize
+- [X] T069 [LIVE-W] [OWNER] [US5] Live set LS-1 (`live-checks.md`): L-9, L-10, L-22, L-23. Neutralize
   into `src/test/resources/fixtures/v8_1/cli/admin-runtime-*`; write the answers into `research.md`.
 - [ ] T070 [US5] Export filter and `process` forms (D-4, D-5, FR-020) [BLOCKED: T069]:
   - `domain/model/ExportCondition.java` and `ExportFilter.java` per data-model.md

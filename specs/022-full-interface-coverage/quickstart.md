@@ -110,4 +110,4 @@ These steps run through an MCP client (Claude Code) against the test profile.
 
 | Date | Increment | Check / smoke | Server version | Approved by | Outcome |
 |---|---|---|---|---|---|
-| | | | | | |
+| 2026-12-23 | US5 | LS-1 (T069): the reads, two exports, one `resume`, one `deleteBlocked` | 8.1.17 | owner, one line per change | recorded; both `import` commands left out by the owner (research, "Live recording T069") |
