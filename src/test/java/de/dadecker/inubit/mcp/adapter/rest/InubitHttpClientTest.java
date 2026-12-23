@@ -23,6 +23,7 @@ import de.dadecker.inubit.mcp.config.NodeCredentials;
 import de.dadecker.inubit.mcp.config.SourcedValue;
 import de.dadecker.inubit.mcp.domain.model.ErrorCode;
 import de.dadecker.inubit.mcp.domain.model.NodeId;
+import de.dadecker.inubit.mcp.domain.model.NotConnectedException;
 import de.dadecker.inubit.mcp.domain.model.ToolError;
 import de.dadecker.inubit.mcp.domain.model.ToolErrorException;
 import de.dadecker.inubit.mcp.infra.Secret;
@@ -777,6 +778,43 @@ class InubitHttpClientTest {
 
         assertThat(errorOf(() -> client.get(RestEndpoint.HEALTHCHECK, List.of(), Map.of())).code())
             .isEqualTo(ErrorCode.UNREACHABLE);
+    }
+
+    // --- connection never opened (feature 022, research D-29) ----------------------------------
+
+    @Test
+    void aRefusedConnectionWasNeverOpened() throws IOException {
+        int port;
+        try (ServerSocket socket = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+            port = socket.getLocalPort();
+        }
+        InubitHttpClient client = client(TestNodeConfig.node()
+            .baseUrl("https://127.0.0.1:" + port).trustStore(CERTS.trustStore()).build());
+
+        assertThatThrownBy(() -> client.get(RestEndpoint.HEALTHCHECK, List.of(), Map.of()))
+            .isInstanceOf(NotConnectedException.class);
+    }
+
+    @Test
+    void aRejectedCertificateLeavesTheConnectionUnopened() {
+        InubitHttpClient client = client(TestNodeConfig.node()
+            .baseUrl("https://localhost:" + wireMock.httpsPort()).build()); // JVM default trust
+
+        assertThatThrownBy(() -> client.get(RestEndpoint.HEALTHCHECK, List.of(), Map.of()))
+            .isInstanceOf(NotConnectedException.class);
+    }
+
+    @Test
+    void aTimeoutAfterSendingHadAnOpenConnection() {
+        wireMock.stubFor(any(anyUrl()).willReturn(aResponse().withFixedDelay(3_000)));
+        InubitHttpClient client = client(trusted(wireMock).timeout(Duration.ofMillis(500))
+            .build());
+
+        assertThatThrownBy(() -> client.get(RestEndpoint.HEALTHCHECK, List.of(), Map.of()))
+            .isInstanceOfSatisfying(ToolErrorException.class,
+                e -> assertThat(e.error().code()).isEqualTo(ErrorCode.TIMEOUT))
+            .isNotInstanceOf(NotConnectedException.class);
+        wireMock.verify(getRequestedFor(anyUrl()));
     }
 
     @Test

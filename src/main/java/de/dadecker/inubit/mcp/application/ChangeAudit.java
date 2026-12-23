@@ -28,8 +28,8 @@ import org.slf4j.LoggerFactory;
  *   <li>{@code CHALLENGE_ISSUED} for a preview;
  *   <li>{@code REFUSED} for a refusal;
  *   <li>{@code PENDING}, forced to disk before anything is sent (fail closed: if it cannot be
- *       written, the call is {@code INTERNAL} and nothing may be sent), then {@code EXECUTED} or
- *       {@code FAILED} with the same {@code auditId};
+ *       written, the call is {@code INTERNAL} and nothing may be sent), then {@code EXECUTED},
+ *       {@code FAILED} or {@code UNKNOWN} with the same {@code auditId};
  *   <li>{@code EXECUTED} with the detail {@value #NOTHING_TO_DO} when there was nothing to do and
  *       nothing was sent (spec edge case).
  * </ul>
@@ -233,6 +233,15 @@ public final class ChangeAudit {
          */
         public Optional<String> failed(String text) {
             return close(AuditOutcome.FAILED, text);
+        }
+
+        /**
+         * Closes the {@link #pending} record with {@code UNKNOWN} (research D-29).
+         *
+         * @return a result warning naming the {@code auditId} if the record could not be written
+         */
+        public Optional<String> unknown(String text) {
+            return close(AuditOutcome.UNKNOWN, text);
         }
 
         private Optional<String> close(AuditOutcome outcome, String text) {

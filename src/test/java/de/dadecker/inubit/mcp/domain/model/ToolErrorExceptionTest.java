@@ -38,6 +38,16 @@ class ToolErrorExceptionTest {
     }
 
     @Test
+    void aNotConnectedExceptionWithWarningsStaysOne() {
+        ToolErrorException notConnected = new NotConnectedException(ERROR)
+            .withWarnings(List.of("not verified"));
+
+        assertThat(notConnected).isInstanceOf(NotConnectedException.class);
+        assertThat(notConnected.error()).isEqualTo(ERROR);
+        assertThat(notConnected.warnings()).containsExactly("not verified");
+    }
+
+    @Test
     void aContactedExceptionKeepsTheDetailsAlsoWithWarnings() {
         ToolErrorException contacted = new ContactedException(ERROR, "details");
         ToolErrorException withWarnings = contacted.withWarnings(List.of("not verified"));

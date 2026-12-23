@@ -117,6 +117,43 @@ class ChangeAuditTest {
     }
 
     @Test
+    void anExecutionWithoutAKnownResultIsPendingThenUnknownWithTheSameAuditId() {
+        ChangeAudit.Call call = call(input());
+
+        call.pending("About to import");
+        assertThat(call.unknown("TIMEOUT: no answer")).isEmpty();
+
+        assertThat(port.records).extracting(AuditRecord::outcome)
+            .containsExactly(AuditOutcome.PENDING, AuditOutcome.UNKNOWN);
+        assertThat(port.records).extracting(AuditRecord::auditId).containsOnly(ID);
+        assertThat(port.records).extracting(AuditRecord::step)
+            .containsOnly(AuditRecord.Step.EXECUTE);
+        assertThat(port.records.get(1).reason()).contains("TIMEOUT: no answer");
+        assertThatThrownBy(() -> call.failed("twice")).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void anUnknownRecordThatCannotBeWrittenGivesAWarningNamingThePendingRecord() {
+        port.failing.add(AuditOutcome.UNKNOWN);
+        ChangeAudit.Call call = call(input());
+        call.pending("About to");
+
+        assertThat(call.unknown("no answer")).hasValueSatisfying(warning ->
+            assertThat(warning).contains(ID.toString()));
+    }
+
+    @Test
+    void theReasonOfAnUnknownRecordIsMasked() {
+        ChangeAudit.Call call = call(input());
+        call.pending("About to");
+
+        call.unknown(TestSecrets.FREE_TEXT_SECRETS);
+
+        assertThat(port.records.get(1).reason()).hasValueSatisfying(
+            reason -> assertThat(reason).doesNotContain(TestSecrets.FREE_TEXT_BEARER));
+    }
+
+    @Test
     void aRefusalIsOneRefusedRecordInTheGivenStep() {
         ToolError error = ToolError.of(ErrorCode.WRITE_DISABLED, "Write access is off",
             "write.enabled is false", "Set write.enabled");

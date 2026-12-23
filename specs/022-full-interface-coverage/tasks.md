@@ -1124,7 +1124,7 @@ change needs the confirmation (US5 AS1–AS13).
     the delivered ones.
   - Failing tests first: `ConfigLoaderTest`, `ConfigValidatorTest`, `EffectiveNodeConfigTest`,
     `ConfigSummaryTest`, `ListNodesToolTest` (a node-level key is an error; `"yes"` is an error).
-- [ ] T068 [US5] Unknown outcome (D-29; edge case "gets no answer in time", FR-023, FR-024):
+- [X] T068 [US5] Unknown outcome (D-29; edge case "gets no answer in time", FR-023, FR-024):
   - `UNKNOWN` in `domain/model/ChangeOutcome.java` and `domain/model/AuditOutcome.java`;
     `ChangeAudit.Call.unknown(text)` closes a `PENDING` record;
   - `domain/model/InubitRefusal.java`: a recorded refusal by INUBIT, a `ToolErrorException` of its own type (D-29);
