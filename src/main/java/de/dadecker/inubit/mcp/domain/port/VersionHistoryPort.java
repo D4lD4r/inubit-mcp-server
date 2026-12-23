@@ -23,6 +23,13 @@ public interface VersionHistoryPort {
     String SERVER_STATE = "Server-State";
 
     /**
+     * The git trailer, one per file, of a server-state entry that names a file the entry confirms:
+     * the server holds it as the workspace does, so the entry does not change it, although the
+     * file's newest change was a local one.
+     */
+    String SERVER_STATE_CONFIRMS = "Server-State-Confirms";
+
+    /**
      * The git trailer of an entry written by a call with a reason (feature 008, FR-015a). It is
      * never read as a server state. Git drops the spaces at the start and end of a trailer
      * value, so the reason is kept exactly only in the audit.
@@ -55,7 +62,19 @@ public interface VersionHistoryPort {
      *
      * @return the entry (its message without the trailers), or empty if nothing changed
      */
-    Optional<HistoryEntry> commitAll(String message, Map<String, String> trailers);
+    default Optional<HistoryEntry> commitAll(String message, Map<String, String> trailers) {
+        return commitAll(message, trailers, List.of());
+    }
+
+    /**
+     * As {@link #commitAll(String, Map)}, for an entry that also confirms the files
+     * {@code confirmed} (workspace-relative, {@link #SERVER_STATE_CONFIRMS}). With such files the
+     * entry is recorded even if nothing changed; its changes are then empty.
+     *
+     * @return the entry, or empty if nothing changed and nothing is confirmed
+     */
+    Optional<HistoryEntry> commitAll(String message, Map<String, String> trailers,
+        List<String> confirmed);
 
     /**
      * Restores {@code subtree} (relative to the workspace root) to the last entry: changed and
@@ -64,8 +83,9 @@ public interface VersionHistoryPort {
     void restore(Path subtree);
 
     /**
-     * The newest entry that recorded a verified server state of {@code group} and touched
-     * {@code path} (a file or directory relative to the workspace root): an entry with the
+     * The newest entry that recorded a verified server state of {@code group} and touched or
+     * confirmed ({@link #SERVER_STATE_CONFIRMS}) {@code path} (a file or directory relative to the
+     * workspace root; for a directory, any file in it): an entry with the
      * trailer {@code Server-State: <group>}, or, in histories of feature 003 without that trailer,
      * an entry without any {@code Server-State} trailer whose subject starts with
      * {@code export <group>/} (research D-3, D-25). Read-only.
@@ -105,12 +125,12 @@ public interface VersionHistoryPort {
 
     /**
      * A file whose newest entry is not a server state of a group (feature 004, research D-4,
-     * D-25): a candidate of a change set.
+     * D-25), and that no later server state confirmed: a candidate of a change set.
      *
      * @param kind        {@code ADDED} if no server state of the group ever had the file,
      *                    {@code DELETED} if the newest entry removed it, else {@code MODIFIED}
-     * @param serverState the newest server-state entry of the group that touched the file (its
-     *                    own base), if any
+     * @param serverState the newest server-state entry of the group that touched or confirmed
+     *                    the file (its own base), if any
      */
     record LocalChange(String path, PathChange.Kind kind, Optional<String> serverState) {
 

@@ -189,18 +189,21 @@ public final class GitCli implements VersionHistoryPort {
      *
      * @throws IllegalArgumentException for a message with control characters (a line break
      *     could forge a trailer paragraph, review I1), a trailer key that is not a single token
-     *     or a value that is empty or contains control characters
+     *     or a value that is empty or contains control characters, or a confirmed path with
+     *     control characters or outside the workspace
      */
     @Override
-    public Optional<HistoryEntry> commitAll(String message, Map<String, String> trailers) {
+    public Optional<HistoryEntry> commitAll(String message, Map<String, String> trailers,
+        List<String> confirmed) {
         Objects.requireNonNull(message, "message");
         Objects.requireNonNull(trailers, "trailers");
+        Objects.requireNonNull(confirmed, "confirmed");
         if (CONTROL.matcher(message).find()) {
             throw new IllegalArgumentException("A history message is one line without control"
                 + " characters");
         }
         StringBuilder full = new StringBuilder(message);
-        if (!trailers.isEmpty()) {
+        if (!trailers.isEmpty() || !confirmed.isEmpty()) {
             full.append("\n");
             trailers.forEach((key, value) -> {
                 if (key == null || !TRAILER_KEY.matcher(key).matches() || value == null
@@ -210,14 +213,27 @@ public final class GitCli implements VersionHistoryPort {
                 }
                 full.append("\n").append(key).append(": ").append(value);
             });
+            for (String path : confirmed) {
+                if (CONTROL.matcher(path).find()) {
+                    throw new IllegalArgumentException("A confirmed path has no control"
+                        + " characters");
+                }
+                full.append("\n").append(SERVER_STATE_CONFIRMS).append(": ")
+                    .append(checkPath(path));
+            }
         }
         run("add", "-A");
         List<PathChange> changes = parseNameStatus(run("diff", "--cached", "--name-status",
             "-z", "--no-renames"));
-        if (changes.isEmpty()) {
+        if (changes.isEmpty() && confirmed.isEmpty()) {
             return Optional.empty();
         }
-        run("commit", "-q", "--no-verify", "-m", full.toString());
+        // from standard input: the confirmed paths can exceed the length of a command line
+        Completed done = start(full.toString().getBytes(StandardCharsets.UTF_8), "commit", "-q",
+            "--no-verify", "--allow-empty", "-F", "-");
+        if (done.exitValue() != 0) {
+            throw failed(done);
+        }
         String commit = run("rev-parse", "--short", "HEAD").strip();
         return Optional.of(new HistoryEntry(commit, message, changes));
     }
@@ -261,29 +277,61 @@ public final class GitCli implements VersionHistoryPort {
     }
 
     /**
-     * Walks the entries that touched {@code path}, newest first, and returns the first that
-     * records a server state of {@code group}: its {@code Server-State} trailer names the group,
-     * or it has no such trailer and its subject is a feature-003 export of the group
-     * ({@code export <group>/<node>: …}, research D-25).
+     * Walks the entries, newest first, and returns the first that touched or confirmed
+     * {@code path} and records a server state of {@code group}: its {@code Server-State} trailer
+     * names the group, or it has no such trailer and its subject is a feature-003 export of the
+     * group ({@code export <group>/<node>: …}, research D-25).
      */
     @Override
     public Optional<String> lastServerState(GroupId group, String path) {
         Objects.requireNonNull(group, "group");
         String pathspec = checkPath(path);
-        String output = logOfHead("--format=%H" + FIELD + "%s" + FIELD + "%(trailers:key="
-            + SERVER_STATE + ",valueonly,separator=%x1d)" + RECORD, "HEAD", "--", pathspec);
-        String exportPrefix = "export " + group.value() + "/";
+        return walk(group, pathspec).stream().filter(Walked::state)
+            .filter(entry -> !entry.touched().isEmpty() || !entry.confirmed().isEmpty())
+            .map(Walked::commit).findFirst();
+    }
+
+    /**
+     * An entry of {@link #walk}.
+     *
+     * @param state     whether it records a server state of the group
+     * @param touched   the files below the path it changed, with the status letter of git
+     * @param confirmed the files below the path it confirms ({@link #SERVER_STATE_CONFIRMS}); only
+     *                  of a server state
+     */
+    private record Walked(String commit, boolean state, Map<String, String> touched,
+        List<String> confirmed) { }
+
+    /**
+     * Every entry of the history, newest first, with what it did below {@code pathspec}, in one
+     * git start: {@code --sparse} also lists the entries that touched nothing there, since one that
+     * only confirms a file does not touch it.
+     */
+    private List<Walked> walk(GroupId group, String pathspec) {
+        String output = logOfHead("--sparse", "--format=" + RECORD + "%H" + FIELD + "%s" + FIELD
+            + "%(trailers:key=" + SERVER_STATE + ",valueonly,separator=%x1d)" + FIELD
+            + "%(trailers:key=" + SERVER_STATE_CONFIRMS + ",valueonly,separator=%x1d)" + FIELD,
+            "--name-status", "-z", "--no-renames", "HEAD", "--", pathspec);
+        List<Walked> entries = new ArrayList<>();
         for (String record : output.split(RECORD_CHAR)) {
-            // not strip(): the separators count as white space in Java
-            String[] fields = record.replaceFirst("^\n+", "").split(FIELD_CHAR, -1);
-            if (fields.length < 3 || fields[0].isEmpty()) {
+            String[] fields = record.split(FIELD_CHAR, 5);
+            if (fields.length < 5 || fields[0].isEmpty()) {
                 continue;
             }
-            if (isServerState(group, fields[1], fields[2])) {
-                return Optional.of(fields[0]);
+            boolean state = isServerState(group, fields[1], fields[2]);
+            List<String> tokens = Stream.of(fields[4].split("\0"))
+                .map(token -> token.replaceFirst("^\n+", "")).filter(t -> !t.isEmpty())
+                .toList();
+            Map<String, String> touched = new LinkedHashMap<>();
+            for (int i = 0; i + 1 < tokens.size(); i += 2) {
+                touched.put(tokens.get(i + 1), tokens.get(i));
             }
+            List<String> confirmed = state ? Stream.of(fields[3].split("\u001d"))
+                .filter(path -> path.equals(pathspec) || path.startsWith(pathspec + "/"))
+                .toList() : List.of();
+            entries.add(new Walked(fields[0], state, touched, confirmed));
         }
-        return Optional.empty();
+        return entries;
     }
 
     /**
@@ -298,39 +346,30 @@ public final class GitCli implements VersionHistoryPort {
     }
 
     /**
-     * One walk over the entries that touched {@code subtree}, newest first: a file's newest entry
-     * decides whether it is a local change, its newest server-state entry is its base.
+     * One walk over the entries, newest first: a file's newest entry below {@code subtree} decides
+     * whether it is a local change, its newest server-state entry is its base. An entry that
+     * confirms a file counts as one of the file.
      */
     @Override
     public List<LocalChange> localChanges(GroupId group, String subtree) {
         Objects.requireNonNull(group, "group");
         String pathspec = checkPath(subtree);
-        String output = logOfHead("--format=" + RECORD + "%H" + FIELD + "%s" + FIELD
-            + "%(trailers:key=" + SERVER_STATE + ",valueonly,separator=%x1d)" + FIELD,
-            "--name-status", "-z", "--no-renames", "HEAD", "--", pathspec);
         Map<String, String> newestStatus = new LinkedHashMap<>();
         Map<String, Boolean> newestIsState = new HashMap<>();
         Map<String, String> states = new HashMap<>();
-        for (String record : output.split(RECORD_CHAR)) {
-            String[] fields = record.split(FIELD_CHAR, 4);
-            if (fields.length < 4 || fields[0].isEmpty()) {
-                continue;
-            }
-            boolean state = isServerState(group, fields[1], fields[2]);
-            List<String> tokens = Stream.of(fields[3].split("\0"))
-                .map(token -> token.replaceFirst("^\n+", "")).filter(t -> !t.isEmpty())
-                .toList();
-            for (int i = 0; i + 1 < tokens.size(); i += 2) {
-                String path = tokens.get(i + 1);
+        for (Walked entry : walk(group, pathspec)) {
+            Map<String, String> files = new LinkedHashMap<>(entry.touched());
+            entry.confirmed().forEach(path -> files.putIfAbsent(path, "M"));
+            files.forEach((path, status) -> {
                 if (!newestStatus.containsKey(path)) {
-                    newestStatus.put(path, tokens.get(i));
-                    newestIsState.put(path, state);
+                    newestStatus.put(path, status);
+                    newestIsState.put(path, entry.state());
                 }
-                if (state) {
+                if (entry.state()) {
                     // a server state that removed the file means: no longer on the server
-                    states.putIfAbsent(path, tokens.get(i).startsWith("D") ? "" : fields[0]);
+                    states.putIfAbsent(path, status.startsWith("D") ? "" : entry.commit());
                 }
-            }
+            });
         }
         List<LocalChange> changes = new ArrayList<>();
         newestStatus.forEach((path, status) -> {

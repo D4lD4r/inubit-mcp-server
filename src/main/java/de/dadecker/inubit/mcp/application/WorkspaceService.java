@@ -3,18 +3,20 @@ package de.dadecker.inubit.mcp.application;
 import de.dadecker.inubit.mcp.domain.model.Capability;
 import de.dadecker.inubit.mcp.domain.model.Channel;
 import de.dadecker.inubit.mcp.domain.model.ErrorCode;
+import de.dadecker.inubit.mcp.domain.model.GroupId;
 import de.dadecker.inubit.mcp.domain.model.HistoryEntry;
+import de.dadecker.inubit.mcp.domain.model.NameCodec;
 import de.dadecker.inubit.mcp.domain.model.NodeId;
 import de.dadecker.inubit.mcp.domain.model.PathChange;
 import de.dadecker.inubit.mcp.domain.model.RepositoryPaths;
 import de.dadecker.inubit.mcp.domain.model.ToolError;
 import de.dadecker.inubit.mcp.domain.model.ToolErrorException;
 import de.dadecker.inubit.mcp.domain.model.WorkspacePath;
-import de.dadecker.inubit.mcp.domain.port.ArchiveCodecPort;
 import de.dadecker.inubit.mcp.domain.port.ArchiveCodecPort.PreparedExport;
+import de.dadecker.inubit.mcp.domain.port.ArchiveCodecPort;
 import de.dadecker.inubit.mcp.domain.port.ArtifactPort;
-import de.dadecker.inubit.mcp.domain.port.InventoryPort;
 import de.dadecker.inubit.mcp.domain.port.InventoryPort.ModuleEntry;
+import de.dadecker.inubit.mcp.domain.port.InventoryPort;
 import de.dadecker.inubit.mcp.domain.port.VersionHistoryPort;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -22,6 +24,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -51,7 +54,9 @@ import java.util.function.Supplier;
  *       repository export overwrites the files of its paths and deletes none;
  *   <li>commit {@code export <group>/<node>: <what> (<n> files)} if anything changed, with the
  *       trailer {@code Server-State: <group>}: the entry records a server state, the base of
- *       later imports (feature 004, research D-3, D-25);
+ *       later imports (feature 004, research D-3, D-25). Files that only a local change had
+ *       brought to the exported state are named as confirmed
+ *       ({@link VersionHistoryPort#SERVER_STATE_CONFIRMS}), also if nothing else changed;
  *   <li>release the lock.
  * </ol>
  */
@@ -153,7 +158,8 @@ public final class WorkspaceService {
 
     /**
      * The outcome of an export: the local-changes entry (if one was needed), the export entry
-     * (empty if the export changed nothing, SC-001), the number of replaced secrets and warnings.
+     * (empty if the export changed nothing, SC-001; without changes if it only confirmed local
+     * changes as the server state), the number of replaced secrets and warnings.
      */
     public record ExportResult(NodeId node, String owner, Path workspace,
         Optional<HistoryEntry> localChanges, Optional<HistoryEntry> export, int secretsReplaced,
@@ -165,7 +171,7 @@ public final class WorkspaceService {
 
         /** {@code true} if the export changed no file. */
         public boolean unchanged() {
-            return export.isEmpty();
+            return export.map(entry -> entry.changes().isEmpty()).orElse(true);
         }
     }
 
@@ -250,10 +256,12 @@ public final class WorkspaceService {
             try {
                 prepared.writeTo(root);
                 List<PathChange> changes = history.status();
-                export = changes.isEmpty() ? Optional.empty()
+                List<String> confirmed = confirmed(request, prepared, changes);
+                export = changes.isEmpty() && confirmed.isEmpty() ? Optional.empty()
                     : history.commitAll("export " + node.value() + ": " + what + " ("
                         + changes.size() + " files)",
-                        Map.of(VersionHistoryPort.SERVER_STATE, node.group().value()));
+                        Map.of(VersionHistoryPort.SERVER_STATE, node.group().value()),
+                        confirmed);
             } catch (RuntimeException e) {
                 throw undo(prepared, e);
             }
@@ -262,6 +270,27 @@ public final class WorkspaceService {
             return new ExportResult(node, request.owner(), root, localChanges, export,
                 prepared.secretsReplaced(), warnings);
         }
+    }
+
+    /**
+     * The exported files that a local change brought to the state the server holds: the export
+     * does not change them ({@code changes}), so its entry must name them. Otherwise the state
+     * before the local change would stay their base, and the next import would take the local
+     * change for one made on the server ({@code CONFLICT}). A path that is no trailer value (a
+     * control character, a space at an end) is left out and keeps its older base.
+     */
+    private List<String> confirmed(ExportRequest request, PreparedExport prepared,
+        List<PathChange> changes) {
+        Set<String> written = new HashSet<>();
+        changes.forEach(change -> written.add(change.path()));
+        Set<String> exported = prepared.files().keySet();
+        GroupId group = request.node().group();
+        return history.localChanges(group, group.value() + "/"
+                + NameCodec.encode(request.owner())).stream()
+            .map(VersionHistoryPort.LocalChange::path)
+            .filter(path -> exported.contains(path) && !written.contains(path))
+            .filter(path -> path.equals(path.strip())
+                && path.chars().noneMatch(Character::isISOControl)).toList();
     }
 
     /**
