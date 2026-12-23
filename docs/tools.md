@@ -3636,8 +3636,8 @@ repository file is not written at all. The history is never pushed anywhere.
 |---|---|
 | `node`, `owner`, `workspace` | where it came from and where it went (absolute workspace path) |
 | `localChanges` | `{commit, files}` — only if uncommitted changes were recorded first |
-| `commit` | the history entry of the export; absent if `unchanged` |
-| `unchanged` | `true` if the export changed no file (an unchanged re-export records nothing) |
+| `commit` | the history entry of the export; absent if `unchanged`, unless the export confirmed local changes (next row) |
+| `unchanged` | `true` if the export changed no file (an unchanged re-export records nothing). If files with recorded local changes are the same on the server, the export still records an entry (`0 files`) that makes this state their base for later imports |
 | `counts` | `{added, modified, deleted}` over all changed files |
 | `changes` | `[{path, kind}]`, at most `resultLimits.maxItems` |
 | `truncated`, `fullList` | `fullList` (`.reports/export-<commit>.txt`, all changes) only when `truncated` |
@@ -4012,7 +4012,8 @@ every write; each step that refuses sends nothing to INUBIT:
    do not touch the workspace and take no lock); uncommitted edits are recorded as
    `local changes` first;
 3. the change set against the **last verified server state** of each artifact (its last export
-   or development call in the workspace history);
+   or development call in the workspace history; an export that finds a local change on the
+   server already makes that state the new base);
 4. the checks of `check_artifacts` — any `ERROR` refuses with `PRECONDITION_FAILED` and the path
    of the findings report;
 5. the owner (default `inventory.owner`): a Workbench user or a user group alike — every

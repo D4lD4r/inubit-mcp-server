@@ -7,6 +7,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- `import_artifacts` no longer reports a false `CONFLICT` for an artifact whose local change is
+  already on the server and was confirmed by a later `export_artifacts`. The export did not change
+  the file, so the state before the local change stayed its base. The export now records such files
+  as confirmed (git trailer `Server-State-Confirms`), and they are the base of later imports. A
+  colleague's return to the state before the local change, which the old base hid, is now a
+  `CONFLICT`. In existing workspaces, export the scope once more.
+
 ## [0.11.2] - 2026-12-18
 
 The XSLT stand-ins of `check_artifacts` follow the INUBIT xsltext documentation, and dependency
