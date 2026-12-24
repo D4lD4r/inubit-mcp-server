@@ -1,7 +1,7 @@
 # Handoff — IMC-65 · Specifying → Spec review (I12) · 2026-12-24 · specify run 1
 
 ## Status
-Spec written on branch `029-import-new-connector-verify` (account APEX Executor, unattended run), spec PR   - See `gh event listen --help` for other event types..
+Spec written on branch `029-import-new-connector-verify` (account APEX Executor, unattended run), spec PR https://github.com/D4lD4r/inubit-mcp-server/pull/145.
 No open Question, no flag. No code changed.
 
 ## Done since last handoff
