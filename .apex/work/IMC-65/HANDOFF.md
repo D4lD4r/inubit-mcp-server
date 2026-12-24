@@ -1,26 +1,27 @@
-# Handoff — IMC-65 · Specifying → Spec review (I12) · 2026-12-24 · specify run, after review round 1
+# Handoff — IMC-65 · Spec review → Specifying (I13) · 2026-12-24 · spec review run, round 2
 
 ## Status
-All findings of `specs/029-import-new-connector-verify/reviews/spec-r1.md` (4 major, 7 minor) are worked
-into the spec. Branch `029-import-new-connector-verify`, spec PR
-https://github.com/D4lD4r/inubit-mcp-server/pull/145 stays open. No open Question, no flag.
+Spec review round 2 of 3: **CHANGES_REQUESTED** (1 major, 4 minor, no blocker). Review file:
+`specs/029-import-new-connector-verify/reviews/spec-r2.md`. Branch `029-import-new-connector-verify`,
+spec PR https://github.com/D4lD4r/inubit-mcp-server/pull/145 stays open. No open Question, no flag.
 
 ## Done since last handoff
-- Major 1 (retry after a failed import): the accepted changes also apply to a module that is new in the
-  workspace but already on the server. Definition "New module", User Story 2 scenarios 5 and 6, User
-  Story 3 scenario 5, Edge Cases, FR-005, FR-006, FR-010.
-- Major 2 (SC-001 and SC-005 against the Non-Goals): both limited to O1 to O3; the Non-Goals stay.
-- Major 3 (masking against readable names): masked by position on both sides; copies elsewhere from eight
-  characters on; names stay readable. FR-007, FR-008, FR-013, User Story 4 scenarios 5 to 8.
-- Major 4 (server secrets that were not sent): covered by FR-007, SC-003, User Story 4 scenario 3.
-- Minors: outcome and rollback values in the new FR-012; protocol-missing code; FR-004, FR-005, FR-006,
-  FR-009 wording; an empty `<WorkflowName/>` counts as a sent value.
+- Independent review of the spec at 8d98f712 (account APEX Verifier, unattended run). Spec not changed.
+- All 11 findings of round 1 are resolved.
+- The major finding was checked against `docs/tools.md` ("New, but on the node already"): an artifact
+  that is new in the workspace and identical on the node is not sent, only listed in `identical`.
 
 ## Next step
-Spec review round 2 of 3 (account APEX Verifier).
+Specify run (account APEX Executor): resolve the major finding in the spec, then I12 for round 3, the
+last round without an extra grant.
+1. FR-001, User Story 1 scenarios 1 and 2, User Story 2 scenario 5, SC-005: define whether a workflow
+   counts as "in the same import" when it is identical on the server and therefore not sent, while its
+   new connector modules are sent. The review file proposes a term and a scenario.
+2. The four minor findings do not block: when a masked value "differs", `@file:` references at secret
+   positions, the verify report of `deploy_release`, FR-013 missing in an assumption.
 
 ## Open questions
-- None. Major 1 stays within the Intent: the observed import that IMC-65 describes was such a retry.
+- None raised as a card.
 
 ## Decisions received
 - None in this run.
@@ -32,8 +33,8 @@ Spec review round 2 of 3 (account APEX Verifier).
   and point to the secret.
 
 ## Assumptions, risks, gotchas
-- Evidence for major 1: the local backup of the observed import (audit b4fba399) lists the modules the call
-  created and holds the state of the others before it. Only names and attributes were read, no values.
+- Evidence for the retry case: the local backup of the observed import (audit b4fba399) lists the modules
+  the call created and holds the state of the others before it. Read names and attributes only, no values.
 - The limit of eight characters (FR-013) is a choice of the spec.
 - Verify reports and backups in the local workspace hold secrets; do not copy them into the repo or a card.
 - `.specify/` is git-ignored: it was copied into the worktree, and `.specify/feature.json` there
