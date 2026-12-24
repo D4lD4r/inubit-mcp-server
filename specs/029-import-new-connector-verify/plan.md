@@ -18,8 +18,8 @@ reports no longer show secrets. No new tool, parameter, output field or error co
   conflict check, rollback, `set_active`, `restore_backup` and `deploy_release` do not see it (D-5).
 - **Masked report** (D-6 to D-8): the report is built from masked renderings of both sides. Secret
   positions are the union of both sides; a placeholder on one side makes a position secret, and so does
-  key material in a document behind `@file:`; content whose positions are unknown is left out; notes name a
-  property whose value differs.
+  key material in a document behind `@file:`; content whose positions are unknown is left out. A
+  property whose difference the mask hides is always named by a note, also if the shown content is equal.
 - **Copies** (D-9, D-10): secret values of eight or more characters are masked elsewhere in the report
   too, with XML escapes or other white space, also in documents and repository files.
 - **Docs** (D-11): `docs/tools.md`, `CHANGELOG.md`.
@@ -66,7 +66,7 @@ size of the files for each secret value.
 |---|---|---|
 | I. Safe by Default | ⚠️ the check that protects a write tool is loosened | ✅ <ul><li>Closed list of three observed changes, only for modules that are new in the workspace, only in `import_artifacts` (D-1, D-3).</li><li>Everything else still goes through today's comparison and rolls back; each neighbour case has a test (T007, SC-002).</li><li>The new port methods default to today's behaviour or to "content left out", for repository files too.</li></ul> |
 | II. Secrets Stay Out | ⚠️ verify reports show plain secrets today | ✅ <ul><li>The application never puts raw bytes into the report (D-6).</li><li>Unknown positions: no content (D-8).</li><li>Leak tests over result, log and report files (T018).</li><li>Accepted residual risk: copies of a secret that occurs only in an unreadable file, and copies in UTF-16 content (D-9).</li></ul> |
-| III. Test-First | ✅ | ✅ Every task that changes production code starts with its failing test. T006 to T008 mostly add tests for behaviour that T003 to T005 built and are green from the start; the mutation checks of `NewModuleRewrite` (T007) and of the `newModules` gate in `ImportService` (T008) prove that they can fail. Tests are built from the observed re-export; no INUBIT node and no StartCLI is contacted. FR-003 is settled by a test before any change. |
+| III. Test-First | ✅ | ✅ Every task that changes production code starts with its failing test. T006 to T008 mostly add tests for behaviour that T003 to T005 built and are green from the start; the mutation checks of `NewModuleRewrite` (T007) and of the `newModules` gate in `ImportService` (T008) prove that they can fail; T018 checks its leak tests the same way. Tests are built from the observed re-export; no INUBIT node and no StartCLI is contacted. FR-003 is settled by a test before any change. |
 | IV. Use-Case-Oriented Tools | ✅ no new tool | ✅ Tool descriptions unchanged; the behaviour is documented in `docs/tools.md`. |
 | V. Adapter Isolation & Version Compatibility | ✅ | ✅ XML knowledge stays in `adapter/archive/v81`; the application sees a set of names and a mask. No version branch; another version that changes a module differently fails safe. |
 | VI. Bounded, Structured Output | ✅ | ✅ Report stays a file; the result keeps its shape. |

@@ -6,7 +6,8 @@
 **Tests**: mandatory (constitution Principle III): each task that changes production code starts with its
 failing test in the same task, observed red, and every task ends with a green build. T006, T007 and T008
 mostly add tests for behaviour that T003 to T005 built, so these tests are green from the start; the
-mutation check in T007 and T008 proves that they can fail. No test contacts INUBIT or a real StartCLI.
+mutation check in T007 and T008 proves that they can fail. T018 adds leak tests only and has a mutation
+check of its own. No test contacts INUBIT or a real StartCLI.
 
 **Build**: `mvn -B -q verify` (never two builds in parallel). Paths are relative to
 `src/main/java/de/dadecker/inubit/mcp/` (main) and `src/test/java/de/dadecker/inubit/mcp/` (test) unless
@@ -183,11 +184,20 @@ the server are restored (`rollback` `SUCCEEDED`); created ones are in `createdNo
   - the default mask of the port: `file` and `other` give `leftOut` and no content; `toString` without values.
 - [ ] T014 [US4] Notes and copies in the mask. Tests first in
   `adapter/archive/v81/VerifyReportMaskTest.java`, then `adapter/archive/v81/VerifyReportMask.java`
-  (research D-8 "Value differs", D-9; contracts §3). One test each: US4 sc. 5 (`true`, the property's own
-  name); sc. 7; sc. 8 with another plain value and with an empty one; sc. 9; a sent placeholder whose
-  re-export shows a plain value gives the note "value differs" (plan-r1, case 2); every other row of the
-  table in data-model.md "Secret position" that has no `@file:`; `other`: a copy is masked, content without
-  a copy comes back byte for byte, a missing side stays missing.
+  (research D-8 "Value differs", "Server shows a placeholder", "Masked copy", D-9; contracts §3). One test
+  each:
+  - US4 sc. 5 (`true`, the property's own name); sc. 7; sc. 8 with another plain value and with an empty
+    one; sc. 9; a sent placeholder whose re-export shows a plain value gives the note "value differs"
+    (plan-r1, case 2);
+  - the masked place is the **only** difference of the file (plan-r2, major finding): value changed, value
+    emptied → "value differs"; sent empty and placeholder in the re-export, plain value in a
+    harmless-looking property and placeholder in the re-export → "the server shows a placeholder", and not
+    "differs". Each asserts that the shown renderings are equal and that the note names the property;
+  - a parameterized test over every row of the table in data-model.md "Secret position" that has no
+    `@file:`, also with child elements on one side and with a path that occurs twice;
+  - a plain property that differs only inside a masked copy gives the note "masked copy";
+  - `other`: a copy is masked, content without a copy comes back byte for byte, a missing side stays
+    missing.
 - [ ] T015 [US4] Tests first in `adapter/archive/v81/VerifyReportMaskTest.java`, then
   `adapter/archive/v81/VerifyReportMask.java` for documents behind `@file:` (US4 sc. 10, research D-8,
   contracts §3): content left out on both sides with the document's file named; a reference that came back
@@ -197,13 +207,26 @@ the server are restored (`rollback` `SUCCEEDED`); created ones are in `createdNo
   refers to a document that holds a PEM private key (generated), and the re-export shows the placeholder,
   or lacks the property: the document is left out both times (plan-r1, major finding, case 1); the same
   for an `InternalDocument` with a keystore; the re-export shows an `@file:` reference where a placeholder
-  was sent; a document that neither `module.xml` refers to is left out.
+  was sent; a document that neither `module.xml` refers to is left out; `secretDocuments` names each
+  document behind a secret position with its reason, also if it is equal on both sides, and no document
+  behind a harmless property.
 - [ ] T016 [US4] Tests first in new `application/VerifyReportTest.java` and
   `application/ImportVerifyReportTest.java`, then `application/VerifyReport.java` and
   `application/ImportService.java` `verify()` (`:1874`): one mask per verification over all files of the sent
-  artifacts, both sides; blocks and notes per contracts §2, §3; equal shown
-  renderings give the note of §3 and no line diff; the `=== ` headings stay, so the number of files in the
-  failure message is the same. Whole calls: US4 sc. 1, 2, 8, 9 and the independent test of the
+  artifacts, both sides; blocks and notes per contracts §2, §3; equal shown renderings give no line diff,
+  all notes of the `Shown`, and the note "equal" last; the `=== ` headings stay, so the number of files in the
+  failure message is the same.
+  Whole calls in which the masked place is the only difference (plan-r2, major finding); each asserts
+  `VERIFY_MISMATCH`, the property named in the report, and no secret value in it. They use differences that
+  the redaction of the export lets through: a sent password comes back empty; a sent PEM private key
+  (generated) in a harmless-looking property comes back as another harmless text; a password sent empty comes
+  back with a value (placeholder in the re-export); a plain value in a harmless-looking property comes back as
+  a private key (placeholder in the re-export).
+  A document behind a secret position that is equal on both sides (plan-r2, minor finding), with a port double
+  whose `secretDocuments` names it, because an export normally replaces such a reference: another file
+  differs → the document is named by the line at the end, and the failure message counts only the differing
+  files; only a repository file differs → the same; nothing differs → `EXECUTED` and no report.
+  Further whole calls: US4 sc. 1, 2, 8, 9 and the independent test of the
   story; two failing modules, the secret of one copied into the other. The port double in
   `application/ImportProtocolMissingTest.java` passes `reportMask` on; its assertions stay.
 - [ ] T017 [US4] Tests first in `application/ImportVerifyReportTest.java`, then
@@ -217,7 +240,8 @@ the server are restored (`rollback` `SUCCEEDED`); created ones are in `createdNo
   verification, no generated secret, no line of the keystore and no escaped form is in the result, the
   log, the audit or any file under `.reports/`; the differing file and property are named (SC-003).
   Existing assertions of plain secrets in a verify report are changed and listed in
-  `specs/029-import-new-connector-verify/reviews/implementation.md` (SC-004).
+  `specs/029-import-new-connector-verify/reviews/implementation.md` (SC-004). Mutation check, recorded there
+  too: with the report built from the raw bytes, and with `SecretCopies` switched off, the leak tests turn red.
 
 **Checkpoint**: SC-003 holds.
 

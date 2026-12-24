@@ -32,6 +32,7 @@ Implemented by `NewModuleRewrite` (adapter, D-1). There is no configuration for 
 | Method | Meaning |
 |---|---|
 | `Shown file(String path)` | what a report may show of a workflow, module or document file |
+| `SortedMap<String, String> secretDocuments()` | the documents that a secret position of a sent module refers to: file path → "content left out" text of contracts §3; default: empty |
 | `Shown other(byte[] sent, byte[] server)` | what a report may show of any other file (repository files): copies of secrets masked, otherwise unchanged; a missing side is `null` and gives an empty `Optional` |
 
 `toString` gives counts only, never values.
@@ -53,17 +54,28 @@ A property path of a workflow or module file for which at least one side (D-7)
 - has an `@file:` reference to a document whose content `SecretPaths` would replace at that place.
 
 A property without child elements is a secret position too if the other side has one below its path.
-States of the re-export at such a position, for the notes:
+States of the two sides at such a position, for the notes. "Replaced by itself" means that rule 1 of D-7
+holds for the sent value: `SecretPaths` alone replaces it. Child elements count as a value. If a path occurs
+more than once, the occurrences are paired in document order; one without a partner counts as missing.
 
 | Sent | Re-export | Note |
 |---|---|---|
-| plain value | placeholder | none (not comparable) |
-| plain value | the same plain value | none |
-| plain value, placeholder | another plain value, or empty | value differs |
-| plain value, placeholder | `@file:` reference | value differs; the document is left out |
+| plain value, replaced by itself | placeholder | none (not comparable) |
+| plain value, not replaced by itself (harmless type and name), or child elements | placeholder | server shows a placeholder |
+| empty value | placeholder | server shows a placeholder |
+| placeholder | placeholder | none; another placeholder text is visible in the line diff |
+| plain or empty value | the same value | none; if the verification fails here, an attribute or a parent differs, which the line diff shows |
+| plain value, empty value, placeholder | another plain value, child elements, or empty | value differs |
+| plain value, empty value, placeholder | `@file:` reference | value differs; the document is left out |
+| `@file:` reference | the same reference | none; the document is left out, or named at the end of the report if it is equal |
 | `@file:` reference | placeholder | reference came back as placeholder, with the document's file |
 | `@file:` reference | anything else that is not the reference | value differs |
 | any | property is missing | none; the line diff shows the missing property |
+| property is missing | plain or empty value, child elements, or `@file:` reference | value differs; the line diff shows the added property |
+| property is missing | placeholder | none; the line diff shows the added property |
+
+A property that is **not** at a secret position can hold masked copies (D-9). If its value differs between
+the sides and its shown value does not, it gets the note "masked copy".
 
 ## `SecretCopies` (new, adapter) – D-9
 
@@ -74,4 +86,6 @@ States of the re-export at such a position, for the notes:
 ## `VerifyReport` (new, application) – D-6
 
 Builds the lines of one file from a `Shown` and the labels of the two sides, for artifact files and for
-repository files, and keeps the `=== <path>` heading that the failure message counts. No state.
+repository files, and keeps the `=== <path>` heading that the failure message counts. When the report is
+written, it adds one line for each entry of `secretDocuments` that has no block of its own (contracts §3);
+these lines are not part of the list of differences that decides about the verification. No state.

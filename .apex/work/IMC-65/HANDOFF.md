@@ -1,8 +1,7 @@
-# Handoff — IMC-65 · Plan review → Planning (I16) · 2026-12-24 · plan review run, round 2 of 3
+# Handoff — IMC-65 · Planning → Plan review (I15) · 2026-12-24 · plan run, for review round 3 of 3
 
 ## Status
-Plan review round 2: **CHANGES_REQUESTED** (no blocker, 1 major, 1 minor). Review file:
-`specs/029-import-new-connector-verify/reviews/plan-r2.md`; reviewed commit c50d217a. Branch
+Both findings of plan review round 2 (1 major, 1 minor) are worked into the plan. Branch
 `029-import-new-connector-verify-plan`, plan PR https://github.com/D4lD4r/inubit-mcp-server/pull/146 stays open. Spec pin unchanged:
 bf83171030665af11f017346071c34763fd6add1. No open Question, no flag. **Round 3 is the last round.**
 
@@ -11,17 +10,18 @@ bf83171030665af11f017346071c34763fd6add1. No open Question, no flag. **Round 3 i
 | IMC-66 (A): the verification accepts what INUBIT adds to new modules (US1 to US3) | T001–T010 | – | high | Draft |
 | IMC-67 (B): verify reports without secrets (US4) | T011–T020 | IMC-66 released | high | Draft |
 
+Tasks, touch sets, risk class and `requires` of both mandates are unchanged.
+
 ## Done since last handoff
-- Independent review of plan, tasks and design documents; all findings of round 1 are resolved.
-- Both Draft cards checked against the mandate-ready checklist (table in the review file): no gap of their own.
+- Major (plan-r2): equal shown content drops only the line diff; all notes that name a property stay. Two neutral
+  notes are new: "the server shows a placeholder" and "masked copy". The state table in data-model.md covers every
+  pair of states. Tests with the masked place as the only difference: T014 (file level), T016 (whole calls).
+- Minor (plan-r2): a document behind a secret position that is equal on both sides is named by one line at the
+  end of the report (`ReportMask.secretDocuments`). It does not raise the file count and never fails a verification.
+- T018 has a mutation check of its leak tests.
 
 ## Next step
-Plan run (account APEX Executor), then I15 for round 3:
-1. Major (mandate B): the rule for equal shown content drops the notes that name a property. Correct contract §2
-   and §3, research D-6 and the state table in data-model.md; add the four "only difference" cases to T014
-   and T016.
-2. Minor: an equal document that is named in the report must not raise the file count; add the case to T016.
-3. After the push, update the plan commit on IMC-66 and IMC-67.
+Plan review run, round 3 (account APEX Verifier). Approved: merge the plan PR, M1 for IMC-66 and IMC-67, then I7.
 
 ## Open questions
 - None raised as a card.
@@ -30,13 +30,13 @@ Plan run (account APEX Executor), then I15 for round 3:
 - None in this run.
 
 ## Tried and discarded
-- I17 (back to spec): FR-007 and US4 scenario 8 cover the major finding; the gap is in the plan.
-- Forced paths as a plain set in `SecretPaths`: it cannot find a placeholder in a harmless property. A predicate on
-  path and value serves the collecting and the masking pass.
-- `text(byte[])` returning `Optional`: two shapes for one report. `other` returns a `Shown`.
-- Kept from round 1: ignoring `encrypted` and `<WorkflowName>` in the general comparison also loosens the conflict
-  check and `deploy_release` (FR-005); masking the finished diff fails, because a keystore spans lines and the diff
-  cuts it; one mandate for everything is too much for one review at risk class high.
+- A `=== ` block for an equal document: raises the number of files in the failure message. A line in the list of
+  differences: turns a successful import into a failure.
+- Splitting T016: it would renumber the tasks again; its parts share one test class and one change of `verify()`.
+- Whole-call tests with a plain value at a password position in the re-export: the export redacts it, so T016 uses
+  an emptied password and key material in a harmless-looking property.
+- Kept from rounds 1 and 2: I17 (the spec covers the findings); ignoring `encrypted` and `<WorkflowName>` in the
+  general comparison (FR-005); masking the finished diff; one mandate for everything.
 
 ## Assumptions, risks, gotchas
 - No code was changed; no build and no tests ran in this run.

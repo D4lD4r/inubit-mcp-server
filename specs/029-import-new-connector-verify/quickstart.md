@@ -38,7 +38,7 @@ mvn -B clean verify && python3 -I -m unittest discover -s tools/tests -v
 | V-6 | One further difference each (US3 sc. 1–5, SC-002) | `ImportNewModuleTest` | FR-012 |
 | V-6a | `deploy_release` accepts no more than before (FR-005) | `V81ReleaseArchivesTest` | O1 and O2 are differences |
 | V-7 | Missing protocol and timeout (Edge Cases) | `ImportNewModuleTest` | same acceptance; a difference keeps the code of feature 028 |
-| V-8 | Report on file level (US4 sc. 1–10) | `SecretPathsTest`, `VerifyReportMaskTest`, `SecretCopiesTest` | contract §2, §3; also with a placeholder on one side only |
+| V-8 | Report on file level (US4 sc. 1–10) | `SecretPathsTest`, `VerifyReportMaskTest`, `SecretCopiesTest` | contract §2, §3; also with a placeholder on one side only and with a masked place as the only difference |
 | V-9 | Report of a failed call (US4, SC-003) | `ImportVerifyReportTest`, `ImportSecretLeakTest` | no secret value in the report, the result or the log; file and property named |
 | V-10 | Report of `set_active` and `restore_backup`, repository files (FR-007, FR-013) | `ImportVerifyReportTest` | masked the same way |
 | V-11 | Documentation (FR-010) | `ImportVerifyDocsTest` | the four statements of contract §4 |

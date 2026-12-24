@@ -99,8 +99,10 @@ workflow, module or repository file into a verify report.
 
 XML files are shown as `XmlNormalizer` renders them, on both sides. Byte counts in the headings are
 those of the shown renderings, so they do not give away the length of a secret. If the two shown
-renderings are equal, the difference lies in a masked place. The report then has the note of contract §3
-and no line diff: the diff would add its own note on encoding or serialization, which is wrong here.
+renderings are equal, the difference lies in a masked place. The report then has no line diff, because the
+diff would add its own note on encoding or serialization, which is wrong here. All notes of the `Shown`
+stay: they are the only place that names the property (FR-007, SC-003). The note "the shown content is
+equal" comes last.
 
 **Rationale**: masking after the diff cannot work: a keystore spans lines, and the diff cuts at the
 first and last differing line. Masking both sides the same way first keeps the diff meaningful.
@@ -146,6 +148,16 @@ occurrences of a path can hide a little more than needed, never less.
 - *Value differs*: if the server shows at a secret position something other than the placeholder (a
   plain or an empty value) and it is not what was sent, one note names the property. No note if the
   server shows the placeholder for a sent plain value.
+- *Server shows a placeholder*: masking can make a real mismatch invisible. A blank value is not replaced by
+  `SecretPaths`, so a password sent empty whose re-export shows the placeholder is a mismatch today; so is a
+  plain value in a harmless-looking property. The mask shows the placeholder on both sides. A neutral note
+  names the property and does not say that the value differs. It appears only if `SecretPaths` alone would not
+  have replaced the sent value; otherwise the placeholder is the expected answer (US4 scenario 9).
+- *Masked copy*: a plain property whose sides differ only inside masked copies (for example another line
+  break inside the copy, or the old and the new value of one position) gets a note of its own.
+- Together these notes give one rule: a property whose value differs is either visible in the line diff or
+  named by a note, except for the pair that cannot be compared. The table in data-model.md "Secret
+  position" lists every pair of states.
 - *`@file:`* at a secret position: the reference stays visible, the document it names is left out on both sides and the
   report names its file. If the server shows the placeholder for such a reference, a note names the
   property and the document's file (spec-r3, finding 1).
@@ -153,6 +165,11 @@ occurrences of a path can hide a little more than needed, never less.
   sides of this file are left out. If it is a `module.xml`, the documents of that module are left out
   too, because it is not known which of them a secret position refers to. The same holds for a document
   that the `module.xml` of neither side refers to: nothing says whether its position is secret.
+- *Equal document*: US4 scenario 10 wants the document named whenever the verification fails, also if it is
+  equal on both sides. A `=== ` block for it would raise the number of files in the failure message, and a
+  line in the list of differences would turn a successful import into a failure. So `ReportMask.secretDocuments`
+  lists these documents (an export normally replaces such a reference, so the case is rare), and
+  `ImportService` adds their lines only where it writes the report (`:1444`).
 - `V81ImportArchives.redacted` returns the plain file when it cannot read it. That is right for a
   comparison and wrong for a report, so the mask does not use it.
 
