@@ -27,6 +27,19 @@ O1 was also seen on 2026-12-16 with a connector of another type. The last column
 2026-12-24 by running the comparison of release 0.11.2 on minimal files. Every observed module with
 a keystore also had a password, so O2 made all of them fail.
 
+**The observed import was a retry.** An import four minutes earlier had failed and had left most of
+the new modules on the server. The backup taken before the observed import (read on 2026-12-24)
+settles which case each observation covers:
+
+| Case | O1 | O2 and O3 |
+|---|---|---|
+| Module not on the server before the import | seen in the observed import (two connector modules) and on 2026-12-16 | seen in the backup: the modules that the earlier import had created already carry the placeholder and `encrypted="true"` |
+| Module left on the server by the earlier failed import, workspace file unchanged | seen in the observed import | seen in the observed import (all modules with key material) |
+
+So both cases are backed. In the second one the server already has `<WorkflowName>` and
+`encrypted="true"`, and the hand-authored file still lacks them. One of these modules came back with
+the name of another workflow than before the import: the one that used it in the observed import.
+
 **Why it matters**: someone who authors connector modules as files cannot bring them onto a
 development server. Writing `<WorkflowName>` into the file by hand works around O1. There is no
 work-around for O2: a new module cannot use a `${secret:…}` placeholder, since the server has no
@@ -37,10 +50,13 @@ of the observed import therefore holds the sent passwords and keystores in plain
 
 **Terms used below**
 
-- **New module**: a module of the change set that does not exist on the target server before the
-  import.
+- **New module**: a module of the change set that is new in the workspace: the workspace has no
+  exported state of it. It may be on the target server already, for example because a failed import
+  left it there; `docs/tools.md` calls this "new, but on the node already".
+- **Exported module**: a module of the change set whose exported state the workspace has.
 - **Secret position**: a place in a workflow or module file whose value an export replaces by a
-  `${secret:…}` placeholder today.
+  `${secret:…}` placeholder today. A property counts as a secret position on both sides of the
+  comparison if it is one on either side.
 - **Accepted change**: a difference between the sent and the re-exported file that INUBIT causes and
   that the verification does not count.
 
@@ -63,12 +79,12 @@ name. The import verifies.
    that uses it, **When** the re-export shows `<WorkflowName>` with the name of that workflow,
    **Then** the import verifies and nothing is rolled back.
 2. **Given** the same import, **When** the re-export shows the name of a workflow that is not in the
-   import, or of one in the import that does not use the module, **Then** the outcome is
-   `VERIFY_MISMATCH` and the rollback runs.
-3. **Given** a new connector module sent with `<WorkflowName>`, **When** the re-export shows another
-   name or none, **Then** the outcome is `VERIFY_MISMATCH` and the rollback runs.
-4. **Given** a module that already exists on the server, **When** the re-export shows a
-   `<WorkflowName>` that the sent file lacks, **Then** the outcome is `VERIFY_MISMATCH`, as today.
+   import, or of one in the import that does not use the module, **Then** the import fails as
+   described in FR-012.
+3. **Given** a new connector module sent with `<WorkflowName>`, also with an empty one, **When** the
+   re-export shows another name or none, **Then** the import fails as described in FR-012.
+4. **Given** an exported module, **When** the re-export shows a `<WorkflowName>` that the sent file
+   lacks, **Then** the import fails as described in FR-012, as today.
 
 ---
 
@@ -97,6 +113,12 @@ The outcome is `EXECUTED`.
 4. **Given** a successful import of such a module, **When** the call ends, **Then** the workspace
    files hold the server's rendering (placeholders, `encrypted="true"`, `<WorkflowName>`), as after
    every import today.
+5. **Given** a failed import that left the new modules on the server, **When** the developer corrects
+   the cause and imports the same hand-authored files again, without an export in between, **Then**
+   the changes O1, O2 and O3 are accepted for these modules too and the import verifies.
+6. **Given** an exported module, **When** its password is sent in plain text without `encrypted` and
+   the re-export shows the placeholder and an added `encrypted="true"`, **Then** the import fails as
+   described in FR-012, as today.
 
 ---
 
@@ -109,21 +131,23 @@ INUBIT's own changes does not hide anything else.
 needed is the main risk of this feature.
 
 **Independent Test**: start from the accepted import of User Story 2 and change exactly one thing in
-the re-export per test; every test ends in `VERIFY_MISMATCH` with a rollback.
+the re-export per test; every test ends as described in FR-012.
 
 **Acceptance Scenarios**:
 
 1. **Given** an import with all accepted changes, **When** the re-export also lacks a property that
-   was sent, has a property that was not sent, or shows another plain value, **Then** the outcome is
-   `VERIFY_MISMATCH` and the rollback runs.
+   was sent, has a property that was not sent, or shows another plain value, **Then** the import
+   fails as described in FR-012.
 2. **Given** a sent password or keystore, **When** the re-export lacks that property, shows it empty,
-   or shows it with another `type`, **Then** the outcome is `VERIFY_MISMATCH` and the rollback runs.
+   or shows it with another `type`, **Then** the import fails as described in FR-012.
 3. **Given** a sent property that is not of `type="Password"`, or a password that was sent empty,
-   **When** the re-export shows an added `encrypted` attribute on it, **Then** the outcome is
-   `VERIFY_MISMATCH` and the rollback runs.
+   **When** the re-export shows an added `encrypted` attribute on it, **Then** the import fails as
+   described in FR-012.
 4. **Given** a sent password, **When** the re-export shows `encrypted` with a value other than
-   `true`, or a further added attribute, **Then** the outcome is `VERIFY_MISMATCH` and the rollback
-   runs.
+   `true`, or a further added attribute, **Then** the import fails as described in FR-012.
+5. **Given** a module left on the server by a failed import and imported again (User Story 2,
+   scenario 5), **When** the re-export differs in anything else, **Then** the import fails as
+   described in FR-012 and the module is restored to its state before the call.
 
 ---
 
@@ -145,12 +169,22 @@ differ; search the report for both secret values and for the name of the differi
    it prints.
 2. **Given** the same report, **Then** it still names the file and shows the differing lines,
    including the name of each differing property.
-3. **Given** a re-export that shows a sent secret value in plain text (for example because the
-   property came back with another `type`), **When** the report is written, **Then** the value is not
-   in it either.
-4. **Given** a sent workflow or module file whose secret positions cannot be determined, **When** the
-   report is written, **Then** it names the file and says that its content is left out, and contains
-   none of the file's content.
+3. **Given** a re-export that shows a value in plain text at a position that is secret in the sent
+   file (for example because the property came back with another `type`), **When** the report is
+   written, **Then** the value is not in it, whether the file sent that value, another one or a
+   `${secret:…}` placeholder.
+4. **Given** a sent or re-exported workflow or module file whose secret positions cannot be
+   determined, **When** the report is written, **Then** it names the file and says that its content
+   is left out, and contains none of the file's content, from neither side.
+5. **Given** a password whose value is a short or common text, such as `true` or the name of its own
+   property, **When** the report is written, **Then** the value is masked at its secret position, and
+   element names, property names and equal plain values elsewhere stay readable.
+6. **Given** an embedded keystore that spans several lines, **When** the report is written, **Then**
+   none of its lines is in the report.
+7. **Given** a password of eight or more characters that also stands inside a plain property of the
+   same file, there with XML escapes, **When** the report is written, **Then** it is masked there too.
+8. **Given** two files that differ only in a masked value, **When** the report is written, **Then** it
+   names the property and says that its value differs, without showing either value.
 
 ### Edge Cases
 
@@ -161,15 +195,21 @@ differ; search the report for both secret values and for the name of the differi
   names one of the workflows that use the module.
 - **Import of a new module alone, without a workflow**: no workflow in the import uses it, so an
   added `<WorkflowName>` is a mismatch.
-- **A new module left on the server by an earlier failed import** (listed as "created and not
-  removed"): it is no longer new, so the accepted changes O1 and O2 do not apply. The operator exports
-  the scope first, as the documentation of the conflict check says today.
+- **A new module left on the server by an earlier failed import** (listed in `createdNotRemoved`):
+  the accepted changes apply, because the module is still new in the workspace (User Story 2,
+  scenario 5). No export is needed before the retry, as `docs/tools.md` says today.
+- **The scope is exported after a failed import**: the modules then have an exported state, and their
+  files hold the server's rendering. The accepted changes no longer apply and are not needed.
+- **A sent empty `<WorkflowName/>`**: it counts as a sent value, so a name in the re-export is a
+  mismatch, as today.
 - **A wrong secret value on the server**: cannot be noticed, because a re-export never shows the
   value. The documentation says so (FR-010).
 - **Import without a readable StartCLI protocol, or after a timeout** (feature 028): decided by the
-  same verification, so the accepted changes and the report rule apply there too.
-- **Rollback**: it restores only modules that existed before, so O1 and O2 never apply to it. New
-  modules stay on the server and are listed, as today.
+  same verification, so the accepted changes and the report rule apply there too. A difference is
+  reported there with the failure code of feature 028 (`IMPORT_FAILED`), as today.
+- **Rollback**: it compares two states of the server with each other, so there is nothing to accept.
+  Modules that were on the server before the call are restored, also those left by an earlier failed
+  import; modules the call created stay and are listed, as today.
 
 ## Requirements *(mandatory)*
 
@@ -184,24 +224,42 @@ differ; search the report for both secret values and for the name of the differi
 - **FR-003**: The verification MUST accept the placeholder in place of an embedded value of a
   `type="KeyStore"` property of a new module. This is expected to hold already; a test MUST settle it
   before any change is made for it.
-- **FR-004**: FR-001 and FR-002 MUST be the only accepted changes this feature adds. Every other
-  difference that is a mismatch today MUST stay one, with the same outcome and rollback.
-- **FR-005**: The accepted changes of FR-001 and FR-002 MUST apply only to the verification of an
-  import and of its rollback. The preview, the confirmation code, the conflict check, the change
-  detection, `check_artifacts`, `deploy_release` and the rollback rules MUST behave as before.
+- **FR-004**: FR-001, FR-002 and, only if its test fails today, FR-003 MUST be the only accepted
+  changes this feature adds. Every other difference that is a mismatch today MUST stay one, with the
+  same outcome and rollback.
+- **FR-005**: The accepted changes MUST apply only to new modules and only to the verification of an
+  import. The preview, the confirmation code, the conflict check, the change detection,
+  `check_artifacts`, `deploy_release`, `set_active`, `restore_backup`, the rollback rules and the
+  verification of a rollback MUST accept no more than before.
 - **FR-006**: Each accepted change MUST have a test that is built from the observed re-export
-  (Context, O1 to O3), and each mismatch named in User Stories 1 and 3 MUST have a test of its own.
-- **FR-007**: A verify report MUST NOT contain, on the sent side or on the server side, any value that
-  the sent file holds at a secret position. The report MUST show the placeholder there instead.
-- **FR-008**: A verify report MUST still name each differing file and show its differing lines with
-  the names of the properties concerned.
-- **FR-009**: If the secret positions of a sent workflow or module file cannot be determined, the
-  report MUST name the file, state that its content is left out, and contain none of it.
-- **FR-010**: The user documentation of `import_artifacts` MUST list the accepted changes, MUST state
-  that the verification cannot compare a password or keystore value because a re-export never shows
-  it, and MUST state that verify reports show placeholders instead of secrets.
+  (Context, O1 to O3), once for a module that is not on the server and once for a module that a
+  failed import left there. Each mismatch named in User Stories 1 to 3 and each scenario of User
+  Story 4 MUST have a test of its own.
+- **FR-007**: A verify report MUST NOT show the value at any secret position, on the sent side or on
+  the server side, whether or not the value was sent. It MUST show a placeholder there instead. If
+  two files differ in such a value, the report MUST name the property and say that its value differs.
+- **FR-008**: A verify report MUST still name each differing file and show its differing lines.
+  Element names, attribute names and the values of the attributes `name` and `type` MUST stay
+  readable, also when they equal a secret value.
+- **FR-009**: If the secret positions of a sent or re-exported workflow or module file cannot be
+  determined, the report MUST name the file, state that its content is left out, and contain nothing
+  of its content from either side.
+- **FR-010**: The user documentation of `import_artifacts` MUST list the accepted changes and say that
+  they also hold for a retry with the same files, without an export in between. It MUST state that
+  the verification cannot compare a password or keystore value because a re-export never shows it,
+  and that verify reports show placeholders instead of secrets.
 - **FR-011**: Tests and fixtures MUST use only key material and passwords generated for the tests, and
   MUST NOT contain names or values of a real installation.
+- **FR-012**: An import whose verification finds a difference MUST end as today: `outcome` `FAILED`
+  with the failure `VERIFY_MISMATCH` at step `verify` (with the failure code of feature 028 when the
+  protocol is missing or the call timed out). Artifacts that were on the server before the call are
+  restored. Artifacts the call created stay and are listed in `createdNotRemoved`; when the call
+  only created artifacts, `rollback` is `NOT_NEEDED`.
+- **FR-013**: A secret value of eight or more characters from a secret position of either side MUST
+  also be masked wherever else it occurs in the report, outside the places that FR-008 keeps
+  readable. It MUST be found with XML escapes and with other line breaks or white space inside. A
+  shorter value is masked at its secret positions only, since short texts occur elsewhere by chance
+  and masking them there would point to the secret.
 
 ### Key Entities
 
@@ -214,17 +272,17 @@ differ; search the report for both secret values and for the name of the differi
 ### Measurable Outcomes
 
 - **SC-001**: An import of a workflow with new connector modules that carry new passwords and
-  keystores succeeds in one call, without changing the files for INUBIT's sake and without a manual
-  step on the server.
-- **SC-002**: 100% of the mismatch cases named in User Stories 1 and 3 end in `VERIFY_MISMATCH` and a
-  rollback.
-- **SC-003**: Verify reports contain 0 of the sent password and keystore values, and in every report
-  the differing file and property can be named from the report alone.
+  keystores succeeds in one call, without a change to the files for the differences O1 to O3 and
+  without a manual step on the server. The differences listed under Non-Goals are excluded.
+- **SC-002**: 100% of the mismatch cases named in User Stories 1 to 3 end as described in FR-012.
+- **SC-003**: Verify reports show 0 values at secret positions of either side, sent or not, and 0
+  copies that FR-013 covers. In every report the differing file can be named from the report alone,
+  and the differing property too, except where FR-009 leaves the content out.
 - **SC-004**: All existing tests of the import, restore, activation and deployment tools pass
   unchanged, except tests that assert plain secret values in a verify report.
 - **SC-005** (in use, after the release): the module set that is blocked today (named on IMC-65)
-  imports with the released version, without a work-around in its files and without a manual step for
-  its keys.
+  imports with the released version, without a work-around for O1 to O3 in its files and without a
+  manual step for its keys. This holds for a first import and for a retry after a failed one.
 
 ## Assumptions
 
@@ -232,6 +290,11 @@ differ; search the report for both secret values and for the name of the differi
   on a version that changes a module differently, the import still fails safe with a mismatch.
 - INUBIT adds `encrypted="true"` to every plain password of a new module in the same way; it was seen
   on two different password properties.
+- The module set of SC-005 has neither of the two differences that the Non-Goals keep as a mismatch:
+  its authored files, read on 2026-12-24, contain no Web Services Connector and no empty
+  `<Variables>` with a line break.
+- The limit of eight characters in FR-013 is a choice of this spec, not an observation. If
+  planning shows that another limit is needed, the spec is changed first.
 - `set_active` and `restore_backup` share the verification of `import_artifacts`. The report rule
   (FR-007 to FR-009) therefore covers them as well; no separate behaviour is specified for them.
 - SC-005 needs a release, which the owner decides, and an approved import in the other project. It is
@@ -244,7 +307,7 @@ differ; search the report for both secret values and for the name of the differi
 - A `check_artifacts` finding for a connector used by several workflows.
 - The address that INUBIT writes into Web Services Connectors (`ServerName`, `soap:address` in
   `WsdlData.wsdl`) stays a mismatch.
-- The accepted changes for modules that already exist on the server: not observed, so not accepted.
+- The accepted changes for exported modules: not observed, so not accepted.
 - An empty `<Variables>` element of a workflow that is sent with a line break inside and comes back
   self-closed stays a mismatch. The observed report shows it once; writing the element without
   content avoids it.
