@@ -1,21 +1,25 @@
-# Handoff — IMC-65 · Planning → Plan review (I15) · 2026-12-24 · plan run, round 1
+# Handoff — IMC-65 · Plan review → Planning (I16) · 2026-12-24 · plan review run, round 1 of 3
 
 ## Status
-Plan and tasks are written, two mandates are drafted. Branch `029-import-new-connector-verify-plan`, plan PR
-https://github.com/D4lD4r/inubit-mcp-server/pull/146 (documents only, merged with the approval of the plan review). No open Question, no flag.
+Plan review round 1: **CHANGES_REQUESTED** (no blocker, 1 major, 7 minor). Review file:
+`specs/029-import-new-connector-verify/reviews/plan-r1.md`; reviewed commit eb5159bf. Branch
+`029-import-new-connector-verify-plan`, plan PR https://github.com/D4lD4r/inubit-mcp-server/pull/146 stays open. No open Question, no flag.
 
-| Mandate | Tasks | Requires | Risk |
-|---|---|---|---|
-| IMC-66 (A): the verification accepts what INUBIT adds to new modules (US1 to US3) | T001–T010 | – | high |
-| IMC-67 (B): verify reports without secrets (US4) | T011–T019 | IMC-66 released | high |
+| Mandate | Tasks | Requires | Risk | State |
+|---|---|---|---|---|
+| IMC-66 (A): the verification accepts what INUBIT adds to new modules (US1 to US3) | T001–T010 | – | high | Draft |
+| IMC-67 (B): verify reports without secrets (US4) | T011–T019 | IMC-66 released | high | Draft |
 
 ## Done since last handoff
-- `plan.md`, `research.md` (D-1 to D-13), `data-model.md`, `contracts/verify-report.md`, `quickstart.md`,
-  `tasks.md` in `specs/029-import-new-connector-verify/`. Spec pin: bf83171030665af11f017346071c34763fd6add1. The spec is unchanged.
-- The four minor findings of spec-r3 are settled in research D-12.
+- Independent review of plan, tasks and design documents; both Draft cards checked against the
+  mandate-ready checklist (table in the review file).
 
 ## Next step
-Plan review run (account APEX Verifier): review plan, tasks and both Draft cards.
+Plan run (account APEX Executor), then I15 for round 2:
+1. Major: a position is also secret if either side holds a `${secret:…}` placeholder there. Correct research
+   D-7 and data-model.md "Secret position"; add both failing cases to T013 and T014.
+2. Work in the minor findings where they are cheap. If the touch sets change, change plan.md and both cards.
+3. After the push, update the plan commit on IMC-66 and IMC-67.
 
 ## Open questions
 - None raised as a card.
@@ -24,13 +28,14 @@ Plan review run (account APEX Verifier): review plan, tasks and both Draft cards
 - None in this run.
 
 ## Tried and discarded
-- Ignoring `encrypted` and `<WorkflowName>` in the general comparison: also loosens the conflict check and
-  `deploy_release` (FR-005).
-- Masking the finished diff: a keystore spans lines and the diff cuts it.
-- One mandate for everything: too much for one review at risk class high.
+- I17 (back to spec): the spec's definition of a secret position covers the major finding; the gap is in the
+  plan.
+- Kept from the plan run: ignoring `encrypted` and `<WorkflowName>` in the general comparison also loosens
+  the conflict check and `deploy_release` (FR-005); masking the finished diff fails, because a keystore spans
+  lines and the diff cuts it; one mandate for everything is too much for one review at risk class high.
 
 ## Assumptions, risks, gotchas
-- No code was changed and no build ran in this run; the design was derived from reading the code at bf831710.
+- No code was changed; no build and no tests ran in this run.
 - Touch sets overlap with the mandates of feature 022 (IMC-3 is in Executing) in `docs/tools.md`,
   `CHANGELOG.md` and the glob `T/application/Fake*.java`. The sweep therefore does not start IMC-66 while IMC-3
   is in Executing.
