@@ -1,0 +1,198 @@
+# Research: Imports of New Connector Modules with New Passwords and Keystores Verify
+
+**Feature**: 029-import-new-connector-verify | **Date**: 2026-12-24 | **Spec**: [spec.md](spec.md)
+
+Code references are to `main` at bf831710 (`M/` = `src/main/java/de/dadecker/inubit/mcp`,
+`T/` = `src/test/java/de/dadecker/inubit/mcp`). The spec has no `[NEEDS CLARIFICATION]`. The four
+minor findings of `reviews/spec-r3.md` are settled in D-12.
+
+## D-1 Accepted changes: undo them on the server side, then compare as today
+
+**Decision**: a new package-private helper `NewModuleRewrite` (`M/adapter/archive/v81`, next to
+`ModuleCommentRewrite` and `SaxonFactoryRewrite`) takes the sent and the re-exported file and returns
+the re-exported file without the accepted additions. `V81ImportArchives` then runs the comparison that
+exists (`importedAs(path, sent, server)`) on the result.
+
+- `index.xml` (kind `MODULE_INDEX`): remove `<WorkflowName>` from the server side only if the sent
+  entry has no such element (an empty element counts as sent), the server entry has exactly one, and
+  its text is in the set of workflows that use the module (D-3).
+- `module.xml` (kind `MODULE`): walk both trees in parallel. Remove the attribute `encrypted` from a
+  server `Property` only if the element at the same position in the sent tree is a `Property` with the
+  same `name`, has `type="Password"`, has no `encrypted` attribute, and has a non-blank plain value (no
+  `${secret:…}`, no `@file:`), and the server property has `encrypted="true"` and exactly the
+  placeholder that the redaction gives this property. Children that do not pair up are left alone.
+- Any other file, and XML that cannot be read, comes back unchanged.
+
+**Rationale**: the helper can only remove what the closed list names; everything else still goes
+through today's comparison, so a further difference in the same file stays a mismatch (FR-004). It
+composes with the Saxon and comment rewrites without a second copy of them.
+
+**Alternatives considered**: adding the attribute and the name to the sent side – then the sent side
+must guess the name if two workflows use the module; ignoring `encrypted` and `WorkflowName` in
+`WorkflowComparison.reviewed` – this also loosens the conflict check, change detection and
+`deploy_release` (against FR-005).
+
+## D-2 Port method for new modules
+
+**Decision**: `ImportArchivePort` gets
+`default boolean importedNewAs(String path, byte[] sent, byte[] server, Set<String> usingWorkflows)`,
+which delegates to `importedAs(path, sent, server)`. `V81ImportArchives` overrides it with D-1.
+
+**Rationale**: `importedAs` keeps its three arguments and its meaning; its other caller, the rollback
+check `ImportService.sameState`, cannot accept more by accident. `deploy_release` compares through
+`ReleaseArchivePort` and is not touched. The default accepts
+nothing new, so another implementation fails safe.
+
+## D-3 Which modules, which workflows
+
+**Decision**: `ImportService.Plan` gets a component `newModules`: module name → names of the workflows of
+the import that use it (possibly empty). Only `locked()` (`import_artifacts`) fills it, before anything
+is sent, from the change set after the conflict check:
+
+- modules: `changes.modules()` with kind `NEW` or `EXISTING` (new in the workspace);
+- workflows: `changes.workflows()` and the entries of `changes.identical()` that are workflows. An
+  entry of `notImported` is in neither list;
+- use: the workspace file of the workflow, read through `d.inspector().workflow(…).nodes()` as in
+  `requireReferencedModules` (`ImportService.java:1802`): nodes of type `technical` with the module's
+  name.
+
+`set_active`, `restore_backup` and every other `Plan` pass an empty map. `verify()`
+(`ImportService.java:1874`) calls `importedNewAs` for a module in the map and `importedAs` otherwise.
+
+**Rationale**: FR-005 holds by construction: there is one place that opens the rule. The set is fixed
+before sending, so the server cannot influence it. Scope `modules` has no workflow, so the set is
+empty and an added name is a mismatch, while FR-002 still applies (Edge Cases).
+
+**Alternatives considered**: taking the name from the re-exported workflow – the server would confirm
+itself; using `ModuleUsage` over the whole workspace – accepts workflows outside the import.
+
+## D-4 Keystores (O3, FR-003)
+
+**Decision**: test first, no production change expected. `V81ImportArchives.redacted` replaces a
+`KeyStore` value by its placeholder on the sent side already, and INUBIT adds no attribute. If the test
+is red, the finding goes to `reviews/implementation.md`, and the change stays inside
+`NewModuleRewrite`.
+
+## D-5 Rollback, protocol and timeout
+
+**Decision**: no change. The rollback compares two server states through `sameState` with the
+three-argument `importedAs`. A missing protocol (feature 028) and a timeout reach the same `verify()`,
+so they get the accepted changes and the masked report without code of their own; tests prove both.
+
+## D-6 The report is built from masked renderings
+
+**Decision**: a port type decides what a report may show; the application never puts raw bytes of a
+workflow, module or repository file into a verify report.
+
+- `ImportArchivePort.reportMask(SortedMap<String, byte[]> sent, SortedMap<String, byte[]> server)`
+  returns a `ReportMask` for all files of the sent artifacts, both sides. The **default** leaves the
+  content of every file out (fail closed).
+- `ReportMask.file(path)` returns a `Shown` (data-model.md): the masked sent and server renderings,
+  notes, or `leftOut` with the reason.
+- `ReportMask.text(byte[])` masks copies of secrets (D-9) in content that is no workflow or module
+  file (repository files).
+- The adapter implements it in `VerifyReportMask`; `M/application/VerifyReport.java` (new) turns a
+  `Shown` into report lines with `ConflictDetector.LineDiff`.
+
+XML files are shown as `XmlNormalizer` renders them, on both sides. Byte counts in the headings are
+those of the shown renderings, so they do not give away the length of a secret. If the two shown
+renderings are equal, the report says so in a note, since the difference then lies in a masked place.
+
+**Rationale**: masking after the diff cannot work: a keystore spans lines, and the diff cuts at the
+first and last differing line. Masking both sides the same way first keeps the diff meaningful.
+
+**Alternatives considered**: `SecretScrubber`/`SecretTextMasker` on the report text – they know
+registered secrets and patterns, not positions; masking the sent side only – misses US4 scenario 3.
+
+## D-7 Secret positions of both sides
+
+**Decision**: `SecretPaths` decides, as for an export; no second list of rules. The mask walks each side
+once to collect the paths that are secret there, forms the union per file, and walks both sides again
+with these paths forced: a forced `Property`, literal or variable default is replaced by
+`${secret:<path>}` even if its own type and name look harmless, and if it has child elements, its whole
+content is replaced. A forced path applies to every occurrence of that path in the file. `SecretPaths`
+gets a second, package-private constructor for the forced paths; the existing one passes none, so
+export, import and fingerprints are unchanged.
+
+**Rationale**: the union is the spec's definition of a secret position. Masking all occurrences of a
+path can hide a little more than needed, never less.
+
+## D-8 Notes and content left out
+
+**Decision** (texts in [contracts/verify-report.md](contracts/verify-report.md)):
+
+- *Value differs*: if the server shows at a secret position something other than the placeholder (a
+  plain or an empty value) and it is not what was sent, one note names the property. No note if the
+  server shows the placeholder for a sent plain value.
+- *`@file:`*: the reference stays visible, the document it names is left out on both sides and the
+  report names its file. If the server shows the placeholder for such a reference, a note names the
+  property and the document's file (spec-r3, finding 1).
+- *Unreadable*: if a workflow, module or index file of either side cannot be parsed or walked, both
+  sides of this file are left out. If it is a `module.xml`, the documents of that module are left out
+  too, because it is not known which of them a secret position refers to.
+- `V81ImportArchives.redacted` returns the plain file when it cannot read it. That is right for a
+  comparison and wrong for a report, so the mask does not use it.
+
+## D-9 Copies of a secret (FR-013)
+
+**Decision**: `SecretCopies` (`M/adapter/archive/v81`) collects the values at the secret positions of all
+files given to `reportMask`, both sides, `@file:` documents at secret positions included. Placeholders
+and references are no values. A value counts if it has at least eight characters after its XML escapes
+are resolved and its white space is removed.
+
+Matching uses a canonical form of value and text: entities and character references are resolved until
+nothing changes, then white space is dropped. An index maps each canonical character to its place in
+the original text. Every match is replaced in the original by the placeholder of its position; longer
+values first, overlapping matches become one. Runtime is linear in the text for each value.
+
+Protected and never replaced, in XML files: element names, attribute names, the values of the
+attributes `name` and `type`, placeholders and `@file:` references. If a match runs over a protected
+place, only the rest of it is replaced. Report headings (paths) are built outside the masked text.
+
+Text is decoded as UTF-8, and as ISO-8859-1 if it is no valid UTF-8, so a secret in ASCII is found in
+other content too.
+
+**Rationale**: FR-013 asks for XML escapes and other white space; a stylesheet inside a property is
+escaped twice, hence the repetition.
+
+**Accepted residual risk**: a secret that occurs only in a file that cannot be read is unknown, so a
+copy of it in another file cannot be masked; copies in UTF-16 content are not found.
+
+## D-10 Repository files in the same report
+
+**Decision**: `RepositoryStep.verify` (`M/application/RepositoryStep.java:379`), whose lines land in the
+same report, gets the mask as a parameter and applies `ReportMask.text` to both sides before the line
+diff. The byte comparison that decides about a difference stays on the raw bytes.
+
+## D-11 Documentation
+
+**Decision**: `docs/tools.md` (`import_artifacts`, the shared intro and the paragraph on verify reports) and
+`CHANGELOG.md`. The tool descriptions, schemas and error codes stay as they are: the caller needs no
+new knowledge to use the tool. A test of its own (`T/mcp/tools/ImportVerifyDocsTest.java`) pins the
+sentences of FR-010, so `DevelopmentToolsReferenceTest` is not touched.
+
+## D-12 Minor findings of spec review round 3
+
+| Finding | Settled by |
+|---|---|
+| 1. `@file:` reference whose re-export shows the placeholder | stays a mismatch; the report names property and document (D-8, T014) |
+| 2. US4 scenario 1 has no limit for short values | masked at the secret position whatever the length; copies elsewhere by FR-013 (D-9, T011, T013) |
+| 3. SC-003 lacks the `@file:` exception | the document's content is left out as FR-007 says; the property is still named (D-8) |
+| 4. how the eight characters are counted | on the unescaped value without white space (D-9, T012) |
+
+## D-13 Mandate cut
+
+**Decision**: two mandates. **A** = accepted changes (US1–US3), **B** = report masking (US4). B requires A.
+
+**Rationale**: risk class high asks for small mandates. A loosens a check, B changes what leaves the
+server; a reviewer looks for different things in each. A alone removes the blocker (SC-001), so it
+goes first. They share `ImportService`, `ImportArchivePort` and `V81ImportArchives`, so they cannot run
+in parallel.
+
+**Alternatives considered**: one mandate – the evidence for a loosened check and for a new masking
+does not fit one sitting; B first – delays the blocked imports without lowering the risk of A.
+
+## Observation outside this feature
+
+The conflict report (`.reports/conflict-<auditId>.diff`, `ConflictDetector`) also prints workspace files
+as they are. The spec covers verify reports only; it is noted in the handoff.
