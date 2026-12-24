@@ -21,7 +21,7 @@ the server are restored (`rollback` `SUCCEEDED`); created ones are in `createdNo
 **Reviews**: each task goes through the duo implementer → task-reviewer loop
 (`/d4ld4r-speckit-duo:implement`); decisions go to `specs/029-import-new-connector-verify/reviews/`.
 
-**Mandates** (plan.md "Mandates"): **A** (@@A@@) = T001–T010 (phases 1–6), **B** (@@B@@) = T011–T019
+**Mandates** (plan.md "Mandates"): **A** (IMC-66) = T001–T010 (phases 1–6), **B** (IMC-67) = T011–T019
 (phases 7–8), B requires A released. Each mandate is one PR.
 
 ## Format: `[ID] [P?] [Story] Description`

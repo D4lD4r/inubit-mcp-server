@@ -141,8 +141,8 @@ Daniel Decker (Product Engineer).
 
 | Mandate | Tasks | Stories / FR | Requires |
 |---|---|---|---|
-| **A – accepted changes of new modules** (@@A@@) | T001–T010 (phases 1–6) | US1, US2, US3; FR-001–FR-006, FR-011, FR-012; FR-010 without the report sentence; SC-001, SC-002, SC-004 | – |
-| **B – verify report without secrets** (@@B@@) | T011–T019 (phases 7–8) | US4; FR-006 for US4, FR-007–FR-009, FR-011, FR-013; FR-010 report sentence; SC-003, SC-004 | A (@@A@@) released |
+| **A – accepted changes of new modules** (IMC-66) | T001–T010 (phases 1–6) | US1, US2, US3; FR-001–FR-006, FR-011, FR-012; FR-010 without the report sentence; SC-001, SC-002, SC-004 | – |
+| **B – verify report without secrets** (IMC-67) | T011–T019 (phases 7–8) | US4; FR-006 for US4, FR-007–FR-009, FR-011, FR-013; FR-010 report sentence; SC-003, SC-004 | A (IMC-66) released |
 
 SC-005 belongs to neither: it needs a release and an approved import (spec Assumptions).
 

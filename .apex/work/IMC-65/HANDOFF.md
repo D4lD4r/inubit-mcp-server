@@ -1,26 +1,21 @@
-# Handoff — IMC-65 · Spec review → Planning (I14) · 2026-12-24 · spec review run, round 3
+# Handoff — IMC-65 · Planning → Plan review (I15) · 2026-12-24 · plan run, round 1
 
 ## Status
-Spec review round 3 of 3: **APPROVED** (no blocker, no major, 4 minor). Review file:
-`specs/029-import-new-connector-verify/reviews/spec-r3.md`. The spec PR
-https://github.com/D4lD4r/inubit-mcp-server/pull/145 is merged by this run; I14 follows the merge. No open
-Question, no flag.
+Plan and tasks are written, two mandates are drafted. Branch `029-import-new-connector-verify-plan`, plan PR
+https://github.com/D4lD4r/inubit-mcp-server/pull/146 (documents only, merged with the approval of the plan review). No open Question, no flag.
+
+| Mandate | Tasks | Requires | Risk |
+|---|---|---|---|
+| IMC-66 (A): the verification accepts what INUBIT adds to new modules (US1 to US3) | T001–T010 | – | high |
+| IMC-67 (B): verify reports without secrets (US4) | T011–T019 | IMC-66 released | high |
 
 ## Done since last handoff
-- Independent review of the spec at d90df0fd (account APEX Verifier, unattended run). Spec not changed.
-- The major and the four minor findings of round 2 are resolved.
+- `plan.md`, `research.md` (D-1 to D-13), `data-model.md`, `contracts/verify-report.md`, `quickstart.md`,
+  `tasks.md` in `specs/029-import-new-connector-verify/`. Spec pin: bf83171030665af11f017346071c34763fd6add1. The spec is unchanged.
+- The four minor findings of spec-r3 are settled in research D-12.
 
 ## Next step
-Plan run (account APEX Executor): plan.md and tasks.md on a feature branch from `main`, then the mandate
-drafts and I15. Pin the mandates to the merge commit of the spec PR (named in the I14 comment).
-
-The four minor findings of round 3 are open in the spec. They do not block, but the plan and the tests
-must not read the spec against them:
-1. FR-007 and the Edge Case on `@file:`: an `@file:` reference whose re-export shows the placeholder is a
-   mismatch, yet FR-007 read literally would keep the report from naming it.
-2. User Story 4 scenario 1 has no limit for short secret values; scenario 5 and FR-013 have one.
-3. SC-003 lacks the exception for the `@file:` rule of FR-007.
-4. FR-013 does not say in which form the eight characters are counted.
+Plan review run (account APEX Verifier): review plan, tasks and both Draft cards.
 
 ## Open questions
 - None raised as a card.
@@ -29,22 +24,18 @@ must not read the spec against them:
 - None in this run.
 
 ## Tried and discarded
-- Keeping the accepted changes to modules that are not on the server: the import that raised the Intent
-  would still have failed, since its key-bearing modules were left there by an earlier failed import.
-- Masking every occurrence of a secret value whatever its length: a value such as `true` would hide names
-  and point to the secret.
-- Accepting `<WorkflowName>` for an import of single modules when a workflow on the server uses the
-  module: not observed, so it stays a mismatch.
+- Ignoring `encrypted` and `<WorkflowName>` in the general comparison: also loosens the conflict check and
+  `deploy_release` (FR-005).
+- Masking the finished diff: a keystore spans lines and the diff cuts it.
+- One mandate for everything: too much for one review at risk class high.
 
 ## Assumptions, risks, gotchas
-- Read in the code: the import embeds any document behind `@file:`, also at a secret position, and the
-  comparison leaves such a reference as it is, so a placeholder in the re-export is a mismatch today.
-- FR-003 (keystore placeholder) is expected to hold already; its test comes before any change for it.
-- Evidence for the retry case: the local backup of the observed import (audit b4fba399) lists the modules
-  the call created and holds the state of the others before it. Read names and attributes only, no values.
-- The limit of eight characters (FR-013) is a choice of the spec.
-- Verify reports and backups in the local workspace hold secrets; do not copy them into the repo or a card.
-- `.specify/` is git-ignored: it was copied into the worktree, and `.specify/feature.json` there
-  points to this feature.
-- Repo is public: no customer or artifact names in spec, plan, fixtures or commits.
+- No code was changed and no build ran in this run; the design was derived from reading the code at bf831710.
+- Touch sets overlap with the mandates of feature 022 (IMC-3 is in Executing) in `docs/tools.md`,
+  `CHANGELOG.md` and the glob `T/application/Fake*.java`. The sweep therefore does not start IMC-66 while IMC-3
+  is in Executing.
+- `.specify/` is git-ignored: it was copied into the worktree, `feature.json` points to this feature.
+- Outside this feature: the conflict report (`.reports/conflict-<auditId>.diff`) also prints workspace files
+  as they are, secrets included. No spec ID covers it; a candidate for a card of its own.
+- Repo is public: no customer or artifact names in plan, tasks, fixtures or commits.
 - CI waived (decisions/0028).
