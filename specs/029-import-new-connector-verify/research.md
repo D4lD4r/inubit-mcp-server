@@ -21,7 +21,9 @@ exists (`importedAs(path, sent, server)`) on the result.
   same `name`, has `type="Password"`, has no `encrypted` attribute, and has a non-blank plain value (no
   `${secret:…}`, no `@file:`), and the server property has `encrypted="true"` and exactly the
   placeholder that the redaction gives this property. Children that do not pair up are left alone.
-- Any other file, and XML that cannot be read, comes back unchanged.
+- Any other file, and XML that cannot be read, comes back unchanged. So does a file that is missing on
+  one side: `verify()` passes `null` for it, and `null` stays `null`. A missing `module.xml` or `index.xml`
+  is therefore a difference as today, not an unexpected failure.
 
 **Rationale**: the helper can only remove what the closed list names; everything else still goes
 through today's comparison, so a further difference in the same file stays a mismatch (FR-004). It
@@ -86,17 +88,19 @@ workflow, module or repository file into a verify report.
 
 - `ImportArchivePort.reportMask(SortedMap<String, byte[]> sent, SortedMap<String, byte[]> server)`
   returns a `ReportMask` for all files of the sent artifacts, both sides. The **default** leaves the
-  content of every file out (fail closed).
+  content of every file out, for `file` and for `other` (fail closed).
 - `ReportMask.file(path)` returns a `Shown` (data-model.md): the masked sent and server renderings,
   notes, or `leftOut` with the reason.
-- `ReportMask.text(byte[])` masks copies of secrets (D-9) in content that is no workflow or module
-  file (repository files).
+- `ReportMask.other(sent, server)` returns a `Shown` too, for a file that is no workflow or module file
+  (repository files): copies of secrets masked (D-9), otherwise byte for byte as it is. Because the
+  result is a `Shown` and not bytes, the default can say "left out" here as well.
 - The adapter implements it in `VerifyReportMask`; `M/application/VerifyReport.java` (new) turns a
-  `Shown` into report lines with `ConflictDetector.LineDiff`.
+  `Shown` into report lines with `ConflictDetector.LineDiff`, for both kinds of file.
 
 XML files are shown as `XmlNormalizer` renders them, on both sides. Byte counts in the headings are
 those of the shown renderings, so they do not give away the length of a secret. If the two shown
-renderings are equal, the report says so in a note, since the difference then lies in a masked place.
+renderings are equal, the difference lies in a masked place. The report then has the note of contract §3
+and no line diff: the diff would add its own note on encoding or serialization, which is wrong here.
 
 **Rationale**: masking after the diff cannot work: a keystore spans lines, and the diff cuts at the
 first and last differing line. Masking both sides the same way first keeps the diff meaningful.
@@ -106,16 +110,34 @@ registered secrets and patterns, not positions; masking the sent side only – m
 
 ## D-7 Secret positions of both sides
 
-**Decision**: `SecretPaths` decides, as for an export; no second list of rules. The mask walks each side
-once to collect the paths that are secret there, forms the union per file, and walks both sides again
-with these paths forced: a forced `Property`, literal or variable default is replaced by
-`${secret:<path>}` even if its own type and name look harmless, and if it has child elements, its whole
-content is replaced. A forced path applies to every occurrence of that path in the file. `SecretPaths`
-gets a second, package-private constructor for the forced paths; the existing one passes none, so
-export, import and fingerprints are unchanged.
+**Decision**: `SecretPaths` decides, as for an export; no second list of rules. A path is secret in a file
+if at least one of these holds on at least one side:
 
-**Rationale**: the union is the spec's definition of a secret position. Masking all occurrences of a
-path can hide a little more than needed, never less.
+1. The walk of `SecretPaths` replaces its value.
+2. Its value is a `${secret:…}` placeholder, whatever the type and name of the property. The walk alone
+   misses this: `isKeyMaterial` finds key material by its value and returns `false` for a placeholder.
+3. Its value is an `@file:` reference, and the walk would replace the value if the content of the document
+   stood there (as `EmbeddedDocuments.embed` puts it: XML as text, an `InternalDocument` as base64). So a
+   document with a private key is found even if the other side lacks the property.
+
+The mask walks each side once to collect these paths, forms the union per file, and walks both sides
+again with these paths forced:
+
+- A forced `Property`, literal or variable default is replaced by `${secret:<path>}` even if its own type and
+  name look harmless; the exemption for demultiplexer properties does not apply to it.
+- If it has child elements, its whole content is replaced. The reverse holds too: a property without
+  child elements is forced if the other side has a secret path below it.
+- A value that is a placeholder or an `@file:` reference already stays as it is; it is no secret.
+- A forced path applies to every occurrence of that path in the file.
+
+`SecretPaths` gets a second, package-private constructor with a predicate on path and value that the walk
+asks for every such place before its own rules. The collecting pass asks for rule 2, the masking pass for
+the union. The existing constructor passes a predicate that is always false, so export, import and
+fingerprints are unchanged.
+
+**Rationale**: the union is the spec's definition of a secret position: a place whose value an export
+replaces by a placeholder. A placeholder on one side is the proof that an export did so. Masking all
+occurrences of a path can hide a little more than needed, never less.
 
 ## D-8 Notes and content left out
 
@@ -124,19 +146,21 @@ path can hide a little more than needed, never less.
 - *Value differs*: if the server shows at a secret position something other than the placeholder (a
   plain or an empty value) and it is not what was sent, one note names the property. No note if the
   server shows the placeholder for a sent plain value.
-- *`@file:`*: the reference stays visible, the document it names is left out on both sides and the
+- *`@file:`* at a secret position: the reference stays visible, the document it names is left out on both sides and the
   report names its file. If the server shows the placeholder for such a reference, a note names the
   property and the document's file (spec-r3, finding 1).
 - *Unreadable*: if a workflow, module or index file of either side cannot be parsed or walked, both
   sides of this file are left out. If it is a `module.xml`, the documents of that module are left out
-  too, because it is not known which of them a secret position refers to.
+  too, because it is not known which of them a secret position refers to. The same holds for a document
+  that the `module.xml` of neither side refers to: nothing says whether its position is secret.
 - `V81ImportArchives.redacted` returns the plain file when it cannot read it. That is right for a
   comparison and wrong for a report, so the mask does not use it.
 
 ## D-9 Copies of a secret (FR-013)
 
 **Decision**: `SecretCopies` (`M/adapter/archive/v81`) collects the values at the secret positions of all
-files given to `reportMask`, both sides, `@file:` documents at secret positions included. Placeholders
+files given to `reportMask`, both sides, `@file:` documents at secret positions included. If a property
+with child elements is replaced as a whole (D-7), the text of each property below it is a value. Placeholders
 and references are no values. A value counts if it has at least eight characters after its XML escapes
 are resolved and its white space is removed.
 
@@ -161,8 +185,10 @@ copy of it in another file cannot be masked; copies in UTF-16 content are not fo
 ## D-10 Repository files in the same report
 
 **Decision**: `RepositoryStep.verify` (`M/application/RepositoryStep.java:379`), whose lines land in the
-same report, gets the mask as a parameter and applies `ReportMask.text` to both sides before the line
-diff. The byte comparison that decides about a difference stays on the raw bytes.
+same report, gets the mask as a parameter and builds the block with `VerifyReport` from `ReportMask.other`, with
+its own labels (`sent`, `on <node>`; layout in contract §2). The byte comparison that decides about a
+difference stays on the raw bytes; the byte counts are those of the shown content. A file without a
+copy of a secret is shown as it is, so its block looks as today.
 
 ## D-11 Documentation
 
@@ -175,7 +201,7 @@ sentences of FR-010, so `DevelopmentToolsReferenceTest` is not touched.
 
 | Finding | Settled by |
 |---|---|
-| 1. `@file:` reference whose re-export shows the placeholder | stays a mismatch; the report names property and document (D-8, T014) |
+| 1. `@file:` reference whose re-export shows the placeholder | stays a mismatch; the report names property and document (D-8, T015) |
 | 2. US4 scenario 1 has no limit for short values | masked at the secret position whatever the length; copies elsewhere by FR-013 (D-9, T011, T013) |
 | 3. SC-003 lacks the `@file:` exception | the document's content is left out as FR-007 says; the property is still named (D-8) |
 | 4. how the eight characters are counted | on the unescaped value without white space (D-9, T012) |

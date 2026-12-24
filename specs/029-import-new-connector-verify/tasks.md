@@ -3,9 +3,10 @@
 **Input**: Design documents from `specs/029-import-new-connector-verify/` (spec approved in review round
 3, plan, research D-1…D-13, data-model, contracts/verify-report.md, quickstart)
 
-**Tests**: mandatory (constitution Principle III): each implementation task starts with its failing test
-in the same task, observed red, and every task ends with a green build. No test contacts INUBIT or a
-real StartCLI.
+**Tests**: mandatory (constitution Principle III): each task that changes production code starts with its
+failing test in the same task, observed red, and every task ends with a green build. T006, T007 and T008
+mostly add tests for behaviour that T003 to T005 built, so these tests are green from the start; the
+mutation check in T007 and T008 proves that they can fail. No test contacts INUBIT or a real StartCLI.
 
 **Build**: `mvn -B -q verify` (never two builds in parallel). Paths are relative to
 `src/main/java/de/dadecker/inubit/mcp/` (main) and `src/test/java/de/dadecker/inubit/mcp/` (test) unless
@@ -21,7 +22,7 @@ the server are restored (`rollback` `SUCCEEDED`); created ones are in `createdNo
 **Reviews**: each task goes through the duo implementer → task-reviewer loop
 (`/d4ld4r-speckit-duo:implement`); decisions go to `specs/029-import-new-connector-verify/reviews/`.
 
-**Mandates** (plan.md "Mandates"): **A** (IMC-66) = T001–T010 (phases 1–6), **B** (IMC-67) = T011–T019
+**Mandates** (plan.md "Mandates"): **A** (IMC-66) = T001–T010 (phases 1–6), **B** (IMC-67) = T011–T020
 (phases 7–8), B requires A released. Each mandate is one PR.
 
 ## Format: `[ID] [P?] [Story] Description`
@@ -59,7 +60,8 @@ the server are restored (`rollback` `SUCCEEDED`); created ones are in `createdNo
   overridden in `adapter/archive/v81/V81ImportArchives.java` (data-model.md "`ImportArchivePort`").
   Cases: name of a using workflow → accepted; one of two using workflows → accepted; empty set, unknown
   name, sent name, sent empty element, two elements in the re-export, element in `module.xml`, unreadable
-  XML → today's result; the three-argument `importedAs` still says "different" for O1.
+  XML, a file missing on the sent or on the server side (`null`) → today's result; the three-argument
+  `importedAs` still says "different" for O1.
 - [ ] T004 [US1] Tests first in `application/ImportNewModuleTest.java`, then
   `application/ImportService.java`: `Plan.newModules` (data-model.md `ImportService.Plan.newModules`),
   filled in `locked()` (`:515`) before sending per research D-3, empty in `activateLocked` and
@@ -108,9 +110,10 @@ the server are restored (`rollback` `SUCCEEDED`); created ones are in `createdNo
   with another `type`, and the same three for the keystore. Sc. 3: added `encrypted` on a plain property,
   on the keystore, and on a password that was sent empty. Sc. 4: `encrypted` with another value, a further
   added attribute. Sc. 5: retry of a module that a failed import left on the server, with one further
-  difference: the module is restored to its state before the call. Mutation check, recorded in
-  `specs/029-import-new-connector-verify/reviews/implementation.md`: with each condition of
-  `NewModuleRewrite` removed once, at least one test turns red.
+  difference: the module is restored to its state before the call. Also: the re-export lacks the
+  `module.xml` or the `index.xml` of the new module (fails as FR-012, no unexpected failure). Mutation
+  check, recorded in `specs/029-import-new-connector-verify/reviews/implementation.md`: with each condition
+  of `NewModuleRewrite` removed once, at least one test turns red.
 - [ ] T008 [US3] Tests in `application/ImportNewModuleTest.java` for the limits of the rule: scope
   `modules` with a new module (O2 accepted, an added name fails as FR-012, also if a workflow on the server
   uses the module); two new connector modules used by two workflows, each with the name of its own
@@ -118,7 +121,12 @@ the server are restored (`rollback` `SUCCEEDED`); created ones are in `createdNo
   with accepted changes only (`EXECUTED` with its warning) and with one more difference (failure code as
   today); `set_active` and `restore_backup` whose re-export shows O1 or O2 additions fail as today;
   rollback check, preview, `existing`/`identical` and the confirmation code are the same with and without
-  the additions of the server (FR-005).
+  the additions of the server (FR-005). `deploy_release`: a test in
+  `adapter/archive/v81/V81ReleaseArchivesTest.java` that `importedAs` of the release port still reports O1
+  and O2 as differences. `check_artifacts` needs no test: `ArtifactCheckService` uses neither the
+  import nor the release archive port and compares no file with a re-export. Mutation check of the `newModules` gate in `application/ImportService.java`,
+  recorded like that of T007: with the map filled for every module, for `set_active` and `restore_backup`,
+  or with every workflow of the workspace, at least one test turns red each time.
 
 **Checkpoint**: SC-002 holds.
 
@@ -144,10 +152,12 @@ the server are restored (`rollback` `SUCCEEDED`); created ones are in `createdNo
 **Goal**: FR-007, FR-008, FR-009, FR-013. **Independent test**: quickstart V-8, V-9.
 
 - [ ] T011 [US4] Tests first in new `adapter/archive/v81/SecretPathsTest.java`, then
-  `adapter/archive/v81/SecretPaths.java` (research D-7): a package-private constructor with forced paths; a
-  forced `Property`, literal or variable default is passed to the replacer whatever its type, name or
-  length; one with child elements is replaced as a whole; every occurrence of the path counts. Without
-  forced paths the walk gives the same result as before (existing `SecretRedactorTest`,
+  `adapter/archive/v81/SecretPaths.java` (research D-7): a package-private constructor with a predicate on
+  path and value. The walk asks it before its own rules for every `Property`, literal and variable default.
+  Cases: a forced place is passed to the replacer whatever its type, name or length, also a demultiplexer
+  property and an empty value; one with child elements is replaced as a whole; every occurrence of the
+  path counts; a predicate on the value finds a placeholder in a property of a harmless type and name.
+  With the existing constructor the walk gives the same result as before (existing `SecretRedactorTest`,
   `SecretValuesTest` unchanged).
 - [ ] T012 [P] [US4] Tests first in new `adapter/archive/v81/SecretCopiesTest.java`, then
   `adapter/archive/v81/SecretCopies.java` per research D-9 and data-model.md `SecretCopies.values`. Cases:
@@ -156,36 +166,53 @@ the server are restored (`rollback` `SUCCEEDED`); created ones are in `createdNo
   the text; two values that overlap; protected places (element name, attribute name, `name`, `type`,
   placeholder, `@file:`), also when a match runs over one; content that is no UTF-8; 5 MB of text with 20
   values within 5 s.
-- [ ] T013 [US4] Tests first in new `adapter/archive/v81/VerifyReportMaskTest.java` and in
-  `adapter/archive/v81/V81ImportArchivesTest.java`, then `domain/port/ReportMask.java` (data-model.md
-  `ReportMask.Shown.sent`, `ReportMask.Shown.server`, `ReportMask.Shown.notes`,
-  `ReportMask.Shown.leftOut`), `domain/port/ImportArchivePort.java` `reportMask` with its default "content
-  left out", `adapter/archive/v81/VerifyReportMask.java` and its use in
-  `adapter/archive/v81/V81ImportArchives.java` (research D-6 to D-9, contracts §2, §3). One test each: US4
-  sc. 1 (plain password and keystore, variable default, literal); sc. 2 on file level; sc. 3 for a sent
-  value, another value and a sent placeholder; sc. 4 for `module.xml`, `index.xml` and a workflow file,
-  unreadable on the sent side and on the server side; sc. 5 (`true`, the property's own name); sc. 6;
-  sc. 7; sc. 8 with another plain value and an empty one; sc. 9; a file missing on one side; the default
-  mask of the port; `toString` without values.
-- [ ] T014 [US4] Tests first in `adapter/archive/v81/VerifyReportMaskTest.java`, then
+- [ ] T013 [US4] The mask with its secret positions. Tests first in new
+  `adapter/archive/v81/VerifyReportMaskTest.java` and in `adapter/archive/v81/V81ImportArchivesTest.java`,
+  then `domain/port/ReportMask.java` (data-model.md `ReportMask`, `ReportMask.Shown`),
+  `domain/port/ImportArchivePort.java` `reportMask` with its default,
+  `adapter/archive/v81/VerifyReportMask.java` and its use in `adapter/archive/v81/V81ImportArchives.java`
+  (research D-6, D-7, D-8 "Unreadable"; contracts §2). One test each:
+  - US4 sc. 1: plain password and keystore, variable default, literal; sc. 2 on file level; sc. 6;
+  - sc. 3 for a sent value, another value and a sent placeholder; among them a sent `${secret:N}` in a
+    property whose type and name look harmless, while the re-export shows a plain value there: the value
+    is not shown (plan-r1, major finding, case 2);
+  - the reverse: a plain value sent, a placeholder in the re-export, type and name harmless;
+  - a property with child elements on one side only, with a secret below it on the other side;
+  - sc. 4 for `module.xml`, `index.xml` and a workflow file, unreadable on the sent side and on the server
+    side; a file missing on one side;
+  - the default mask of the port: `file` and `other` give `leftOut` and no content; `toString` without values.
+- [ ] T014 [US4] Notes and copies in the mask. Tests first in
+  `adapter/archive/v81/VerifyReportMaskTest.java`, then `adapter/archive/v81/VerifyReportMask.java`
+  (research D-8 "Value differs", D-9; contracts §3). One test each: US4 sc. 5 (`true`, the property's own
+  name); sc. 7; sc. 8 with another plain value and with an empty one; sc. 9; a sent placeholder whose
+  re-export shows a plain value gives the note "value differs" (plan-r1, case 2); every other row of the
+  table in data-model.md "Secret position" that has no `@file:`; `other`: a copy is masked, content without
+  a copy comes back byte for byte, a missing side stays missing.
+- [ ] T015 [US4] Tests first in `adapter/archive/v81/VerifyReportMaskTest.java`, then
   `adapter/archive/v81/VerifyReportMask.java` for documents behind `@file:` (US4 sc. 10, research D-8,
   contracts §3): content left out on both sides with the document's file named; a reference that came back
   as placeholder gives its note (spec-r3, finding 1); a document behind a harmless property stays
   readable; all documents of a module whose `module.xml` is unreadable are left out; the content of a
-  secret document counts for `SecretCopies`.
-- [ ] T015 [US4] Tests first in new `application/VerifyReportTest.java` and
+  secret document counts for `SecretCopies`. Further cases: an `XmlDocument` property with a harmless name
+  refers to a document that holds a PEM private key (generated), and the re-export shows the placeholder,
+  or lacks the property: the document is left out both times (plan-r1, major finding, case 1); the same
+  for an `InternalDocument` with a keystore; the re-export shows an `@file:` reference where a placeholder
+  was sent; a document that neither `module.xml` refers to is left out.
+- [ ] T016 [US4] Tests first in new `application/VerifyReportTest.java` and
   `application/ImportVerifyReportTest.java`, then `application/VerifyReport.java` and
   `application/ImportService.java` `verify()` (`:1874`): one mask per verification over all files of the sent
-  artifacts, both sides; blocks and notes per contracts §2, §3; the `=== ` headings stay, so the number of
-  files in the failure message is the same. Whole calls: US4 sc. 1, 2, 8, 9 and the independent test of the
+  artifacts, both sides; blocks and notes per contracts §2, §3; equal shown
+  renderings give the note of §3 and no line diff; the `=== ` headings stay, so the number of files in the
+  failure message is the same. Whole calls: US4 sc. 1, 2, 8, 9 and the independent test of the
   story; two failing modules, the secret of one copied into the other. The port double in
   `application/ImportProtocolMissingTest.java` passes `reportMask` on; its assertions stay.
-- [ ] T016 [US4] Tests first in `application/ImportVerifyReportTest.java`, then
-  `application/RepositoryStep.java` `verify` (`:379`) with the mask (research D-10) and its call in
-  `application/ImportService.java` (`:1432`): a repository file that differs and holds a copy of a sent
-  secret, on one line and over several lines; a difference without a secret looks as before
-  (`RepositoryImportTest`, `RepositoryRestoreTest` unchanged).
-- [ ] T017 [US4] `security/ImportSecretLeakTest.java` and `application/ImportVerifyReportTest.java`: for
+- [ ] T017 [US4] Tests first in `application/ImportVerifyReportTest.java`, then
+  `application/RepositoryStep.java` `verify` (`:379`) with `ReportMask.other` and `VerifyReport`
+  (research D-10, contracts §2 "A repository file") and its call in `application/ImportService.java`
+  (`:1432`): a repository file that differs and holds a copy of a sent secret, on one line and over
+  several lines; a file whose sides differ only in the masked copy (note of §3, no line diff); a
+  difference without a secret looks as before (`RepositoryImportTest`, `RepositoryRestoreTest` unchanged).
+- [ ] T018 [US4] `security/ImportSecretLeakTest.java` and `application/ImportVerifyReportTest.java`: for
   `import_artifacts` (also with a missing protocol), `set_active` and `restore_backup` with a failed
   verification, no generated secret, no line of the keystore and no escaped form is in the result, the
   log, the audit or any file under `.reports/`; the differing file and property are named (SC-003).
@@ -198,11 +225,11 @@ the server are restored (`rollback` `SUCCEEDED`); created ones are in `createdNo
 
 ## Phase 8: Documentation and gate (mandate B)
 
-- [ ] T018 [P] Tests first in `mcp/tools/ImportVerifyDocsTest.java`, then `docs/tools.md` (paragraph on
+- [ ] T019 [P] Tests first in `mcp/tools/ImportVerifyDocsTest.java`, then `docs/tools.md` (paragraph on
   verify reports `:4143`, `import_artifacts`): placeholders instead of secrets, content left out, notes
   (contracts §2 to §4). `CHANGELOG.md` `[Unreleased]` entry, with the hint that reports written by older
   versions keep their content.
-- [ ] T019 Mandate B gate: `mvn -B clean verify` and the Python tests green; quickstart V-8 … V-12 run and
+- [ ] T020 Mandate B gate: `mvn -B clean verify` and the Python tests green; quickstart V-8 … V-12 run and
   recorded in `specs/029-import-new-connector-verify/reviews/implementation.md`, with a table FR-001 …
   FR-013 and SC-001 … SC-004 → test; SC-005 is listed as open until the release.
 
@@ -213,13 +240,13 @@ the server are restored (`rollback` `SUCCEEDED`); created ones are in `createdNo
 - Mandate A: T001 → T002 → T003 → T004 → T005 → T006 → T007 → T008; T009 after T006; T010 last.
 - **Mandate B requires mandate A released** (shared `ImportService.java`, `ImportArchivePort.java`,
   `V81ImportArchives.java`, test support, docs).
-- Mandate B: T011 ∥ T012 → T013 → T014 → T015 → T016 → T017; T018 after T015; T019 last.
+- Mandate B: T011 ∥ T012 → T013 → T014 → T015 → T016 → T017 → T018; T019 after T016; T020 last.
 
 ## Parallel opportunities
 
 ```text
 Mandate A:  T009 ∥ T007 / T008
-Mandate B:  T011 ∥ T012;  T018 ∥ T016 / T017
+Mandate B:  T011 ∥ T012;  T019 ∥ T017 / T018
 ```
 
 ## Scenario coverage
@@ -229,7 +256,7 @@ Mandate B:  T011 ∥ T012;  T018 ∥ T016 / T017
 | US1 | 1–5 → T004 (file level T003) |
 | US2 | 1–6 → T006 (file level T005) |
 | US3 | 1–5 → T007; Edge Cases → T008 |
-| US4 | 1, 3–9 → T013; 2 → T013, T015; 10 → T014; whole calls → T015–T017 |
+| US4 | 1, 3, 4, 6 → T013; 5, 7, 8, 9 → T014; 2 → T013, T016; 10 → T015; whole calls → T016–T018 |
 
 ## Implementation strategy
 

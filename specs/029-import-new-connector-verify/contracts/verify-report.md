@@ -38,8 +38,24 @@ As today, with masked content:
 \ <note>
 ```
 
-- XML files are shown normalized on both sides.
-- A value at a secret position is shown as `${secret:<path>}`, on both sides.
+A repository file has the same block with its own labels, as today:
+
+```text
+=== <path>
+--- sent: <n> bytes
++++ on <node>: <n> bytes            ← or (missing)
+--- <path> (sent)
++++ <path> (on <node>)
+@@ line <k> @@
+```
+
+- Every byte count is the size of the shown (masked) content, for both kinds of file.
+- If the shown content of both sides is equal, the block has the headings with the byte counts and the
+  note of §3 "Shown renderings are equal", and nothing else: no line diff, and not the note "the files
+  differ in bytes the lines do not show". This holds for both kinds of file.
+- Workflow and module XML files are shown normalized on both sides. Other files are shown as they are.
+- A value at a secret position is shown as `${secret:<path>}`, on both sides. A position is also secret if
+  only one side shows a placeholder there. A placeholder or an `@file:` reference stays as it is.
 - A copy of a secret value of eight or more characters elsewhere is shown as the placeholder of its
   position, also in extracted documents and repository files.
 - Element names, attribute names, the values of `name` and `type`, `@file:` references and the paths in
@@ -60,6 +76,8 @@ If the content is left out, the block is only:
 | `@file:` reference came back as placeholder | `\ <property path>: sent as a reference to <document path>, the server shows a placeholder` |
 | Shown renderings are equal | `\ the shown content is equal; the difference is in a masked place` |
 | Secret positions unknown (FR-009) | `\ content left out: the secret positions of this file cannot be determined` |
+| Document that the `module.xml` of neither side refers to | `\ content left out: no property of <module.xml path> refers to it` |
+| Report mask not available for this server version (default of the port) | `\ content left out: masking is not supported for this file` |
 | Document of such a module | `\ content left out: the secret positions of <module.xml path> cannot be determined` |
 | Document behind a secret position (FR-007) | `\ content left out: <property path> of <module.xml path> refers to it and is secret` |
 

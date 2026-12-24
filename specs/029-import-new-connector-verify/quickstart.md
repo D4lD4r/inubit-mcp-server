@@ -13,11 +13,11 @@ and no StartCLI is needed.
 ## Run
 
 ```bash
-mvn -B -q test -Dtest='NewModuleRewriteTest,V81ImportArchivesTest,ImportNewModuleTest'
+mvn -B -q test -Dtest='NewModuleRewriteTest,V81ImportArchivesTest,V81ReleaseArchivesTest,ImportNewModuleTest'
 ```
 
 ```bash
-mvn -B -q test -Dtest='SecretCopiesTest,VerifyReportMaskTest,VerifyReportTest,ImportVerifyReportTest,ImportSecretLeakTest,ImportVerifyDocsTest'
+mvn -B -q test -Dtest='SecretPathsTest,SecretCopiesTest,VerifyReportMaskTest,VerifyReportTest,ImportVerifyReportTest,ImportSecretLeakTest,ImportVerifyDocsTest'
 ```
 
 Full gate before a mandate's PR:
@@ -36,8 +36,9 @@ mvn -B clean verify && python3 -I -m unittest discover -s tools/tests -v
 | V-4 | Retry without an export, workflow sent or identical (US1 sc. 5, US2 sc. 5) | `ImportNewModuleTest` | `EXECUTED` |
 | V-5 | Exported module (US1 sc. 4, US2 sc. 6) | `ImportNewModuleTest` | `VERIFY_MISMATCH`, restored |
 | V-6 | One further difference each (US3 sc. 1–5, SC-002) | `ImportNewModuleTest` | FR-012 |
+| V-6a | `deploy_release` accepts no more than before (FR-005) | `V81ReleaseArchivesTest` | O1 and O2 are differences |
 | V-7 | Missing protocol and timeout (Edge Cases) | `ImportNewModuleTest` | same acceptance; a difference keeps the code of feature 028 |
-| V-8 | Report on file level (US4 sc. 1–10) | `VerifyReportMaskTest`, `SecretCopiesTest` | contract §2, §3 |
+| V-8 | Report on file level (US4 sc. 1–10) | `SecretPathsTest`, `VerifyReportMaskTest`, `SecretCopiesTest` | contract §2, §3; also with a placeholder on one side only |
 | V-9 | Report of a failed call (US4, SC-003) | `ImportVerifyReportTest`, `ImportSecretLeakTest` | no secret value in the report, the result or the log; file and property named |
 | V-10 | Report of `set_active` and `restore_backup`, repository files (FR-007, FR-013) | `ImportVerifyReportTest` | masked the same way |
 | V-11 | Documentation (FR-010) | `ImportVerifyDocsTest` | the four statements of contract §4 |

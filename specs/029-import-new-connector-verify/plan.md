@@ -17,7 +17,8 @@ reports no longer show secrets. No new tool, parameter, output field or error co
   the workflows of the import that use them. Only `import_artifacts` fills it, before sending. Preview,
   conflict check, rollback, `set_active`, `restore_backup` and `deploy_release` do not see it (D-5).
 - **Masked report** (D-6 to D-8): the report is built from masked renderings of both sides. Secret
-  positions are the union of both sides; content whose positions are unknown is left out; notes name a
+  positions are the union of both sides; a placeholder on one side makes a position secret, and so does
+  key material in a document behind `@file:`; content whose positions are unknown is left out; notes name a
   property whose value differs.
 - **Copies** (D-9, D-10): secret values of eight or more characters are masked elsewhere in the report
   too, with XML escapes or other white space, also in documents and repository files.
@@ -63,9 +64,9 @@ size of the files for each secret value.
 
 | Principle | Pre-research | Post-design |
 |---|---|---|
-| I. Safe by Default | ⚠️ the check that protects a write tool is loosened | ✅ <ul><li>Closed list of three observed changes, only for modules that are new in the workspace, only in `import_artifacts` (D-1, D-3).</li><li>Everything else still goes through today's comparison and rolls back; each neighbour case has a test (T007, SC-002).</li><li>The new port methods default to today's behaviour or to "content left out".</li></ul> |
-| II. Secrets Stay Out | ⚠️ verify reports show plain secrets today | ✅ <ul><li>The application never puts raw bytes into the report (D-6).</li><li>Unknown positions: no content (D-8).</li><li>Leak tests over result, log and report files (T017).</li><li>Accepted residual risk: copies of a secret that occurs only in an unreadable file, and copies in UTF-16 content (D-9).</li></ul> |
-| III. Test-First | ✅ | ✅ Every task starts with its failing test. Tests are built from the observed re-export; no INUBIT node and no StartCLI is contacted. FR-003 is settled by a test before any change. |
+| I. Safe by Default | ⚠️ the check that protects a write tool is loosened | ✅ <ul><li>Closed list of three observed changes, only for modules that are new in the workspace, only in `import_artifacts` (D-1, D-3).</li><li>Everything else still goes through today's comparison and rolls back; each neighbour case has a test (T007, SC-002).</li><li>The new port methods default to today's behaviour or to "content left out", for repository files too.</li></ul> |
+| II. Secrets Stay Out | ⚠️ verify reports show plain secrets today | ✅ <ul><li>The application never puts raw bytes into the report (D-6).</li><li>Unknown positions: no content (D-8).</li><li>Leak tests over result, log and report files (T018).</li><li>Accepted residual risk: copies of a secret that occurs only in an unreadable file, and copies in UTF-16 content (D-9).</li></ul> |
+| III. Test-First | ✅ | ✅ Every task that changes production code starts with its failing test. T006 to T008 mostly add tests for behaviour that T003 to T005 built and are green from the start; the mutation checks of `NewModuleRewrite` (T007) and of the `newModules` gate in `ImportService` (T008) prove that they can fail. Tests are built from the observed re-export; no INUBIT node and no StartCLI is contacted. FR-003 is settled by a test before any change. |
 | IV. Use-Case-Oriented Tools | ✅ no new tool | ✅ Tool descriptions unchanged; the behaviour is documented in `docs/tools.md`. |
 | V. Adapter Isolation & Version Compatibility | ✅ | ✅ XML knowledge stays in `adapter/archive/v81`; the application sees a set of names and a mask. No version branch; another version that changes a module differently fails safe. |
 | VI. Bounded, Structured Output | ✅ | ✅ Report stays a file; the result keeps its shape. |
@@ -87,7 +88,7 @@ specs/029-import-new-connector-verify/
 ├── quickstart.md                   # validation scenarios V-1 … V-12
 ├── contracts/verify-report.md      # verification cases, report layout, notes, documentation
 ├── checklists/requirements.md
-├── reviews/                        # spec-r1 … spec-r3; plan-r<n>; implementation.md
+├── reviews/                        # spec-r1 … spec-r3; plan-r<n>; implementation.md; T<nnn>-r<n>.md
 └── tasks.md                        # /speckit-tasks
 ```
 
@@ -110,7 +111,7 @@ src/main/java/de/dadecker/inubit/mcp/
     └── RepositoryStep.java                # verify with the mask (B)
 src/test/java/de/dadecker/inubit/mcp/
 ├── adapter/archive/v81/NewModuleRewriteTest.java, SecretPathsTest.java, SecretCopiesTest.java, VerifyReportMaskTest.java  # new
-├── adapter/archive/v81/V81ImportArchivesTest.java
+├── adapter/archive/v81/V81ImportArchivesTest.java, V81ReleaseArchivesTest.java
 ├── application/FakeInubit.java, ImportHarness.java
 ├── application/ImportNewModuleTest.java, VerifyReportTest.java, ImportVerifyReportTest.java  # new
 ├── application/ImportProtocolMissingTest.java   # its port double passes reportMask on
@@ -129,8 +130,8 @@ the other INUBIT 8.1 file rules; the application decides when they apply.
 3. **US2** (A): `encrypted="true"`; the keystore test first (FR-003); write-back and retry.
 4. **US3** (A): one test per mismatch; the paths that must not accept more.
 5. **Docs** (A).
-6. **US4** (B): forced secret paths, copies, mask, documents; then report and repository step; leak
-   tests; docs.
+6. **US4** (B): forced secret paths, copies, mask with positions, notes and copies in the mask,
+   documents; then report and repository step; leak tests; docs.
 
 ## Mandates
 
@@ -142,7 +143,7 @@ Daniel Decker (Product Engineer).
 | Mandate | Tasks | Stories / FR | Requires |
 |---|---|---|---|
 | **A – accepted changes of new modules** (IMC-66) | T001–T010 (phases 1–6) | US1, US2, US3; FR-001–FR-006, FR-011, FR-012; FR-010 without the report sentence; SC-001, SC-002, SC-004 | – |
-| **B – verify report without secrets** (IMC-67) | T011–T019 (phases 7–8) | US4; FR-006 for US4, FR-007–FR-009, FR-011, FR-013; FR-010 report sentence; SC-003, SC-004 | A (IMC-66) released |
+| **B – verify report without secrets** (IMC-67) | T011–T020 (phases 7–8) | US4; FR-006 for US4, FR-007–FR-009, FR-011, FR-013; FR-010 report sentence; SC-003, SC-004 | A (IMC-66) released |
 
 SC-005 belongs to neither: it needs a release and an approved import (spec Assumptions).
 
@@ -158,12 +159,12 @@ A:
     - M/adapter/archive/v81/NewModuleRewrite.java
     - M/adapter/archive/v81/V81ImportArchives.java
     - M/application/ImportService.java
-    - T/adapter/archive/v81/{NewModuleRewriteTest,V81ImportArchivesTest}.java
+    - T/adapter/archive/v81/{NewModuleRewriteTest,V81ImportArchivesTest,V81ReleaseArchivesTest}.java
     - T/application/{FakeInubit,ImportHarness,ImportNewModuleTest}.java
     - T/mcp/tools/ImportVerifyDocsTest.java
   contracts: [M/domain/port/ImportArchivePort.java, docs/tools.md]
   data: []
-  other: [CHANGELOG.md, S/reviews/implementation.md, S/tasks.md]
+  other: [CHANGELOG.md, S/reviews/**, S/tasks.md]
   environments: []
 B:
   modules:
@@ -175,7 +176,7 @@ B:
     - T/mcp/tools/ImportVerifyDocsTest.java
   contracts: [M/domain/port/ImportArchivePort.java, M/domain/port/ReportMask.java, docs/tools.md]
   data: []
-  other: [CHANGELOG.md, S/reviews/implementation.md, S/tasks.md]
+  other: [CHANGELOG.md, S/reviews/**, S/tasks.md]
   environments: []
 ```
 
@@ -183,7 +184,7 @@ Shared hotspots of A and B, listed one by one: `M/application/ImportService.java
 `M/domain/port/ImportArchivePort.java`, `M/adapter/archive/v81/V81ImportArchives.java`,
 `T/adapter/archive/v81/V81ImportArchivesTest.java`, `T/application/FakeInubit.java`,
 `T/application/ImportHarness.java`, `T/mcp/tools/ImportVerifyDocsTest.java`, `docs/tools.md`,
-`CHANGELOG.md`, `S/reviews/implementation.md`, `S/tasks.md`. All are sequenced by "B requires A"; no
+`CHANGELOG.md`, `S/reviews/**`, `S/tasks.md`. All are sequenced by "B requires A"; no
 cycle.
 
 Across Intents: the mandates of feature 022 (IMC-3 in `Executing`; IMC-52 to IMC-58, IMC-4 and IMC-5 in

@@ -25,14 +25,14 @@ Implemented by `NewModuleRewrite` (adapter, D-1). There is no configuration for 
 | Method | Default |
 |---|---|
 | `boolean importedNewAs(String path, byte[] sent, byte[] server, Set<String> usingWorkflows)` | `importedAs(path, sent, server)` |
-| `ReportMask reportMask(SortedMap<String, byte[]> sent, SortedMap<String, byte[]> server)` | a mask that leaves the content of every file out |
+| `ReportMask reportMask(SortedMap<String, byte[]> sent, SortedMap<String, byte[]> server)` | a mask that leaves the content of every file out (`file` and `other` return a `Shown` with `leftOut`) |
 
 ## `ReportMask` (new, `M/domain/port`) – D-6
 
 | Method | Meaning |
 |---|---|
 | `Shown file(String path)` | what a report may show of a workflow, module or document file |
-| `byte[] text(byte[] content)` | content of another file with copies of secrets masked; `null` stays `null` |
+| `Shown other(byte[] sent, byte[] server)` | what a report may show of any other file (repository files): copies of secrets masked, otherwise unchanged; a missing side is `null` and gives an empty `Optional` |
 
 `toString` gives counts only, never values.
 
@@ -40,20 +40,27 @@ Implemented by `NewModuleRewrite` (adapter, D-1). There is no configuration for 
 
 | Field | Type | Rule |
 |---|---|---|
-| `sent`, `server` | `Optional<byte[]>` | masked rendering; empty if the file is missing on that side, or if `leftOut` is present |
+| `sent`, `server` | `Optional<byte[]>` | masked rendering (for `other` the content itself, copies masked); empty if the file is missing on that side, or if `leftOut` is present |
 | `notes` | `List<String>` | texts of contracts/verify-report.md §3; names, never values |
 | `leftOut` | `Optional<String>` | reason why no content is shown; then `sent` and `server` are empty |
 
 ## Secret position
 
-A property path of a workflow or module file that `SecretPaths` treats as secret on at least one side
-(D-7). States of the re-export at such a position, for the notes:
+A property path of a workflow or module file for which at least one side (D-7)
+
+- has a value that `SecretPaths` replaces, or
+- shows a `${secret:…}` placeholder, whatever the type and name of the property, or
+- has an `@file:` reference to a document whose content `SecretPaths` would replace at that place.
+
+A property without child elements is a secret position too if the other side has one below its path.
+States of the re-export at such a position, for the notes:
 
 | Sent | Re-export | Note |
 |---|---|---|
 | plain value | placeholder | none (not comparable) |
 | plain value | the same plain value | none |
 | plain value, placeholder | another plain value, or empty | value differs |
+| plain value, placeholder | `@file:` reference | value differs; the document is left out |
 | `@file:` reference | placeholder | reference came back as placeholder, with the document's file |
 | `@file:` reference | anything else that is not the reference | value differs |
 | any | property is missing | none; the line diff shows the missing property |
@@ -66,5 +73,5 @@ A property path of a workflow or module file that `SecretPaths` treats as secret
 
 ## `VerifyReport` (new, application) – D-6
 
-Builds the lines of one file from a `Shown` and keeps the `=== <path>` heading that the failure message
-counts. No state.
+Builds the lines of one file from a `Shown` and the labels of the two sides, for artifact files and for
+repository files, and keeps the `=== <path>` heading that the failure message counts. No state.
