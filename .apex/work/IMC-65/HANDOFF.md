@@ -1,11 +1,12 @@
-# Handoff — IMC-65 · Plan review, blocked after round 3 of 3 · 2026-12-24 · plan review run
+# Handoff — IMC-65 · Plan review, extra round granted, back to Planning · 2026-12-25 · plan review run
 
 ## Status
-Plan review round 3 of 3: **CHANGES_REQUESTED** (no blocker, 1 major, 3 minor). All findings of round 2 are resolved.
-No round is left, so the review run raises a Question card (extra round, `decisions/0023`), flags IMC-65 and takes no
-transition. The key of the Question is in the newest comment on IMC-65. Reviewed plan: d028b6b3. Review file:
-`specs/029-import-new-connector-verify/reviews/plan-r3.md`. Plan PR https://github.com/D4lD4r/inubit-mcp-server/pull/146
-stays open. Spec pin unchanged: bf83171030665af11f017346071c34763fd6add1.
+Daniel answered IMC-68 with option A: one extra plan review round (`decisions/0023`), so N = 4. Plan, tasks and mandate
+cards are unchanged since round 3 (CHANGES_REQUESTED, 1 major, 3 minor; reviewed plan: d028b6b3). Therefore no new round
+and no new review file: this run applies the answer (QC5), takes I16 with the findings of round 3 and removes the flag.
+Review file: `specs/029-import-new-connector-verify/reviews/plan-r3.md`. Plan PR
+https://github.com/D4lD4r/inubit-mcp-server/pull/146 stays open. Spec pin unchanged:
+bf83171030665af11f017346071c34763fd6add1. IMC-65 has no predecessor, so there is no base to check.
 
 | Mandate | Tasks | Requires | Risk | State |
 |---|---|---|---|---|
@@ -15,14 +16,14 @@ stays open. Spec pin unchanged: bf83171030665af11f017346071c34763fd6add1.
 Both cards meet the mandate-ready checklist; the tests of IMC-67 must gain the case of the major finding.
 
 ## Done since last handoff
-- Review round 3 with an independent plan-reviewer; both mandate cards checked.
+- Answer on IMC-68 applied; no change to plan, tasks or mandate cards.
 
 ## Next step
-Daniel answers the Question. If the answer grants a round: a plan review run applies it (QC5), removes the flag and takes
-I16 with the findings of plan-r3 (no new round on the unchanged plan). The plan run then fixes them, and round 4 follows.
+The plan run fixes the findings of plan-r3 below, updates the commit on IMC-66 and IMC-67 and takes I15. Then plan review
+round 4 follows, the last granted round: it ends with an approval or with a new Question card.
 
 ## Open questions
-- The Question card on IMC-65: grant an extra plan review round?
+- None.
 
 ## Open findings (plan-r3)
 - Major, mandate B: a differing plain property is not named if the difference is on a later line of a multi-line value
@@ -31,7 +32,7 @@ I16 with the findings of plan-r3 (no new round on the unchanged plan). The plan 
   table with `@file:` have no test (T015); T016 is large, split it.
 
 ## Decisions received
-- None in this run.
+- IMC-68 (Daniel, 2026-12-25): option A, one extra plan review round. Procedural; the spec does not change.
 
 ## Tried and discarded
 - I17: the spec already defines the wanted result.
