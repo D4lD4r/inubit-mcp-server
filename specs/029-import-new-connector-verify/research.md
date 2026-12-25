@@ -104,6 +104,11 @@ diff would add its own note on encoding or serialization, which is wrong here. A
 stay: they are the only place that names the property (FR-007, SC-003). The note "the shown content is
 equal" comes last.
 
+The mask must not change a verdict. `ImportService` builds it only when the first difference is found, so a
+successful import never runs it. If building or asking it throws, the report uses the default mask (content left
+out) and the outcome stays the one of the difference; the exception is logged by its class only. This holds for
+repository files as well.
+
 **Rationale**: masking after the diff cannot work: a keystore spans lines, and the diff cuts at the
 first and last differing line. Masking both sides the same way first keeps the diff meaningful.
 
@@ -121,6 +126,12 @@ if at least one of these holds on at least one side:
 3. Its value is an `@file:` reference, and the walk would replace the value if the content of the document
    stood there (as `EmbeddedDocuments.embed` puts it: XML as text, an `InternalDocument` as base64). So a
    document with a private key is found even if the other side lacks the property.
+4. Its value is empty, but the place itself is marked as secret, whatever a value there would be:
+   `type="Password"`, `type="KeyStore"`, `encrypted="true"`, an `InternalDocument` whose name is that of a key
+   file, a property below `xslt.sourceVariables`, a literal with `isPassword="true"`, the default of a variable of
+   type password. The walk skips an empty value, so without this rule a password that was sent empty and comes back
+   with another type, a harmless name and a plain value would be shown (plan-r3). Marks that need the value
+   (certificates) do not count here; marks by name hold on both sides anyway.
 
 The mask walks each side once to collect these paths, forms the union per file, and walks both sides
 again with these paths forced:
@@ -132,10 +143,10 @@ again with these paths forced:
 - A value that is a placeholder or an `@file:` reference already stays as it is; it is no secret.
 - A forced path applies to every occurrence of that path in the file.
 
-`SecretPaths` gets a second, package-private constructor with a predicate on path and value that the walk
-asks for every such place before its own rules. The collecting pass asks for rule 2, the masking pass for
-the union. The existing constructor passes a predicate that is always false, so export, import and
-fingerprints are unchanged.
+`SecretPaths` gets a second, package-private constructor with a predicate on path, value and "marked"
+(rule 4 holds for the place, whatever its value) that the walk asks for every such place before its own rules,
+also for an empty value. The collecting pass asks for rules 2 and 4, the masking pass for the union. The existing
+constructor passes a predicate that is always false, so export, import and fingerprints are unchanged.
 
 **Rationale**: the union is the spec's definition of a secret position: a place whose value an export
 replaces by a placeholder. A placeholder on one side is the proof that an export did so. Masking all
@@ -155,9 +166,25 @@ occurrences of a path can hide a little more than needed, never less.
   have replaced the sent value; otherwise the placeholder is the expected answer (US4 scenario 9).
 - *Masked copy*: a plain property whose sides differ only inside masked copies (for example another line
   break inside the copy, or the old and the new value of one position) gets a note of its own.
-- Together these notes give one rule: a property whose value differs is either visible in the line diff or
-  named by a note, except for the pair that cannot be compared. The table in data-model.md "Secret
-  position" lists every pair of states.
+- *Lines belong to it* (plan-r3): a differing line is not enough to name a property. `LineDiff` cuts the common
+  lines before and after the difference and prints no context, and `XmlNormalizer` keeps the line breaks of a
+  value, so the `name` on the first line of the property can be cut off. In a workflow file the name never
+  stands with the value: an assignment has it in `<to …>`, a default value in the `<Variable …>` around it. So
+  the mask adds a neutral note for each place whose own shown rendering differs between the sides, or that only
+  one side has, and that is one of:
+  - a `Property` whose own content has a line break on at least one side. Own content is what stands inside it
+    without the `Property` elements directly below it, which are places of their own; indentation does not count;
+  - an assignment (`copy`), compared by its `from` with everything in it (literal, stylesheet, variable);
+  - the `DefaultValue` of a `Variable`.
+
+  `VerifyReportMask` lists these places itself on the masked trees, because `SecretPaths` skips some of them
+  (demultiplexer structure, plain literals); the paths are built and normalized as `SecretPaths` does it. If a
+  path occurs more than once, the occurrences are paired in document order. The note needs no knowledge of the
+  lines that `LineDiff` prints. So it can also appear when the name is visible, which does no harm. A file that is
+  missing on one side needs no note, because all its lines are printed.
+- Together these notes give one rule: a property whose value differs is named, either on a line that differs or
+  by a note, except for the pair that cannot be compared. The table in data-model.md "Secret position" lists
+  every pair of states at a secret position.
 - *`@file:`* at a secret position: the reference stays visible, the document it names is left out on both sides and the
   report names its file. If the server shows the placeholder for such a reference, a note names the
   property and the document's file (spec-r3, finding 1).
@@ -165,6 +192,7 @@ occurrences of a path can hide a little more than needed, never less.
   sides of this file are left out. If it is a `module.xml`, the documents of that module are left out
   too, because it is not known which of them a secret position refers to. The same holds for a document
   that the `module.xml` of neither side refers to: nothing says whether its position is secret.
+- A document in a file of its own needs no note for its property: `EmbeddedDocuments` names the file after it.
 - *Equal document*: US4 scenario 10 wants the document named whenever the verification fails, also if it is
   equal on both sides. A `=== ` block for it would raise the number of files in the failure message, and a
   line in the list of differences would turn a successful import into a failure. So `ReportMask.secretDocuments`
@@ -172,6 +200,10 @@ occurrences of a path can hide a little more than needed, never less.
   `ImportService` adds their lines only where it writes the report (`:1444`).
 - `V81ImportArchives.redacted` returns the plain file when it cannot read it. That is right for a
   comparison and wrong for a report, so the mask does not use it.
+
+**Alternatives considered** for "lines belong to it": context lines in `LineDiff` – the conflict report and
+others use it too, and no fixed number of lines reaches the name of a long value; the application looks for the
+name in the printed lines – it would need XML knowledge (constitution V).
 
 ## D-9 Copies of a secret (FR-013)
 
@@ -197,7 +229,9 @@ other content too.
 escaped twice, hence the repetition.
 
 **Accepted residual risk**: a secret that occurs only in a file that cannot be read is unknown, so a
-copy of it in another file cannot be masked; copies in UTF-16 content are not found.
+copy of it in another file cannot be masked; copies in UTF-16 content are not found. Paths are never masked:
+if a secret equals a file name, a property name or the target variable of an assignment, that name stays
+readable in headings, notes and placeholders, because the report has to name the place (FR-008).
 
 ## D-10 Repository files in the same report
 
@@ -218,7 +252,7 @@ sentences of FR-010, so `DevelopmentToolsReferenceTest` is not touched.
 
 | Finding | Settled by |
 |---|---|
-| 1. `@file:` reference whose re-export shows the placeholder | stays a mismatch; the report names property and document (D-8, T015) |
+| 1. `@file:` reference whose re-export shows the placeholder | stays a mismatch; the report names property and document (D-8, T016) |
 | 2. US4 scenario 1 has no limit for short values | masked at the secret position whatever the length; copies elsewhere by FR-013 (D-9, T011, T013) |
 | 3. SC-003 lacks the `@file:` exception | the document's content is left out as FR-007 says; the property is still named (D-8) |
 | 4. how the eight characters are counted | on the unescaped value without white space (D-9, T012) |

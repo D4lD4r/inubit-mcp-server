@@ -51,7 +51,8 @@ A property path of a workflow or module file for which at least one side (D-7)
 
 - has a value that `SecretPaths` replaces, or
 - shows a `${secret:…}` placeholder, whatever the type and name of the property, or
-- has an `@file:` reference to a document whose content `SecretPaths` would replace at that place.
+- has an `@file:` reference to a document whose content `SecretPaths` would replace at that place, or
+- is empty, but marked as secret by its type or another mark (list in D-7 rule 4).
 
 A property without child elements is a secret position too if the other side has one below its path.
 States of the two sides at such a position, for the notes. "Replaced by itself" means that rule 1 of D-7
@@ -76,6 +77,10 @@ more than once, the occurrences are paired in document order; one without a part
 
 A property that is **not** at a secret position can hold masked copies (D-9). If its value differs between
 the sides and its shown value does not, it gets the note "masked copy".
+
+If the shown value of a property, an assignment or a variable default differs, and its name need not stand on a
+line that differs, it gets the note "lines belong to it" (D-8, contracts §3). This rule looks at the shown
+content only, so it holds at a secret position and elsewhere, with and without a masked copy in the value.
 
 ## `SecretCopies` (new, adapter) – D-9
 
