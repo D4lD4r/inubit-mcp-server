@@ -15,7 +15,7 @@ groups:
       libraries: false     # libraries, plug-ins, EDI rules, module keys
       settings: false      # threads, privileged share, DB tolerance, configuration, license, backup start options
       users: false         # users, groups, roles, imports, messages
-      runtimeData: false   # run-time data export, import, resume, delete, validate, list blocked
+      runtimeData: false   # run-time data export, resume, delete, list blocked
 ```
 
 - **Areas before their tool**: an area whose tool is not delivered yet is accepted and has no effect;

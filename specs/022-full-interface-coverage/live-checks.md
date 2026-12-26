@@ -65,6 +65,9 @@ the StartCLI client sees"), the two actions are not offered, their rows stay `pl
 card goes to the Product Engineer, because the spec would change. **L-22** no way found: the texts say so
 (US5 AS13). **L-23** unknown: the preview says that an existing archive may be overwritten.
 
+**IMC-64** (2026-12-26): L-10 is settled. The feature offers neither the validation nor the import, so step 4, step 7
+and the import of step 8 are not run again, also not in LS-8 on 9.0.
+
 ## LS-2 Objects (T079)
 
 Needs: throw-away workflows `L22_WF` (three versions, the middle one neither tagged nor active) and
