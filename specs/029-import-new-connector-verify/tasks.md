@@ -63,7 +63,7 @@ the server are restored (`rollback` `SUCCEEDED`); created ones are in `createdNo
   name, sent name, sent empty element, two elements in the re-export, element in `module.xml`, unreadable
   XML, a file missing on the sent or on the server side (`null`) → today's result; the three-argument
   `importedAs` still says "different" for O1.
-- [ ] T004 [US1] Tests first in `application/ImportNewModuleTest.java`, then
+- [X] T004 [US1] Tests first in `application/ImportNewModuleTest.java`, then
   `application/ImportService.java`: `Plan.newModules` (data-model.md `ImportService.Plan.newModules`),
   filled in `locked()` (`:515`) before sending per research D-3, empty in `activateLocked` and
   `restoreLocked`; `verify()` (`:1874`) uses `importedNewAs` for the files of a module in the map. Module

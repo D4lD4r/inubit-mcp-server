@@ -63,6 +63,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -516,8 +517,8 @@ public final class ImportService {
         List<String> notes = serverNotes(node, changes);
         notes.addAll(repositoryWarnings);
         return execute(call, node, new Plan(changes, archive, Optional.ofNullable(nodeState),
-            mode, mode, this::readOrNull, "import", scope.describe(), List.of(), notes), auditId,
-            fresh.rawExports(), account);
+            mode, mode, this::readOrNull, "import", scope.describe(), List.of(), notes,
+            newModules(changes)), auditId, fresh.rawExports(), account);
     }
 
     /**
@@ -690,8 +691,8 @@ public final class ImportService {
             mode(request.active()), mode(wasActive),
             path -> path.equals(file) ? intended : fresh.rendered().get(path),
             request.active() ? "activate" : "deactivate", subject, List.of(), List.of(
-                "INUBIT created a new version of " + name + " (" + change + ")")), auditId,
-            fresh.rawExports(), account);
+                "INUBIT created a new version of " + name + " (" + change + ")"), Map.of()),
+            auditId, fresh.rawExports(), account);
     }
 
     private static ImportPort.Mode mode(boolean active) {
@@ -866,8 +867,8 @@ public final class ImportService {
         return execute(call, node, new Plan(changes, archive, fresh.repository(),
             restoreMode(changes, before), restoreMode(changes, fresh.rendered()), before::get,
             "restore",
-            changes.scope().describe(), manifest.created(), List.of()), auditId, fresh.raw(),
-            account);
+            changes.scope().describe(), manifest.created(), List.of(), Map.of()), auditId,
+            fresh.raw(), account);
     }
 
     /**
@@ -1285,11 +1286,15 @@ public final class ImportService {
      * @param keep         artifacts created by an earlier call that stay (reported, never
      *                     removed)
      * @param notes        warnings of a successful call
+     * @param newModules   by name, the modules that are new in the workspace, each with the
+     *                     workflows of the import that use it (feature 029); empty unless the
+     *                     call is {@code import_artifacts}
      */
     private record Plan(ChangeSet changes, ImportArchivePort.Archive archive,
         Optional<RepositoryStep.NodeState> repository, ImportPort.Mode mode,
         ImportPort.Mode rollbackMode, Function<String, byte[]> expected, String verb,
-        String subject, List<String> keep, List<String> notes) {
+        String subject, List<String> keep, List<String> notes,
+        Map<String, Set<String>> newModules) {
     }
 
     /**
@@ -1805,10 +1810,7 @@ public final class ImportService {
         changes.modules().forEach(module -> available.add(module.name()));
         Set<String> missing = new TreeSet<>();
         for (ChangedArtifact workflow : changes.workflows()) {
-            d.inspector().workflow(d.root().resolve(workflow.paths().get(0))).nodes().stream()
-                .filter(n -> n.moduleType().equals("technical"))
-                .map(WorkflowGraph.Node::moduleName)
-                .filter(name -> !available.contains(name)).forEach(missing::add);
+            usedModules(workflow).filter(name -> !available.contains(name)).forEach(missing::add);
         }
         if (!missing.isEmpty()) {
             throw new ToolErrorException(ToolError.of(ErrorCode.PRECONDITION_FAILED,
@@ -1819,6 +1821,32 @@ public final class ImportService {
                 "Create the module in the workspace (it is imported with the workflow) or fix"
                     + " the reference").withNode(node));
         }
+    }
+
+    /** The names of the modules that the workspace file of {@code workflow} uses. */
+    private Stream<String> usedModules(ChangedArtifact workflow) {
+        return d.inspector().workflow(d.root().resolve(workflow.paths().get(0))).nodes().stream()
+            .filter(n -> n.moduleType().equals("technical"))
+            .map(WorkflowGraph.Node::moduleName);
+    }
+
+    /**
+     * The modules of {@code changes} that are new in the workspace, each with the workflows of
+     * the import, sent or identical on the node, that use it (feature 029, research D-3).
+     * Taken from the workspace before anything is sent, so the server has no say in it.
+     */
+    private Map<String, Set<String>> newModules(ChangeSet changes) {
+        Map<String, Set<String>> modulesByWorkflow = Stream.concat(changes.workflows().stream(),
+                changes.identical().stream()
+                    .filter(artifact -> artifact.ref().kind() == ArtifactRef.Kind.WORKFLOW))
+            .collect(Collectors.toMap(ChangedArtifact::name,
+                workflow -> usedModules(workflow).collect(Collectors.toSet())));
+        return changes.modules().stream()
+            .filter(module -> module.kind() != ChangedArtifact.Kind.MODIFIED)
+            .collect(Collectors.toUnmodifiableMap(ChangedArtifact::name,
+                module -> modulesByWorkflow.entrySet().stream()
+                    .filter(uses -> uses.getValue().contains(module.name()))
+                    .map(Map.Entry::getKey).collect(Collectors.toUnmodifiableSet())));
     }
 
     /**
@@ -1875,12 +1903,18 @@ public final class ImportService {
         ChangeSet changes = plan.changes();
         List<String> differences = new ArrayList<>();
         for (ChangedArtifact artifact : sentArtifacts(changes)) {
+            // by kind too: a workflow may have the name of a new module
+            Optional<Set<String>> usingWorkflows = artifact.ref().kind() == ArtifactRef.Kind.MODULE
+                ? Optional.ofNullable(plan.newModules().get(artifact.name())) : Optional.empty();
             Set<String> paths = new TreeSet<>(artifact.paths());
             paths.addAll(artifactFiles(rendered, artifact).keySet());
             for (String path : paths) {
                 byte[] expected = plan.expected().apply(path);
                 byte[] actual = rendered.get(path);
-                if (!d.archives().importedAs(path, expected, actual)) {
+                boolean imported = usingWorkflows
+                    .map(using -> d.archives().importedNewAs(path, expected, actual, using))
+                    .orElseGet(() -> d.archives().importedAs(path, expected, actual));
+                if (!imported) {
                     differences.add("=== " + path);
                     differences.add("--- intended: " + (expected == null ? "(missing)"
                         : expected.length + " bytes"));
