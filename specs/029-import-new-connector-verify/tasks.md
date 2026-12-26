@@ -82,7 +82,7 @@ the server are restored (`rollback` `SUCCEEDED`); created ones are in `createdNo
 
 **Goal**: O2 is accepted, O3 is proven (FR-002, FR-003). **Independent test**: quickstart V-3, V-4.
 
-- [ ] T005 [US2] FR-003 first: a test in `adapter/archive/v81/V81ImportArchivesTest.java` that a sent
+- [X] T005 [US2] FR-003 first: a test in `adapter/archive/v81/V81ImportArchivesTest.java` that a sent
   `KeyStore` value and its placeholder are equal for `importedNewAs`, run before any other change of this
   task; note the result in `specs/029-import-new-connector-verify/reviews/implementation.md`. Then tests
   first in `adapter/archive/v81/NewModuleRewriteTest.java` and `adapter/archive/v81/NewModuleRewrite.java`

@@ -3,16 +3,21 @@ package de.dadecker.inubit.mcp.adapter.archive.v81;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.dadecker.inubit.mcp.domain.model.GroupId;
+import de.dadecker.inubit.mcp.domain.port.ImportArchivePort;
 import de.dadecker.inubit.mcp.domain.port.ImportArchivePort.Archive;
 import de.dadecker.inubit.mcp.domain.port.ImportArchivePort.Artifact;
 import de.dadecker.inubit.mcp.domain.port.ImportArchivePort.Build;
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -569,6 +574,7 @@ class V81ImportArchivesTest {
         assertThat(archives.importedAs(path, bytes(sent), bytes(server.replace(
             "as2.example.test", "as2.example.org")))).isFalse();
     }
+
     // --- a new module (feature 029) ----------------------------------------------------------
 
     private static final String INDEX = "dev/o/modules/AS2 Connector/Module-0100/index.xml";
@@ -593,5 +599,34 @@ class V81ImportArchivesTest {
             bytes(INDEX_NAMED.replace("Module-0100", "Module-0101")), using)).isFalse();
         assertThat(archives.importedNewAs(INDEX, null, bytes(INDEX_NAMED), using)).isFalse();
         assertThat(archives.importedNewAs(INDEX, bytes(INDEX_SENT), null, using)).isFalse();
+    }
+
+    @Test
+    void theDefaultForNewModulesAcceptsNothingMoreThanImportedAs() {
+        ImportArchivePort port = (ImportArchivePort) Proxy.newProxyInstance(
+            ImportArchivePort.class.getClassLoader(), new Class<?>[] {ImportArchivePort.class},
+            (proxy, method, args) -> method.isDefault()
+                ? InvocationHandler.invokeDefault(proxy, method, args)
+                : archives.equivalent((String) args[0], (byte[]) args[1], (byte[]) args[2]));
+        Set<String> using = Set.of("Workflow-0001");
+
+        assertThat(port.importedNewAs(INDEX, bytes(INDEX_SENT), bytes(INDEX_SENT), using))
+            .isTrue();
+        assertThat(port.importedNewAs(INDEX, bytes(INDEX_SENT), bytes(INDEX_NAMED), using))
+            .isFalse();
+    }
+
+    @Test
+    void aSentKeyStoreAndItsPlaceholderAreEqualForANewModule() {
+        String path = "dev/o/modules/AS2 Connector/Module-0100/module.xml";
+        String keyStore = Base64.getEncoder()
+            .encodeToString(bytes(UUID.randomUUID().toString()));
+        String sent = "<Properties version=\"4.1\">"
+            + "<Property name=\"Mime.KeyStore\" type=\"KeyStore\">" + keyStore + "</Property>"
+            + "</Properties>";
+
+        assertThat(archives.importedNewAs(path, bytes(sent),
+            bytes(sent.replace(keyStore, "${secret:Mime.KeyStore}")), Set.of("Workflow-0001")))
+            .isTrue();
     }
 }

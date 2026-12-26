@@ -48,6 +48,8 @@ class ImportNewModuleTest {
         ImportHarness.NewConnector connector = harness.writeNewConnector(MODULE,
             keystoreWithLineBreaks);
         addNewWorkflowUsingTheModule();
+        assertThat(harness.read(connector.directory() + "/index.xml"))
+            .as("index entry to send").doesNotContain("<WorkflowName");
         harness.exportGroup().importApplied().exportGroup();
 
         harness.service().importArtifacts(harness.group("New connector"));
@@ -101,8 +103,6 @@ class ImportNewModuleTest {
 
         SortedMap<String, byte[]> server = rendered(harness.inubit.exportWorkflowGroup());
 
-        assertThat(harness.read(connector.directory() + "/index.xml"))
-            .as("sent index entry").doesNotContain("<WorkflowName");
         assertThat(workflowNames(root(server, connector.directory() + "/index.xml")))
             .containsExactly("Workflow-0100");
         assertThat(properties(root(server, connector.directory() + "/module.xml")))

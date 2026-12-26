@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -61,6 +62,13 @@ class NewModuleRewriteTest {
             "</Module>", "<WorkflowName>Workflow-0001</WorkflowName></Module>"), USING));
         cases.put("an added attribute on the element", new Files(INDEX, SENT,
             NAMED.replace("<WorkflowName>", "<WorkflowName other=\"x\">"), USING));
+        cases.put("a prefixed element", new Files(INDEX, SENT, NAMED
+            .replace("<WorkflowName>", "<x:WorkflowName xmlns:x=\"urn:x\">")
+            .replace("</WorkflowName>", "</x:WorkflowName>"), USING));
+        cases.put("an element in another namespace", new Files(INDEX, SENT,
+            NAMED.replace("<WorkflowName>", "<WorkflowName xmlns=\"urn:x\">"), USING));
+        cases.put("a password in index.xml",
+            new Files(INDEX, password(SENT_VALUE), encryptedPlaceholder("Password"), USING));
         cases.put("an element below the element", new Files(INDEX, SENT,
             NAMED.replace("</WorkflowName>", "<Other/></WorkflowName>"), USING));
         cases.put("the element in module.xml", new Files(MODULE, SENT, NAMED, USING));
@@ -75,5 +83,96 @@ class NewModuleRewriteTest {
                 .isSameAs(server);
         });
         assertThat(rewritten(INDEX, SENT, null, USING)).as("no re-exported file").isNull();
+    }
+
+    private static final String SENT_VALUE = UUID.randomUUID().toString();
+
+    private static String properties(String content) {
+        return "<Properties version=\"4.1\">" + content + "</Properties>";
+    }
+
+    private static String property(String attributes, String value) {
+        return "<Property " + attributes + ">" + value + "</Property>";
+    }
+
+    private static String password(String value) {
+        return properties(property("name=\"Password\" type=\"Password\"", value));
+    }
+
+    /** The re-export of a new password: the placeholder of {@code path} and the attribute. */
+    private static String encryptedPlaceholder(String path) {
+        return password("${secret:" + path + "}")
+            .replace("type=\"Password\"", "type=\"Password\" encrypted=\"true\"");
+    }
+
+    @Test
+    void theAttributeThatEncryptsANewPasswordIsRemovedFromTheReExport() {
+        assertThat(rewritten(MODULE, password(SENT_VALUE),
+            bytes(encryptedPlaceholder("Password")), Set.of()))
+            .isEqualTo(normalized(password("${secret:Password}")));
+    }
+
+    @Test
+    void theAttributeIsRemovedFromANestedPassword() {
+        String map = "name=\"Accounts\" type=\"Map\"";
+        String sent = properties(property(map,
+            property("name=\"Password\" type=\"Password\"", SENT_VALUE)));
+        String stored = sent.replace(SENT_VALUE, "${secret:Accounts/Password}");
+        String server = stored.replace("type=\"Password\"",
+            "type=\"Password\" encrypted=\"true\"");
+
+        assertThat(rewritten(MODULE, sent, bytes(server), Set.of()))
+            .isEqualTo(normalized(stored));
+    }
+
+    @Test
+    void anyOtherEncryptedPropertyComesBackUnchanged() {
+        record Files(String sent, String server) {
+        }
+        String sent = password(SENT_VALUE);
+        String server = encryptedPlaceholder("Password");
+        Map<String, Files> cases = new LinkedHashMap<>();
+        cases.put("sent empty", new Files(password(""), server));
+        cases.put("sent blank", new Files(password("  "), server));
+        cases.put("sent placeholder", new Files(password("${secret:Password}"), server));
+        cases.put("sent file reference", new Files(password("@file:Password.bin"), server));
+        cases.put("sent encrypted=false", new Files(
+            sent.replace("type=", "encrypted=\"false\" type="), server));
+        cases.put("another type", new Files(sent.replace("type=\"Password\"", "type=\"String\""),
+            server.replace("type=\"Password\"", "type=\"String\"")));
+        cases.put("encrypted=false in the re-export",
+            new Files(sent, server.replace("encrypted=\"true\"", "encrypted=\"false\"")));
+        cases.put("encrypted=TRUE in the re-export",
+            new Files(sent, server.replace("encrypted=\"true\"", "encrypted=\"TRUE\"")));
+        cases.put("the placeholder of another property",
+            new Files(sent, encryptedPlaceholder("Other")));
+        cases.put("the value as sent", new Files(sent,
+            server.replace("${secret:Password}", SENT_VALUE)));
+        cases.put("another name", new Files(sent.replace("\"Password\" type", "\"Other\" type"),
+            server));
+        cases.put("a shifted position", new Files(sent, server.replace("<Property ",
+            property("name=\"Url\"", "u") + "<Property ")));
+        cases.put("an element in another namespace", new Files(sent,
+            server.replace("<Property ", "<Property xmlns=\"urn:x\" ")));
+        cases.put("a namespace declaration", new Files(sent,
+            server.replace("<Property ", "<Property xmlns:x=\"urn:x\" ")));
+        cases.put("unreadable sent XML", new Files("<Properties>", server));
+
+        cases.forEach((name, files) -> {
+            byte[] reExport = bytes(files.server());
+            assertThat(rewritten(MODULE, files.sent(), reExport, USING)).as(name)
+                .isSameAs(reExport);
+        });
+        assertThat(rewritten(INDEX, sent, bytes(server), USING)).as("index.xml")
+            .isEqualTo(bytes(server));
+    }
+
+    @Test
+    void besideTheRemovedAttributeAFurtherOneStaysADifference() {
+        String server = encryptedPlaceholder("Password")
+            .replace("encrypted=\"true\"", "encrypted=\"true\" other=\"x\"");
+
+        assertThat(new V81ImportArchives().importedNewAs(MODULE, bytes(password(SENT_VALUE)),
+            bytes(server), USING)).isFalse();
     }
 }

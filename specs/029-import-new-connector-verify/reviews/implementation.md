@@ -13,3 +13,10 @@
 | **Total** | **11921** | 0 | 0 | 62 |
 
 - Python tests (`python3 -I -m unittest discover -s tools/tests`): 441, OK.
+
+## FR-003 (T005)
+
+- Test `V81ImportArchivesTest.aSentKeyStoreAndItsPlaceholderAreEqualForANewModule`, run before any production change of T005.
+- Command: `mvn -B -ntp -q test -Dtest='V81ImportArchivesTest' -Dsurefire.failIfNoSpecifiedTests=false` (Temurin 21).
+- Commit: 47e046a6 (T004) plus the new test, 2026-12-27.
+- Result: green (class: 24 run, 0 failures, 0 errors). FR-003 holds today; no production change for keystores (research D-4).
