@@ -1,16 +1,16 @@
-# Handoff — IMC-66 · Executing · 2026-12-26 23:32 · execution run 1
+# Handoff — IMC-66 · Executing · 2026-12-26 23:50 · execution run 1
 
 ## Status
-T001 running: baseline `mvn -B clean verify`, started 23:32, expected duration 15 to 30 minutes (other builds run on this machine).
+T001 done and approved. Last full build: baseline (green, 11921 tests).
 Branch `claude/029-imc-66-mandate-a` (worktree `.claude/worktrees/claude-029-imc-66-mandate-a`). Tasks T001–T010 in
 `specs/029-import-new-connector-verify/tasks.md`, plan in `plan.md` there, spec pin bf83171030665af11f017346071c34763fd6add1.
 Base: no predecessor (Requires: none); `main` at 70fccd39, source unchanged since the spec pin.
 
 ## Done since last handoff
-- Claim, plan comment, M3, touch set r1 (claimed).
+- T001 (1 round): Baseline build recorded.
 
 ## Next step
-Read the result of the baseline build, record it in `reviews/implementation.md` (T001), then T002.
+T002: test support in FakeInubit and ImportHarness.
 
 ## Open questions
 - None.

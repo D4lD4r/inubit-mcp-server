@@ -32,7 +32,7 @@ the server are restored (`rollback` `SUCCEEDED`); created ones are in `createdNo
 
 ## Phase 1: Setup (mandate A)
 
-- [ ] T001 Baseline: the build is green on the mandate branch; note commit and test count in
+- [X] T001 Baseline: the build is green on the mandate branch; note commit and test count in
   `specs/029-import-new-connector-verify/reviews/implementation.md` ("Baseline").
 
 ## Phase 2: Foundational test support (mandate A, blocks every story)
