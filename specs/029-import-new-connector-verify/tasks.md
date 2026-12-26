@@ -37,7 +37,7 @@ the server are restored (`rollback` `SUCCEEDED`); created ones are in `createdNo
 
 ## Phase 2: Foundational test support (mandate A, blocks every story)
 
-- [ ] T002 `application/FakeInubit.java`: on import, in the way the spec's Context observed it, (a) add
+- [X] T002 `application/FakeInubit.java`: on import, in the way the spec's Context observed it, (a) add
   `<WorkflowName>` to the index entry of a connector module that has none, naming the workflow of the
   group that uses it (sent, or on the server already), and (b) add `encrypted="true"` to a
   `type="Password"` property with a value. Both are switched on by a new field and off by default, so
