@@ -1,7 +1,7 @@
-# Handoff — IMC-66 · Executing · 2026-12-26 23:58 · execution run 1
+# Handoff — IMC-66 · Executing · 2026-12-27 00:01 · execution run 1
 
 ## Status
-T002 done and approved. Last full build: baseline (green, 11921 tests).
+T003 done and approved. Last full build: baseline (green, 11921 tests).
 Branch `claude/029-imc-66-mandate-a` (worktree `.claude/worktrees/claude-029-imc-66-mandate-a`). Tasks T001–T010 in
 `specs/029-import-new-connector-verify/tasks.md`, plan in `plan.md` there, spec pin bf83171030665af11f017346071c34763fd6add1.
 Base: no predecessor (Requires: none); `main` at 70fccd39, source unchanged since the spec pin.
@@ -9,9 +9,10 @@ Base: no predecessor (Requires: none); `main` at 70fccd39, source unchanged sinc
 ## Done since last handoff
 - T001 (1 round): Baseline build recorded.
 - T002 (1 round): Test support: server additions O1 and O2 in the fake, new connector modules in the harness. 3 minor findings, passed on to T004.
+- T003 (1 round): NewModuleRewrite for index.xml and importedNewAs in the port. 3 minor findings, passed on to T005.
 
 ## Next step
-T003: NewModuleRewrite for index.xml and importedNewAs.
+T004: the newModules gate in ImportService.
 
 ## Open questions
 - None.

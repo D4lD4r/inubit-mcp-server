@@ -55,7 +55,7 @@ the server are restored (`rollback` `SUCCEEDED`); created ones are in `createdNo
 
 **Goal**: O1 is accepted for new modules (FR-001). **Independent test**: quickstart V-2.
 
-- [ ] T003 [US1] Tests first in new `adapter/archive/v81/NewModuleRewriteTest.java` and in
+- [X] T003 [US1] Tests first in new `adapter/archive/v81/NewModuleRewriteTest.java` and in
   `adapter/archive/v81/V81ImportArchivesTest.java`, then `adapter/archive/v81/NewModuleRewrite.java` for
   `index.xml` (research D-1) and `domain/port/ImportArchivePort.java` `importedNewAs` with its default,
   overridden in `adapter/archive/v81/V81ImportArchives.java` (data-model.md "`ImportArchivePort`").

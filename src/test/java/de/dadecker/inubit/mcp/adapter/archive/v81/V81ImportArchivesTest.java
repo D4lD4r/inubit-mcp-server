@@ -569,4 +569,29 @@ class V81ImportArchivesTest {
         assertThat(archives.importedAs(path, bytes(sent), bytes(server.replace(
             "as2.example.test", "as2.example.org")))).isFalse();
     }
+    // --- a new module (feature 029) ----------------------------------------------------------
+
+    private static final String INDEX = "dev/o/modules/AS2 Connector/Module-0100/index.xml";
+    private static final String INDEX_SENT =
+        "<Module><ModuleName>Module-0100</ModuleName></Module>";
+    private static final String INDEX_NAMED = INDEX_SENT.replace("</Module>",
+        "<WorkflowName>Workflow-0001</WorkflowName></Module>");
+
+    @Test
+    void theAddedWorkflowNameOfANewModuleIsAccepted() {
+        assertThat(archives.importedNewAs(INDEX, bytes(INDEX_SENT), bytes(INDEX_NAMED),
+            Set.of("Workflow-0001"))).isTrue();
+        assertThat(archives.importedAs(INDEX, bytes(INDEX_SENT), bytes(INDEX_NAMED)))
+            .as("the comparison of any other file is unchanged").isFalse();
+    }
+
+    @Test
+    void besideTheAddedWorkflowNameADifferenceStaysOne() {
+        Set<String> using = Set.of("Workflow-0001");
+
+        assertThat(archives.importedNewAs(INDEX, bytes(INDEX_SENT),
+            bytes(INDEX_NAMED.replace("Module-0100", "Module-0101")), using)).isFalse();
+        assertThat(archives.importedNewAs(INDEX, null, bytes(INDEX_NAMED), using)).isFalse();
+        assertThat(archives.importedNewAs(INDEX, bytes(INDEX_SENT), null, using)).isFalse();
+    }
 }
