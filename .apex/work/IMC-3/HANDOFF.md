@@ -1,21 +1,24 @@
-# Handoff — IMC-3 · Executing · 2026-12-23 19:00 · live set LS-1 with the owner
+# Handoff — IMC-3 · Executing (flagged) · 2026-12-26 23:20 · resume run, handed over to the amendment run
 
 ## Status
-T067 to T069 done. LS-1 ran on an 8.1.17 development node; both `import` commands were left out by the owner. T070 onward waits for the answer to L-10 ([IMC-64](https://danieldecker.atlassian.net/browse/IMC-64)).
+T067 to T069 done. LS-1 ran on an 8.1.17 development node; both `import` commands were left out by the owner. [IMC-64](https://danieldecker.atlassian.net/browse/IMC-64) (L-10) is answered with option A. The answer changes the merged spec, so T070 onward waits for the spec amendment.
 Branch `claude/022-imc-3-mandate-a`, base `main` bb921c1f. Spec `specs/022-full-interface-coverage/spec.md` @ 4b4b97ac.
 Plan and tasks: `specs/022-full-interface-coverage/plan.md`, `tasks.md` T067–T074 (incl. T072a).
 
 ## Done since last handoff
-- T069: fixtures `admin-runtime-*`, answers in research.md "Live recording T069", recorder `RuntimeDataLiveTest`.
+- No code change. The answer to IMC-64 was read and recorded here; the amendment run is queued.
+- Before that, T069: fixtures `admin-runtime-*`, answers in research.md "Live recording T069", recorder `RuntimeDataLiveTest` (on this branch only, not on `main`).
 
 ## Next step
-[IMC-64](https://danieldecker.atlassian.net/browse/IMC-64) must be answered (L-10): `validateExport` reads the archive on the StartCLI computer, not on the INUBIT host; `import` is not recorded. After the answer: T070. Export, `listBlocked`, `resume` and `deleteBlocked` do not depend on it.
+Amendment run (decisions/0024): amend `spec.md` on a branch from `main`, then adapt `plan.md` and `tasks.md` T070–T074 and re-pin the mandate.
+Affected spec items: US5 introduction and Independent Test, US5 AS3 and AS4 (removed), US5 AS5, AS8 and AS13 (they refer to an import by this server), FR-016, FR-016a, FR-021 (refers to FR-016a), FR-023 and FR-024 (import outcome), the edge case "gets no answer in time", and the Background table, area D (`process validateExport`, `process import`).
+After the amendment is merged and the mandate is ready again: update this branch from `main`, post the claimed touch set, then T070.
 
 ## Open questions
-- [IMC-64](https://danieldecker.atlassian.net/browse/IMC-64) (Question, L-10): are `validate` and `import` offered, and where does the archive come from?
-- [IMC-63](https://danieldecker.atlassian.net/browse/IMC-63) (Owner action): recorded; the owner moves it to Done.
+- None open. [IMC-64](https://danieldecker.atlassian.net/browse/IMC-64) stays on Answered until the amendment review takes QC5. [IMC-63](https://danieldecker.atlassian.net/browse/IMC-63) is Done.
 
 ## Decisions received
+- 2026-12-23, owner on IMC-64: **A**. `validate` and `import` are left out, the operator runs both by hand. The server offers export, `listBlocked`, `resume` and `deleteBlocked`, also for an operation the operator imported by hand. Pending spec amendment; this note does not replace it.
 - 2026-12-23, owner in the chat: the import of LS-1 is left out, because the archive holds model and configuration data of the whole user group even with `--excludeModel`.
 
 ## Assumptions, risks, gotchas
