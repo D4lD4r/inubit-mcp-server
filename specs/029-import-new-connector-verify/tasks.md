@@ -90,7 +90,7 @@ the server are restored (`rollback` `SUCCEEDED`); created ones are in `createdNo
   placeholder, sent `@file:`, sent `encrypted="false"`, another `type`, `encrypted="false"` or `"TRUE"` in
   the re-export, a further attribute, the placeholder of another property → today's result; a password at
   a shifted position is not accepted; O1 rules do not apply to `module.xml` and the reverse.
-- [ ] T006 [US2] Tests in `application/ImportNewModuleTest.java` for US2, one each: sc. 1; sc. 2; sc. 3
+- [X] T006 [US2] Tests in `application/ImportNewModuleTest.java` for US2, one each: sc. 1; sc. 2; sc. 3
   (O1, O2 and O3 in one call, SC-001); sc. 4 (workspace files hold placeholders, `encrypted="true"` and
   `<WorkflowName>`; the history has no open change); sc. 5 with the workflow sent again and with the
   workflow identical and not sent, each for O1, O2 and O3 and without an export in between (FR-006);

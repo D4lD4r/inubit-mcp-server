@@ -1841,12 +1841,20 @@ public final class ImportService {
                     .filter(artifact -> artifact.ref().kind() == ArtifactRef.Kind.WORKFLOW))
             .collect(Collectors.toMap(ChangedArtifact::name,
                 workflow -> usedModules(workflow).collect(Collectors.toSet())));
-        return changes.modules().stream()
+        return newModules(changes.modules(), modulesByWorkflow);
+    }
+
+    /** The new ones of {@code modules} by name, each with the workflows that use that name. */
+    static Map<String, Set<String>> newModules(List<ChangedArtifact> modules,
+        Map<String, Set<String>> modulesByWorkflow) {
+        return modules.stream()
             .filter(module -> module.kind() != ChangedArtifact.Kind.MODIFIED)
             .collect(Collectors.toUnmodifiableMap(ChangedArtifact::name,
                 module -> modulesByWorkflow.entrySet().stream()
                     .filter(uses -> uses.getValue().contains(module.name()))
-                    .map(Map.Entry::getKey).collect(Collectors.toUnmodifiableSet())));
+                    .map(Map.Entry::getKey).collect(Collectors.toUnmodifiableSet()),
+                // use is told by name alone, so modules of one name have the same workflows
+                (first, second) -> first));
     }
 
     /**

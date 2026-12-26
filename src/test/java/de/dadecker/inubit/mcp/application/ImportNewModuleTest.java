@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.dadecker.inubit.mcp.adapter.archive.v81.ArchiveCodec;
 import de.dadecker.inubit.mcp.adapter.archive.v81.ArtifactFixtures;
 import de.dadecker.inubit.mcp.adapter.archive.v81.XmlTree;
+import de.dadecker.inubit.mcp.domain.model.ArtifactRef;
+import de.dadecker.inubit.mcp.domain.model.ChangedArtifact;
 import de.dadecker.inubit.mcp.domain.model.ErrorCode;
 import de.dadecker.inubit.mcp.domain.model.ImportScope;
 import de.dadecker.inubit.mcp.domain.model.SecretPlaceholder;
@@ -15,8 +17,10 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.SortedMap;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -118,8 +122,9 @@ class ImportNewModuleTest {
         ImportHarness.NewConnector connector = importWithNewWorkflow(true);
 
         assertThat(connector.keystore().lines().count()).isGreaterThan(1);
-        String sent = new String(ArtifactFixtures.entries(harness.inubit.imported.get(0)).get("module/module-0100.xml"),
-            StandardCharsets.UTF_8);
+        byte[] archived = ArtifactFixtures.entries(harness.inubit.imported.get(0))
+            .get("module/module-0100.xml");
+        String sent = new String(archived, StandardCharsets.UTF_8);
         assertThat(sent.contains(connector.keystore())).isTrue();
         assertThat(properties(root(rendered(harness.inubit.exportWorkflowGroup()),
             connector.directory() + "/module.xml")))
@@ -293,12 +298,201 @@ class ImportNewModuleTest {
             connector.directory() + "/index.xml"))).containsExactly("Workflow-0100");
     }
 
-    private ImportHarness.NewConnector writePlainConnector() {
+    // --- US2: the new passwords and keystores -------------------------------------------------
+
+    @Test
+    void aNewPasswordThatComesBackEncryptedIsVerified() {
         ImportHarness.NewConnector connector = harness.writeNewConnector(MODULE, false);
+        writeModule(connector, urlProperty(), passwordProperty(connector));
+        sendWorkflowName(connector, nameElement("Workflow-0100"));
+        addNewWorkflowUsingTheModule();
+        harness.exportGroup().importApplied().exportGroup();
+
+        assertVerified(run(harness.group("New connector")));
+
+        assertThat(properties(root(rendered(harness.inubit.exportWorkflowGroup()),
+            connector.directory() + "/module.xml")))
+            .containsEntry("Password", encryptedPassword());
+    }
+
+    @Test
+    void aNewKeystoreThatComesBackAsItsPlaceholderIsVerified() {
+        ImportHarness.NewConnector connector = harness.writeNewConnector(MODULE, true);
+        writeModule(connector, urlProperty(), keystoreProperty(connector));
+        sendWorkflowName(connector, nameElement("Workflow-0100"));
+        addNewWorkflowUsingTheModule();
+        harness.exportGroup().importApplied().exportGroup();
+
+        assertVerified(run(harness.group("New connector")));
+
+        assertThat(properties(root(rendered(harness.inubit.exportWorkflowGroup()),
+            connector.directory() + "/module.xml")))
+            .containsEntry("KeyStore", keystorePlaceholder());
+    }
+
+    @Test
+    void aNewConnectorWithAllThreeChangesVerifiesInOneCall() {
+        ImportHarness.NewConnector connector = harness.writeNewConnector(MODULE, true);
+        addNewWorkflowUsingTheModule();
+        harness.exportGroup().importApplied().exportGroup();
+
+        assertVerified(run(harness.group("New connector")));
+
+        assertThat(harness.inubit.imported).hasSize(1);
+        assertShowsAllThreeChanges(rendered(harness.inubit.exportWorkflowGroup()), connector,
+            "Workflow-0100");
+    }
+
+    @Test
+    void afterTheImportTheWorkspaceHoldsTheRenderingOfTheServer() {
+        ImportHarness.NewConnector connector = harness.writeNewConnector(MODULE, false);
+        addNewWorkflowUsingTheModule();
+        harness.exportGroup().importApplied().exportGroup();
+
+        assertVerified(run(harness.group("New connector")));
+
+        assertThat(workflowNames(workspaceRoot(connector.directory() + "/index.xml")))
+            .containsExactly("Workflow-0100");
+        assertThat(properties(workspaceRoot(connector.directory() + "/module.xml")))
+            .containsEntry("Password", encryptedPassword())
+            .containsEntry("KeyStore", keystorePlaceholder());
+        assertThat(harness.exports.history.status()).isEmpty();
+    }
+
+    @Test
+    void aRetryThatSendsTheWorkflowAgainVerifiesAllThreeChanges() {
+        ImportHarness.NewConnector connector = harness.writeNewConnector(MODULE, false);
+        harness.bind(harness.workflow("Workflow-0001"), "Module-0003", MODULE);
+        tamperTheUrlOfTheNextImport();
+        harness.exportGroup().importApplied().exportGroup().importApplied().exportGroup();
+        WriteOutcome failed = run(harness.group("New connector"));
+        assertVerifyMismatch(failed, connector.directory() + "/module.xml");
+        assertThat(failed.rollback()).contains(WriteOutcome.Rollback.SUCCEEDED);
+        assertThat(failed.createdNotRemoved()).containsExactly(MODULE);
+        harness.targetModules.add(MODULE);
+        harness.exportGroup().importApplied().exportGroup();
+
+        WriteOutcome outcome = run(harness.group("New connector"));
+
+        assertVerified(outcome);
+        assertThat(outcome.modified()).containsExactlyInAnyOrder("Workflow-0001", MODULE);
+        assertShowsAllThreeChanges(rendered(harness.inubit.exportWorkflowGroup()), connector,
+            "Workflow-0001");
+    }
+
+    @Test
+    void aRetryWithAnIdenticalWorkflowVerifiesAllThreeChanges() {
+        ImportHarness.NewConnector connector = harness.writeNewConnector(MODULE, false);
+        addNewWorkflowUsingTheModule();
+        tamperTheUrlOfTheNextImport();
+        harness.exportGroup().importApplied().exportGroup();
+        assertOnlyNewArtifactsFail(run(harness.group("New connector")), connector.directory()
+            + "/module.xml");
+        harness.targetModules.add(MODULE);
+        harness.exportGroup().importApplied().exportGroup();
+
+        WriteOutcome outcome = run(harness.group("New connector"));
+
+        assertVerified(outcome);
+        assertThat(outcome.modified()).containsExactly(MODULE);
+        assertThat(outcome.identical()).hasValue(List.of("Workflow-0100"));
+        assertShowsAllThreeChanges(rendered(harness.inubit.exportWorkflowGroup()), connector,
+            "Workflow-0100");
+    }
+
+    @Test
+    void anExportedModuleWhosePasswordComesBackEncryptedFails() {
+        ImportHarness.NewConnector secrets = harness.writeNewConnector(MODULE, false);
+        String directory = harness.moduleDirectory("Module-0003");
+        harness.edit(directory + "/module.xml", "</Properties>",
+            passwordProperty(secrets) + "</Properties>");
+        harness.edit(harness.workflow("Workflow-0001"), "xPos=\"120\"", "xPos=\"140\"");
+        harness.exportGroup().importApplied().exportGroup().importApplied().exportGroup();
+
+        WriteOutcome outcome = run(harness.group("Changed module"));
+
+        assertVerifyMismatch(outcome, directory + "/module.xml");
+        assertThat(outcome.rollback()).contains(WriteOutcome.Rollback.SUCCEEDED);
+        assertThat(outcome.createdNotRemoved()).isEmpty();
+    }
+
+    // --- two new modules of one name ----------------------------------------------------------
+
+    /**
+     * No call reaches this today, because two modules of one name are stored as the same archive
+     * file and are refused before anything is sent. The map is still built for them.
+     */
+    @Test
+    void newModulesOfOneNameShareOneEntry() {
+        List<ChangedArtifact> modules = Stream.of(ImportHarness.CONNECTOR_TYPE, "SOAP Connector")
+            .map(pluginType -> new ChangedArtifact(ArtifactRef.module(ImportHarness.DEV.group(),
+                "jdoe", pluginType, MODULE), ChangedArtifact.Kind.NEW, List.of(),
+                Optional.empty()))
+            .toList();
+
+        Map<String, Set<String>> newModules = ImportService.newModules(modules,
+            Map.of("Workflow-0100", Set.of(MODULE)));
+
+        assertThat(newModules).containsOnly(Map.entry(MODULE, Set.of("Workflow-0100")));
+    }
+
+    private void writeModule(ImportHarness.NewConnector connector, String... properties) {
         harness.write(connector.directory() + "/module.xml",
             "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Properties version=\"4.1\">\n"
-                + "  <Property name=\"Url\">https://partner.example.test/api</Property>\n"
-                + "</Properties>\n");
+                + String.join("", properties) + "</Properties>\n");
+    }
+
+    private static String urlProperty() {
+        return "  <Property name=\"Url\">https://partner.example.test/api</Property>\n";
+    }
+
+    private static String passwordProperty(ImportHarness.NewConnector connector) {
+        return "  <Property name=\"Password\" type=\"Password\">" + connector.password()
+            + "</Property>\n";
+    }
+
+    private static String keystoreProperty(ImportHarness.NewConnector connector) {
+        return "  <Property name=\"KeyStore\" type=\"KeyStore\">" + connector.keystore()
+            + "</Property>\n";
+    }
+
+    /** As {@link #properties} shows a password that the server encrypted. */
+    private static String encryptedPassword() {
+        return "encrypted=true type=Password | " + placeholder("Password");
+    }
+
+    /** As {@link #properties} shows a keystore that the server replaced. */
+    private static String keystorePlaceholder() {
+        return "type=KeyStore | " + placeholder("KeyStore");
+    }
+
+    private XmlTree.Element workspaceRoot(String path) {
+        return XmlTree.parse(harness.read(path).getBytes(StandardCharsets.UTF_8)).root();
+    }
+
+    private void tamperTheUrlOfTheNextImport() {
+        harness.inubit.tamperNextModuleImport = new String[] {"partner.example.test",
+            "other.example.test"};
+    }
+
+    private static void assertShowsAllThreeChanges(SortedMap<String, byte[]> server,
+        ImportHarness.NewConnector connector, String workflow) {
+        assertThat(workflowNames(root(server, connector.directory() + "/index.xml")))
+            .containsExactly(workflow);
+        assertThat(properties(root(server, connector.directory() + "/module.xml")))
+            .containsEntry("Password", encryptedPassword())
+            .containsEntry("KeyStore", keystorePlaceholder());
+    }
+
+    private static void assertVerified(WriteOutcome outcome) {
+        assertThat(outcome.failure()).isEmpty();
+        assertThat(outcome.outcome()).isEqualTo(WriteOutcome.Outcome.EXECUTED);
+        assertThat(outcome.rollback()).isEmpty();
+    }
+
+    private ImportHarness.NewConnector writePlainConnector() {
+        ImportHarness.NewConnector connector = harness.writeNewConnector(MODULE, false);
+        writeModule(connector, urlProperty());
         return connector;
     }
 

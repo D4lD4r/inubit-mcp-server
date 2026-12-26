@@ -12,9 +12,9 @@ import java.util.Set;
 
 /**
  * What an import adds to a module that is new in the workspace (feature 029, research D-1,
- * observed on 8.1.17): a connector module sent without `WorkflowName` in its index entry
+ * observed on 8.1.17): a connector module sent without {@code WorkflowName} in its index entry
  * comes back with the name of the workflow that uses it, and a password sent in plain text comes
- * back encrypted, as its placeholder with `encrypted="true"`. Only for the verification of an
+ * back encrypted, as its placeholder with {@code encrypted="true"}. Only for the verification of an
  * import ({@link V81ImportArchives}); every other difference stays one.
  */
 final class NewModuleRewrite {

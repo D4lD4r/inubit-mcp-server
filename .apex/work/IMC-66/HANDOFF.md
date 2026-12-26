@@ -1,7 +1,7 @@
-# Handoff — IMC-66 · Executing · 2026-12-27 00:17 · execution run 1
+# Handoff — IMC-66 · Executing · 2026-12-27 00:22 · execution run 1
 
 ## Status
-T005 done and approved. Last full build: baseline (green, 11921 tests).
+T006 done and approved. Last full build: baseline (green, 11921 tests).
 Branch `claude/029-imc-66-mandate-a` (worktree `.claude/worktrees/claude-029-imc-66-mandate-a`). Tasks T001–T010 in
 `specs/029-import-new-connector-verify/tasks.md`, plan in `plan.md` there, spec pin bf83171030665af11f017346071c34763fd6add1.
 Base: no predecessor (Requires: none); `main` at 70fccd39, source unchanged since the spec pin.
@@ -12,9 +12,10 @@ Base: no predecessor (Requires: none); `main` at 70fccd39, source unchanged sinc
 - T003 (1 round): NewModuleRewrite for index.xml and importedNewAs in the port. 3 minor findings, passed on to T005.
 - T004 (1 round): newModules gate in ImportService: import_artifacts accepts the added workflow name. 2 minor findings, passed on to T006.
 - T005 (1 round): NewModuleRewrite accepts encrypted="true" of new passwords; keystore case holds without a change. 2 minor findings, passed on to T006.
+- T006 (1 round): US2 scenarios; merge function for new modules of one name in ImportService (follow-up of review T004-r1). 3 minor findings, two passed on to T007. The merge function is defensive: an import with two new modules of one name is refused earlier.
 
 ## Next step
-T006: US2 scenarios in ImportNewModuleTest.
+T007: US3 mismatches and the mutation check of NewModuleRewrite.
 
 ## Open questions
 - None.

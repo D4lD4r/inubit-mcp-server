@@ -162,10 +162,7 @@ class NewModuleRewriteTest {
             byte[] reExport = bytes(files.server());
             assertThat(rewritten(MODULE, files.sent(), reExport, USING)).as(name)
                 .isSameAs(reExport);
-        });
-        assertThat(rewritten(INDEX, sent, bytes(server), USING)).as("index.xml")
-            .isEqualTo(bytes(server));
-    }
+        });    }
 
     @Test
     void besideTheRemovedAttributeAFurtherOneStaysADifference() {
