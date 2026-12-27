@@ -24,7 +24,7 @@ the check fails.
 | `find_processes` (extended) | US3 | read | readOnly (unchanged) | one user-defined Queue Manager column (`ps -u`, D-21) |
 | `operate_server` | US4 | write | destructive | maintenance, readiness, trace, midnight task, deleting processes in error |
 | `manage_tags` | US4 | write | destructive | active tag of a user, tag removal/deletion in a group or path |
-| `transfer_runtime_data` | US5 | write + reads | destructive | export, validate, import, list, resume, delete blocked |
+| `transfer_runtime_data` | US5 | write + reads | destructive | export, list, resume, delete blocked (no validation or import, IMC-64) |
 | `administer_objects` | US6 | write | destructive | objects area and libraries area |
 | `change_server_settings` | US6 | write | destructive | settings area |
 | `administer_users` | US7 | write | destructive | users area |
@@ -105,8 +105,8 @@ action (some 60 enum values, `list_nodes` would become unreadable).
 
 ## D-3 The run-time data export is a change (FR-016a, spec "Planning")
 
-**Decision**: `process export` runs under FR-014/FR-015 with the run-time data opt-in, like the
-import. The preview names the filter, the number of processes the filter matches as far as
+**Decision**: `process export` runs under FR-014/FR-015 with the run-time data opt-in.
+The preview names the filter, the number of processes the filter matches as far as
 the server can count them (see L-9), and the sentence that the matching processes stay blocked on
 the source until `resume` or `deleteBlocked`.
 
@@ -116,31 +116,38 @@ executed. FR-016a said that a change of the source makes the export a write.
 **Alternatives**: keeping it a read with only the opt-in would let an agent stop processes on
 production without the write enablement.
 
-## D-4 Run-time data archives stay on the INUBIT hosts
+## D-4 Run-time data archives do not pass through this server
 
-**Decision** (revised 2026-12-22): export, validation and import take a file name
+**Decision** (revised 2026-12-22, amended 2026-12-26 by IMC-64): the export takes a file name
 (`^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.zip$`), never a path, and send exactly that name. INUBIT writes the
 archive to `<install>/ibis_root/ibis_data/backup` of the server it runs on. The result of an export
 names the host and the path from INUBIT's answer (`The export file is located at: …`) and the operation
 id.
 
-The vendor page documents the bare name for the export only. For the import it says "the archive is
-available via path", which can also mean a path the StartCLI client sees. L-10 settles it. If a bare
-name is not read from the backup folder of the server, `import` and `validate` are not offered and a
-Question card is raised, because spec US5 would change.
+`validate` and `import` are not offered. The vendor page documents the bare name for the export only. LS-1
+(T069, L-10) showed on 8.1.17 that `validateExport` reads the archive on the StartCLI computer. `import` was
+not run, because the archive also holds workflows, tags, users and configuration, and it is not known whether an
+import writes them back. The owner decided (IMC-64, option A) that the operator runs both by hand; their
+coverage rows are excluded on 8.1 and 9.0. `listBlocked`, `resume` and `deleteBlocked` also take the operation
+id of such an import.
 
 **Rationale**: a path from the caller would reach a command line on the INUBIT host; the archive never
 passes through the MCP machine.
 
 **Alternatives**: remembering the absolute path of an earlier export (dropped: it helps only the
 validation on the source, and is lost at a restart); copying the archive through the server (no
-documented download); an upload folder for the archive (FR-016a).
+documented download); reading the archive from a local upload folder (IMC-64, option B: it needs a live check of the
+import on a server that can be restored completely; possible later as a mandate of its own); no run-time data
+transfer at all (IMC-64, option C).
 
 ## D-5 Run-time data export filter grammar (FR-020)
 
 **Decision** (revised 2026-12-22): `conditions` is required: a list of 1–10 entries `{column, equals}` or
 `{column, in[]}`. An export without a condition is refused before any call (US5 AS11). `excludeModel` is
-a required boolean without a default (AS12).
+a required boolean without a default (AS12). LS-1 (T069) showed on 8.1.17 that an archive written with
+`--excludeModel` still holds workflows, tags, user and configuration data, so the preview says so and calls the
+archive confidential, with and without the option (IMC-69, option A). Not chosen: no `--excludeModel` at all
+(option B); the old statement that the archive holds no model data (option C).
 
 - `column` must match `^[A-Za-z][A-Za-z0-9_]{0,63}$`.
 - A value must match `^[A-Za-z0-9]{1,200}$`: the vendor allows only letters and digits in a filter
@@ -394,7 +401,7 @@ order of `WriteGuard`. Step 4 takes the area from `ActionSpec`. Step 5 passes th
 `Area` = `OPERATION` (US4, no opt-in), `OBJECTS`, `LIBRARIES`, `SETTINGS`, `USERS`,
 `RUNTIME_DATA`. Every refusal is audited as `REFUSED`.
 
-The run-time data reads (`listBlocked`, `validateExport`) use `RuntimeReadGuard`: the opt-in plus
+The run-time data read (`listBlocked`) uses `RuntimeReadGuard`: the opt-in plus
 steps 1, 5 and 6, no write enablement, audited.
 
 **Rationale**: the same order as the existing write tools, so `WriteRaceToolsTest` and the
@@ -1060,13 +1067,13 @@ error text stays a plain `UNEXPECTED_RESPONSE` and gives `UNKNOWN`, because INUB
 failed. No new error code is needed.
 
 After `UNKNOWN` the state is read again where a read exists. The result names that read, or says that there
-is none. The server never sends the change again. For a run-time data export or import the text of US5 AS13
+is none. The server never sends the change again. For a run-time data export the text of US5 AS13
 applies, with the way to find the operation id that L-22 showed.
 
 `operate_server` and `manage_tags` keep `FAILED` as today (the edge case names US5 to US7; SC-009).
 
 **Alternatives**: keeping `FAILED` with a warning text (an agent acts on the outcome field and would
-repeat the call; a repeated import loads the processes twice).
+repeat the call before the state is clarified).
 
 ## D-30 Refused configuration settings (FR-019)
 

@@ -248,6 +248,84 @@ class ConflictDetectorTest {
             .isNotEqualTo(first);
     }
 
+    // --- an export that confirms a local change as the server state --------------------------
+
+    private static final String SERVER_BEFORE = "xPos=\"520\" yPos=\"130\"";
+    private static final String SERVER_AFTER = "xPos=\"530\" yPos=\"130\"";
+
+    /** The edit of Workflow-0001 is recorded locally, the server has it too, then an export. */
+    private WorkspaceService.ExportResult exportThatConfirmsTheLocalEdit() throws IOException {
+        editWorkflow("Workflow-0001", SERVER_BEFORE, SERVER_AFTER);
+        harness.artifacts.exports.put("GRP-01", serverChanged(SERVER_BEFORE, SERVER_AFTER));
+        return harness.service().export(diagramGroups(OWNER, "GRP-01"));
+    }
+
+    private ChangeSet addWorkflow(String name) throws IOException {
+        Files.writeString(root.resolve(workflow(name)), Files.readString(root.resolve(
+            workflow("Workflow-0001"))).replace("Workflow-0001", name));
+        harness.history.commitAll("local changes: 1 files");
+        return new ChangeSetBuilder(root, harness.history, new WorkspaceInspector(),
+            new V81ReleaseArchives()).build(ImportScope.diagramGroup(GROUP, OWNER, "GRP-01"));
+    }
+
+    @Test
+    void aLocalChangeThatAnExportFoundOnTheServerIsNoConflictForAnotherWorkflow()
+        throws IOException {
+        exportThatConfirmsTheLocalEdit();
+        ChangeSet changes = addWorkflow("Workflow-0100");
+
+        ChangeSet compared = detector().detect(DEV, changes, UUID.randomUUID()).changes();
+
+        assertThat(compared.created()).containsExactly("Workflow-0100");
+        assertThat(compared.modified()).isEmpty();
+    }
+
+    @Test
+    void anEditAfterTheConfirmingExportStartsFromTheConfirmedState() throws IOException {
+        exportThatConfirmsTheLocalEdit();
+        ChangeSet changes = editWorkflow("Workflow-0001", SERVER_AFTER,
+            "xPos=\"540\" yPos=\"130\"");
+
+        ChangeSet compared = detector().detect(DEV, changes, UUID.randomUUID()).changes();
+
+        assertThat(compared.modified()).containsExactly("Workflow-0001");
+    }
+
+    @Test
+    void aChangeOnTheServerAfterTheConfirmingExportIsAConflict() throws IOException {
+        exportThatConfirmsTheLocalEdit();
+        String confirming = harness.git("rev-parse", "HEAD").strip();
+        ChangeSet changes = addWorkflow("Workflow-0100");
+        // also a colleague's return to the state before the local edit
+        for (String colleague : List.of(SERVER_BEFORE, "xPos=\"550\" yPos=\"130\"")) {
+            harness.artifacts.exports.put("GRP-01", colleague.equals(SERVER_BEFORE)
+                ? ArtifactFixtures.bytes("grp-a.zip") : serverChanged(SERVER_BEFORE, colleague));
+            UUID auditId = UUID.randomUUID();
+
+            assertThatThrownBy(() -> detector().detect(DEV, changes, auditId))
+                .isInstanceOfSatisfying(ToolErrorException.class, e -> {
+                    assertThat(e.error().code()).isEqualTo(ErrorCode.CONFLICT);
+                    assertThat(e.error().message()).contains("Workflow-0001");
+                });
+            assertThat(Files.readString(root.resolve(".reports/conflict-" + auditId + ".diff")))
+                .contains("workspace base " + confirming.substring(0, 12));
+        }
+    }
+
+    @Test
+    void aLocalChangeNoExportHasSeenOnTheServerConfirmsNothing() throws IOException {
+        // the edit is recorded after the export: the server's old state stays the base
+        exportThatConfirmsTheLocalEdit();
+        ChangeSet changes = editWorkflow("Workflow-0001", SERVER_AFTER,
+            "xPos=\"540\" yPos=\"130\"");
+        harness.artifacts.exports.put("GRP-01", serverChanged(SERVER_BEFORE,
+            "xPos=\"540\" yPos=\"130\""));
+
+        assertThatThrownBy(() -> detector().detect(DEV, changes, UUID.randomUUID()))
+            .isInstanceOfSatisfying(ToolErrorException.class, e -> assertThat(e.error().code())
+                .isEqualTo(ErrorCode.CONFLICT));
+    }
+
     @Test
     void theDifferenceReportNamesDifferencesThatAreNotVisible() {
         // 0.4.2: "@@ line 16 @@" alone did not say that only the final line break differed

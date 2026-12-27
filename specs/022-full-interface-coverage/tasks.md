@@ -1106,12 +1106,13 @@ enabled, executes only with the code and leaves audit records (US4 AS1–AS14).
 
 ## Phase 7: User Story 5 – Transfer and repair run-time data (P3) — mandate A
 
-**Goal**: `transfer_runtime_data` exports (a change), validates, imports, lists, resumes and
-deletes blocked processes; the archives stay on the INUBIT hosts (US5, FR-016a).
+**Goal**: `transfer_runtime_data` exports (a change) and lists, resumes and deletes blocked processes,
+also those of an import the operator ran by hand. It does not validate or import an archive (US5, FR-016a,
+IMC-64).
 
 **Independent test**: with a fake StartCLI, an export names the archive and returns the operation id
-and the host; an import names an archive of the backup folder and returns the operation id; every
-change needs the confirmation (US5 AS1–AS13).
+and the host; the blocked processes of an operation id are listed, resumed and deleted; every change
+needs the confirmation (US5 AS1, AS2, AS5–AS13).
 
 - [X] T067 [US5] `administration` configuration (D-9, `contracts/configuration-delta.md`):
   - `config/AdministrationConfig.java` with the five areas, on `config/GroupConfig.java` only;
@@ -1147,16 +1148,14 @@ change needs the confirmation (US5 AS1–AS13).
     `ExportCondition.column`, `ExportCondition.equals`, `ExportCondition.in` and
     `ExportFilter.conditions`; `render()` gives `c=v AND c in (a, b)`;
   - `adapter/cli/CliCommand.java`: `process export <fileName> [--excludeModel] --filterExpression
-    '<rendered>'`, `import <fileName>`, `validateExport <fileName>`,
-    `listBlocked|resume|deleteBlocked <uuid>`; an export without `--filterExpression` cannot be
-    built; `--filterProcessIds` and `inFile` are never admitted.
+    '<rendered>'`, `listBlocked|resume|deleteBlocked <uuid>`; an export without `--filterExpression`
+    cannot be built; `import`, `validateExport`, `--filterProcessIds` and `inFile` are never admitted.
   - Failing tests first: `ExportFilterTest` (each rejected character, limits, rendering),
-    `CliCommandTest`.
+    `CliCommandTest` (also `process import` and `process validateExport` → refused).
 - [ ] T071 [US5] Adapter and port:
-  - `adapter/cli/admin/CliRuntimeTransferRunner.java` (export and import bounded by
-    `cliExportTimeout`) with `RuntimeExportAnswerParser`, `RuntimeImportAnswerParser`,
-    `BlockedListParser`, `ValidateExportParser` per data-model.md `RuntimeExport.operationId`,
-    `RuntimeExport.archivePath`, `RuntimeImport.operationId`, `ArchiveValidation.problems`; an answer
+  - `adapter/cli/admin/CliRuntimeTransferRunner.java` (export bounded by
+    `cliExportTimeout`) with `RuntimeExportAnswerParser` and `BlockedListParser` per data-model.md
+    `RuntimeExport.operationId` and `RuntimeExport.archivePath`; an export answer
     without a readable operation id is a result of its own, not a parse error;
   - `domain/port/RuntimeTransferPort.java`, `adapter/V81RuntimeTransferAdapter.java`, port recipe;
     capability recipe with
@@ -1165,42 +1164,45 @@ change needs the confirmation (US5 AS1–AS13).
     check.
 - [ ] T072 [US5] Reads: `application/RuntimeReadGuard.java` and the read half of
   `application/RuntimeTransferService.java`:
-  - `validate` and `listBlocked` need the `runtimeData` opt-in, not the write enablement, and are
-    audited (FR-016a); if L-10 showed that the validation changes the server, it goes through
-    `ChangeGuard` instead;
-  - an archive INUBIT does not find is an error naming the file and the host (AS4);
+  - `listBlocked` needs the `runtimeData` opt-in, not the write enablement, and is audited (FR-016a); it
+    takes the id of an export or of an import run by hand (AS5);
   - an unknown id or an empty list gives "this server reports no blocked processes for that id"
     (AS10).
-  - Failing tests first: `RuntimeReadGuardTest`, `RuntimeTransferReadTest` (AS3, AS5, AS10; without
+  - Test double of the port for T072 and T072a: `application/FakeRuntimeTransfer.java`.
+  - Failing tests first: `RuntimeReadGuardTest`, `RuntimeTransferReadTest` (AS5, AS10; without
     the opt-in refused; without write enablement allowed).
 - [ ] T072a [US5] Changes: the change half of `application/RuntimeTransferService.java`, through
   `ChangeGuard` with `Area.RUNTIME_DATA`, always with a server code:
   - `export`: `conditions` missing or empty → refused with the reason of AS11; `excludeModel`
     missing → refused as incomplete (AS12); both before any call to INUBIT;
-  - the export preview: conditions, count or "unknown" (L-9), blocking sentence, model data, existing
-    archive name (L-23), lost-answer text (AS1, AS12, AS13); the confirmation is bound to file name,
+  - the export preview: conditions, count or "unknown" (L-9), blocking sentence, existing
+    archive name (L-23), lost-answer text (AS1, AS13), and for both values of `excludeModel` the sentence that the
+    archive can hold workflows, tags, user and configuration data of the whole user group and must be treated as
+    confidential; with `excludeModel` also that INUBIT is asked to leave model data out, that the archive can hold the
+    data named above all the same, and that the target needs the matching diagrams and modules (AS12, IMC-69). No text
+    says that the archive holds no model data; the confirmation is bound to file name,
     conditions and `excludeModel`, and to the count where it is known (FR-017);
-  - the import preview: file, server, blocked until resumed, file not visible, lost-answer text
-    (AS4, AS13);
   - `resume` and `deleteBlocked`: number and up to 50 ids, re-read before sending, more than 10,000
     → count only; the warnings about the other system (AS6–AS9); nothing blocked →
     `NOTHING_TO_DO` (AS10);
-  - the answer `Response.Completed` with `runtimeExport` or `runtimeImport` beside `result` (data-model.md
+  - the answer `Response.Completed` with `runtimeExport` beside `result` for `export` (data-model.md
     "RuntimeTransfer results"); `ChangeResult` is not changed;
   - a lost answer or an unreadable id → `UNKNOWN` with the text of AS13 in result and audit; never
     sent again; a known operation id is in the audit record (FR-023);
-  - lock keys `node|RUNTIME_DATA|<operationId>`, `…|export:<fileName>`, `…|import:<fileName>`.
-  - Failing tests first: `RuntimeTransferServiceTest` (one test per scenario AS1, AS2, AS4,
-    AS6–AS13; the two fields for `EXECUTED`, `UNKNOWN` and `FAILED`; changed blocked set → `CONFLICT`; second call on the same key →
+  - lock keys `node|RUNTIME_DATA|<operationId>`, `…|export:<fileName>`.
+  - Failing tests first: `RuntimeTransferServiceTest` (one test per scenario AS1, AS2,
+    AS6–AS13; for AS12 the preview texts with and without `excludeModel`; `runtimeExport` for `EXECUTED`, `UNKNOWN` and `FAILED`; changed blocked set → `CONFLICT`; second call on the same key →
     `PRECONDITION_FAILED`).
 - [ ] T073 [US5] Tool `mcp/tools/TransferRuntimeDataTool.java`, tool recipe; announced when some group
-  has `administration.runtimeData`. The description names the order of steps, that the archive stays on
-  the INUBIT hosts, the behaviour for an existing archive name and the way to find a lost id.
+  has `administration.runtimeData`. The description names the order of steps, that this server does not
+  move, validate or import the archive and the operator does it by hand, the behaviour for an existing archive name and the way to find a lost id.
   - Failing tests first: `TransferRuntimeDataToolTest` (also the output schema: preview, change result with and without
-    `runtimeExport` or `runtimeImport`, `validation`, `page`), the tests of the tool recipe,
+    `runtimeExport`, `page`; the actions `validate` and `import` do not exist), the tests of the tool recipe,
     `security/RuntimeTransferSecretLeakTest`.
 - [ ] T074 [US5] Delivery recipe for US5: `adapter/RuntimeTransferV81ContractTest.java`; `docs/setup.md`
-  (`administration.runtimeData`); `delivered-stories` + US5. Then open the PR.
+  (`administration.runtimeData`: without the import and the validation, one read); the coverage rows
+  `process validateExport` and `process import` → `excluded` on 8.1 and 9.0, each with its reason (spec
+  Background, IMC-64); `delivered-stories` + US5. Then open the PR.
 
 ## Phase 8: User Story 6 – Administer objects, libraries and settings (P3) — mandates B to E
 

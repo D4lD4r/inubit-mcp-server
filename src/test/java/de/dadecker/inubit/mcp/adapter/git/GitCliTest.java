@@ -491,6 +491,62 @@ class GitCliTest {
     }
 
     @Test
+    void anEntryThatConfirmsALocalChangeIsItsServerState() throws IOException {
+        git.init();
+        write("dev/OWNERS/m/a b ü.xml", "a1");
+        write("dev/OWNERS/m/other.xml", "o1");
+        String first = full(commit("export dev/node1: G (2 files)", DEV_STATE));
+        write("dev/OWNERS/m/a b ü.xml", "a2");
+        write("dev/OWNERS/m/other.xml", "o2");
+        commit("local changes: 2 files", Map.of());
+
+        HistoryEntry entry = git.commitAll("export dev/node1: G (0 files)", DEV_STATE,
+            List.of("dev/OWNERS/m/a b ü.xml")).orElseThrow();
+
+        String confirming = full(entry.commit());
+        assertThat(entry.changes()).isEmpty();
+        assertThat(git.lastServerState(DEV, "dev/OWNERS/m/a b ü.xml")).contains(confirming);
+        assertThat(git.lastServerState(DEV, "dev/OWNERS/m")).contains(confirming);
+        assertThat(git.lastServerState(DEV, "dev/OWNERS/m/other.xml")).contains(first);
+        assertThat(git.lastServerState(DEV, "dev/OWNERS/m/a b")).as("no prefix").isEmpty();
+        assertThat(git.localChanges(DEV, "dev/OWNERS")).containsExactly(
+            new VersionHistoryPort.LocalChange("dev/OWNERS/m/other.xml", Kind.MODIFIED,
+                Optional.of(first)));
+
+        write("dev/OWNERS/m/a b ü.xml", "a3");
+        commit("local changes: 1 files", Map.of());
+
+        assertThat(git.localChanges(DEV, "dev/OWNERS/m/a b ü.xml")).containsExactly(
+            new VersionHistoryPort.LocalChange("dev/OWNERS/m/a b ü.xml", Kind.MODIFIED,
+                Optional.of(confirming)));
+    }
+
+    @Test
+    void onlyAServerStateOfTheGroupConfirmsAFile() throws IOException {
+        git.init();
+        write("dev/a.xml", "a1");
+        String first = full(commit("export dev/node1: G (1 files)", DEV_STATE));
+        write("dev/a.xml", "a2");
+        commit("local changes: 1 files", Map.of());
+
+        git.commitAll("local changes: 0 files", Map.of(), List.of("dev/a.xml"));
+        git.commitAll("export test/node1: G (0 files)", Map.of("Server-State", "test"),
+            List.of("dev/a.xml"));
+
+        assertThat(git.lastServerState(DEV, "dev/a.xml")).contains(first);
+        assertThat(git.localChanges(DEV, "dev")).hasSize(1);
+    }
+
+    @Test
+    void aConfirmedPathCannotForgeATrailerOrLeaveTheWorkspace() {
+        git.init();
+        for (String path : List.of("dev/a\nServer-State: test", "dev/a\u001db", "../a", "")) {
+            assertThatIllegalArgumentException().as(path).isThrownBy(() -> git.commitAll(
+                "export dev/node1: G", DEV_STATE, List.of(path)));
+        }
+    }
+
+    @Test
     void withoutAnyTrailerTheLastExportOfTheGroupIsTheServerState()
         throws IOException, InterruptedException {
         // research D-25 (H3): histories of feature 003 have no trailer yet

@@ -29,7 +29,7 @@ PR #142). This revision changes the plan for the open work only. What is new:
   elements (D-23); rules for `rename.name`, the tolerance values (L-34) and `recipients`; recipes and touch sets
   completed from the file list of the US4 delivery (c98bd7e3); T103 split per story.
 - **Plan review r9** (extra round granted by IMC-59): `changeConfiguration` refuses the settings that have an action of
-  their own (D-30); the export and import results stand beside `ChangeResult`, which is not changed (data-model.md);
+  their own (D-30); the export result stands beside `ChangeResult`, which is not changed (data-model.md);
   T095 comes before T094; T100 and T102a name port, runner and parser; touch sets G, H and I completed.
 - **Plan review r10** (extra round granted by IMC-60): the fix for sessions with exit code 1 moves from mandate F to E
   (T087a, D-31); LS-7 records every message command in the form it is sent in, with the new check L-35 (D-20, D-33); a
@@ -41,6 +41,13 @@ PR #142). This revision changes the plan for the open work only. What is new:
 - **Plan review r12**: an action or view that A to H did not build because of its 8.1 answer is not built for 9.0 without
   a Question card (`sendMessage`, `importUsers`, `importGroups`; T103, D-34); touch set I gains the session and import file
   classes a 9.0 difference can change; the data model has the transition `Excluded` → `Reachable`.
+- **Amendment IMC-64** (2026-12-26, mandate A only): LS-1 showed that `validateExport` reads the archive on the
+  StartCLI computer (L-10). The owner decided that `transfer_runtime_data` offers neither `validate` nor `import`; both
+  entries are excluded on 8.1 and 9.0 (D-4). T070 to T074 and touch set A are adapted, T067 to T069 are done.
+- **Amendment IMC-69** (2026-12-27, mandate A only): LS-1 showed that an archive holds workflows, tags, user and
+  configuration data even with `--excludeModel`. The owner decided that the export preview says so and calls the archive
+  confidential, with and without model data (US5 AS1, AS12). T072a and the contract are adapted. Touch set A names its
+  files instead of three globs.
 - Five minor findings of `spec-r6` are planned in their stricter reading (D-14, D-16, D-24); the spec is
   not changed.
 
@@ -82,7 +89,7 @@ reason. US1 to US4 came as one increment per story; US5 to US7 come as ten manda
 - **Capabilities per story**: each story adds its own capability (matrix, label, `list_nodes`
   name) with its tool, so `list_nodes` never names a capability whose tool is not delivered yet.
 - **Spec corrections from the vendor pages** (spec "Planning"): the run-time data export blocks
-  processes and is a change; the archives stay on the INUBIT hosts; the export filter works on
+  processes and is a change; the archives do not pass through this server; the export filter works on
   user-defined columns; `lls` is excluded.
 
 ## Technical Context
@@ -332,12 +339,14 @@ page) change in the increment or mandate that changes behaviour (FR-027).
 
 ## Mandates
 
-Cut as task ranges of tasks.md, pinned to the merged spec `4b4b97acc67576e5644ba31b5bc16951fbda72bd`.
+Cut as task ranges of tasks.md, pinned to the merged spec `4b4b97acc67576e5644ba31b5bc16951fbda72bd`;
+mandate A from T070 on is pinned to the merge commit of the amendment IMC-69 (named on its card), which includes the
+amendment IMC-64.
 Accountable human for all: Daniel Decker (Product Engineer).
 
 | Mandate | Tasks | Spec scope | First step (Owner action) | Requires | Risk |
 |---|---|---|---|---|---|
-| **A – run-time data transfer** (IMC-3) | T067–T074 | US5 AS1–AS13; FR-016a; FR-014–FR-017, FR-020, FR-023–FR-026 for US5 | LS-1 | – | high |
+| **A – run-time data transfer** (IMC-3) | T067–T074 | US5 AS1, AS2, AS5–AS13 (AS3 and AS4 removed, IMC-64); FR-016a; FR-014–FR-017, FR-020, FR-023–FR-026 for US5 | LS-1 | – | high |
 | **B – uploads, secret entries, REST writes** (IMC-52) | T075–T078a | FR-021, FR-022 (inputs; no scenario of its own) | – | A | high |
 | **C – objects** (IMC-4) | T079–T081c | US6 AS1, AS2, AS9, AS10, AS12, AS16, AS17; FR-018 | LS-2 | B | high |
 | **D – libraries, plug-ins, EDI rules, keys** (IMC-53) | T082–T086 | US6 AS3, AS4, AS8, AS14, AS15, AS20; FR-017, FR-018, FR-022 | LS-3 | C | high |
@@ -375,9 +384,10 @@ architecture or of a tool contract beyond `contracts/` needs a Question card. No
 
 I is `critical` because it offers the user administration of F and G on 9.0. J has no write path of its own; it is `high` because it decides the final state of every coverage row.
 
-**Known unknowns** are the checks of the live sets, each with its fallback in `live-checks.md`. Three of
-them can change the spec and then lead to a Question card: L-10 (where an import reads the archive from),
-L-11 (whether a partial configuration changes other settings) and L-33 (whether a message text can be passed
+**Known unknowns** are the checks of the live sets, each with its fallback in `live-checks.md`. L-10 (where an
+import reads the archive from) changed the spec and is settled by IMC-64; what an archive holds with `--excludeModel`,
+also seen in LS-1, is settled by IMC-69. Two more can change the spec and then lead to a
+Question card: L-11 (whether a partial configuration changes other settings) and L-33 (whether a message text can be passed
 unchanged). L-30 to L-32 (whether INUBIT lists groups, roles and additional groups) decide which user
 actions of F and G exist at all (D-32), and L-35 (whether a later StartCLI run still lists a message) decides about the
 message views and deletions of H (D-20). L-36 (whether `--who` lists a Workbench login by its INUBIT login) decides on
@@ -454,24 +464,29 @@ rest:
 ```yaml
 A:
   shared: [port, capability, tool, config]
+  without: [T/testing/**, T/application/Fake*.java]   # see "Globs of mandate A"
   modules:
     - M/config/AdministrationConfig.java
     - M/mcp/tools/{ListNodesTool,TransferRuntimeDataTool}.java
-    - M/domain/model/{ChangeOutcome,AuditOutcome,CoverageEntry,InubitRefusal,ExportCondition,ExportFilter,RuntimeExport,RuntimeImport,BlockedProcess,ArchiveValidation}.java
+    - M/domain/model/{ChangeOutcome,AuditOutcome,CoverageEntry,InubitRefusal,ExportCondition,ExportFilter,RuntimeExport,BlockedProcess,NodeSummary,NotConnectedException}.java
     - M/domain/port/RuntimeTransferPort.java
     - M/application/{ChangeAudit,SendFailure,RuntimeReadGuard,RuntimeTransferService}.java
-    - M/adapter/V81RuntimeTransferAdapter.java
+    - M/adapter/{V81RuntimeTransferAdapter,CredentialGuard}.java
+    - M/adapter/cli/CliConcurrencyLimiter.java
     - M/adapter/rest/InubitHttpClient.java
-    - M/adapter/cli/admin/{CliRuntimeTransferRunner,RuntimeExportAnswerParser,RuntimeImportAnswerParser,BlockedListParser,ValidateExportParser}.java
-    - T/domain/model/{ChangeRecordsTest,InterfaceCoverageTest,InubitRefusalTest,ExportFilterTest}.java
-    - T/application/{ChangeAuditTest,SendFailureTest,RuntimeReadGuardTest,RuntimeTransferReadTest,RuntimeTransferServiceTest}.java
-    - T/adapter/RuntimeTransferV81ContractTest.java
+    - M/adapter/cli/admin/{CliRuntimeTransferRunner,RuntimeExportAnswerParser,BlockedListParser}.java
+    - T/domain/model/{ChangeRecordsTest,InterfaceCoverageTest,InubitRefusalTest,ExportFilterTest,ToolErrorExceptionTest}.java
+    - T/application/{ChangeAuditTest,SendFailureTest,RuntimeReadGuardTest,RuntimeTransferReadTest,RuntimeTransferServiceTest,FakeRuntimeTransfer}.java
+    - T/adapter/{RuntimeTransferV81ContractTest,TestNodeConfig,CredentialGuardTest}.java
+    - T/adapter/cli/{CliConcurrencyLimiterTest,CliTraceRunnerTest,StartCliPinProbeTest,UnlistedRuntimeDataCommand}.java
+    - T/live/{LiveTarget,RuntimeDataLiveTest,ServerLogLiveTestSupport}.java
     - T/adapter/rest/InubitHttpClientTest.java
-    - T/adapter/cli/admin/**
+    - T/adapter/cli/admin/{CliRuntimeTransferRunnerTest,RuntimeExportAnswerParserTest,BlockedListParserTest,CliSettingsRunnerTest}.java
     - T/mcp/tools/TransferRuntimeDataToolTest.java
     - T/security/RuntimeTransferSecretLeakTest.java
   contracts: [R/schemas/transfer_runtime_data.input.json, R/schemas/transfer_runtime_data.output.json]
   data: [X/fixtures/v8_1/cli/admin-runtime-*]
+  other: [docs/live-tests.md, docs/migration-001-to-002.md]
   environments: [8.1 test server (LS-1)]
 B:
   shared: [config, rest]
@@ -641,6 +656,17 @@ J:
   other: [README.md, docs/live-tests.md]
   environments: [8.1 and 9.0 test servers (LS-9)]
 ```
+
+**Globs of mandate A** (IMC-69 run, APEX decisions/0031). `without` takes a glob of a shared group out for this mandate only;
+the shared groups stay as they are for B to J.
+
+- `T/testing/**`: dropped. No task T070 to T074 names a file there. US4 (c98bd7e3) used the same recipes for two new
+  capabilities and tools and only moved `RecordingAuditPort` there; it changed no existing helper.
+- `T/application/Fake*.java`: replaced by the one new double, `FakeRuntimeTransfer` (T072).
+- `T/adapter/cli/admin/**`: replaced by the tests of the three new classes of T071 and `CliSettingsRunnerTest`, which
+  T067 changed.
+- `X/fixtures/v8_1/cli/admin-runtime-*` stays a glob: the prefix belongs to this mandate alone (LS-1, one file per stream
+  of each recorded case).
 
 **Across Intents.** IMC-12 changes `CliUserRunner` and `CliSettingsRunner` (T087a, mandate E); whichever comes first
 makes the other's part void. The mandates of IMC-15 and IMC-34 must be compared with these touch sets when

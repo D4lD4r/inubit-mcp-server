@@ -191,6 +191,36 @@ Decisions taken by the creator (owner may override):
 - The deletion of one library, the start options and setting the groups of a user have scenarios
   of their own (US6 AS20, AS21, US7 AS10).
 
+### Amendment IMC-64, 2026-12-26
+
+The live set LS-1 (T069, INUBIT 8.1.17, 2026-12-23) showed that `process validateExport` reads the
+archive on the computer StartCLI runs on, not in the backup folder of the INUBIT server.
+`process import` was not run: it is not known whether an import also writes back the workflows, tags,
+users and configuration the archive holds.
+
+- The owner decided (Question IMC-64, option A): this feature offers neither the validation nor the
+  import of a run-time data archive. The operator runs `process validateExport` and `process import`
+  by hand. Both entries are excluded on 8.1 and 9.0. US5 AS3 and AS4 are removed, their numbers are
+  not used again, and FR-016a is changed.
+- The export and the list, resumption and deletion of blocked processes stay. The last three also
+  work with the operation id of an import the operator ran by hand (US5 AS5 to AS7).
+- This replaces what "Planning, 2026-11-12", "Spec review round 4" and "Spec review round 5" say
+  about a validation or an import by this server.
+
+### Amendment IMC-69, 2026-12-27
+
+The live set LS-1 (T069, INUBIT 8.1.17, 2026-12-23) showed that `--excludeModel` does not keep all
+model data out of the archive of a run-time data export: it still held the workflows, tags and user
+data of the owner and of its user group, and configuration files. US5 AS12 let the preview say that
+such an archive holds no model data.
+
+- The owner decided (Question IMC-69, option A): the preview says what was seen. INUBIT is asked to
+  leave out model data, the archive can still hold workflows, tags, user and configuration data of
+  the whole user group, and it must be treated as confidential. The preview says what the archive can
+  hold and that it is confidential in every case, with and without `--excludeModel`. The sentence that
+  the target needs the matching diagrams and modules stays. US5 AS1 and AS12 are changed.
+- `--excludeModel` stays a stated choice of the caller.
+
 **Input**: User description: "I would like to add all missing methods of StartCLI and REST, both
 reading and writing, to the MCP."
 
@@ -217,16 +247,16 @@ exactly one user story.
 | C. Libraries, plug-ins, EDI rules, keys | read | `library --list` | US3 | none (read) |
 | C. Libraries, plug-ins, EDI rules, keys | write | `library --upload\|--delete\|--deleteAll`, `plugin --register\|--deregister`, `PUT /libraries`, `DELETE /libraries/{name}`, `PUT\|POST /edirules`, `PUT /keys` | US6 | write enablement + libraries opt-in |
 | D. Processes and run-time data | read | `ps -f '<filter>'`, `ps -u`, `-ne`, `-nx`, `-nw`, `-nq` on 8.1 and 9.0 | US3 | none (read) |
-| D. Processes and run-time data | read | `process listBlocked`, `process validateExport` | US5 | run-time data opt-in (FR-016a) |
+| D. Processes and run-time data | read | `process listBlocked` | US5 | run-time data opt-in (FR-016a) |
 | D. Processes and run-time data | write | `processdelete error` | US4 | write enablement |
-| D. Processes and run-time data | write | `process export [--excludeModel] [--filterExpression]`, `process import\|resume\|deleteBlocked` | US5 | write enablement + run-time data opt-in |
+| D. Processes and run-time data | write | `process export [--excludeModel] [--filterExpression]`, `process resume\|deleteBlocked` | US5 | write enablement + run-time data opt-in |
 | E. Diagrams, modules, repository, tags | read | `GET /model/nodeByModel/…`, `GET /model/nodeByName/…` (documented for 8.1 only; absent on 8.1.17, T039), `export --exportMetadata\|--exportMetadataNames`, `export --exportWorkflowGroupExclude`, `GET /process/metadata/{name}`, `GET /isconnector?…type=validateWorkflow`, `fetchXSLT1.0` (absent on 8.1.17, T039) | US3 | none (read); files under the export rules (FR-012) |
 | E. Diagrams, modules, repository, tags | write | `tag --tagSetActive\|--tagRemoveActive` (tag removal and deletion excluded after T055, FR-019a) | US4 | write enablement |
 | E. Diagrams, modules, repository, tags | write | `delete --deleteWorkflow\|--deleteModule`, `DELETE /diagrams/…`, `DELETE /modules/…`, `DELETE /repository`, `rename --renameWorkflow\|--renameModule\|--renameMetadata\|--renameFile\|--renameDirectory`, `import --importMetadata`, `POST /isconnector` | US6 | write enablement + objects opt-in |
 | Start options | write | `--backupFile`, `--backupRepository` (documented by name only) | US6 | write enablement + settings opt-in |
 
 
-Four groups of documented functions get no new access:
+Five groups of documented functions get no new access:
 
 - **Already covered by a tool with the same effect**: `GET /log/{name}` (the `POST` form is used),
   the `deploy` command and `PUT /model/import` (`deploy_release`, `import_artifacts`), `uname`,
@@ -242,6 +272,9 @@ Four groups of documented functions get no new access:
   directory of the StartCLI client, not of the server), the export filter forms `inFile` and
   `--filterProcessIds` (they read a file on the INUBIT host), `debug on|off` (the trace switch of
   the interactive CLI mode; no observable server effect on 8.1.17, T054).
+- **Run-time data archives, validated and imported by hand** (owner's decision IMC-64, see
+  Clarifications): `process validateExport` (reads the archive on the StartCLI computer, not on the
+  INUBIT host) and `process import` (it is not known what else of the archive it writes).
 - **Broken on the vendor side**: the log `processLog` fails on 8.1.17.
 - **Tag forms that act on the whole owner** (owner's decision, see Clarifications):
   `--tagDiagram` (ignored by INUBIT, so the command tags every diagram of the owner; seen in the
@@ -483,27 +516,27 @@ audit record. Testable offline.
 
 ### User Story 5 - Transfer and repair run-time data (Priority: P3)
 
-An operator moves the run-time data of running processes from one system to another (export on
-the source, import on the target), checks an export archive, lists the processes an export left
-blocked on the source or an import left blocked on the target, and resumes or deletes them.
+An operator exports the run-time data of running processes on one system to move it to another,
+lists the processes the export left blocked on the source or an import run by hand left blocked on
+the target, and resumes or deletes them. The validation and the import of the archive are not
+offered; the operator runs `process validateExport` and `process import` by hand (IMC-64).
 
 **Why this priority**: rare (migrations), with large files and a multi-step flow, but there is no
 other way than the CLI.
 
-The archive stays on the INUBIT hosts: the export writes it into the backup folder of the source
-server, and the import and the validation read it from the backup folder of the server they run
-on. Moving the file between the hosts is the operator's step; the server names the file and the
-host.
+The export writes the archive into the backup folder of the source server. Moving, validating and
+importing the file are the operator's steps; the server names the file and the host.
 
-The usual flow is: export on the source, move the archive, import on the target, resume on the
-target, delete the blocked processes on the source. If the transfer is given up, the operator
+The usual flow is: export on the source, move the archive, import it by hand on the target, resume on
+the target, delete the blocked processes on the source. If the transfer is given up, the operator
 resumes them on the source instead. The server sees only the server a call names. It cannot tell
 whether the same processes were already resumed on the other system, where they would then run
 twice.
 
 **Independent Test**: With a fake StartCLI, an export names the archive file and returns the
-operation id and the host; an import names an archive file of the target's backup folder and
-returns the operation id; every change needs the confirmation. Testable offline.
+operation id and the host; the blocked processes of an operation id are listed, resumed and
+deleted, also when the id comes from an import run by hand; every change needs the confirmation.
+Testable offline.
 
 **Acceptance Scenarios**:
 
@@ -511,24 +544,16 @@ returns the operation id; every change needs the confirmation. Testable offline.
    run-time data is exported with a file name and a filter given as structured conditions on the
    user-defined Queue Manager columns (equals one value or is one of several values, all
    conditions joined), **Then** the preview names the conditions, the number of matching processes
-   (or says that INUBIT does not report it before the export) and whether model data is left out
-   (AS12), and says that every matching process is blocked on the source until it is resumed or
-   deleted, and what a lost answer means (AS13); after the confirmation the result names the
+   (or says that INUBIT does not report it before the export), whether INUBIT is asked to leave out
+   model data, and what the archive can hold (AS12), and says that every matching process is blocked
+   on the source until it is resumed or deleted, and what a lost answer means (AS13); after the confirmation the result names the
    archive's path on the INUBIT host, the host and the operation id.
 2. **Given** a production source without the production opt-in, **When** the export is requested,
    **Then** it is refused as every change is (FR-014).
-3. **Given** a stage with the run-time data opt-in and an archive file name in the backup folder of
-   a server, **When** it is validated,
-   **Then** the result says whether INUBIT accepts it and names the problems INUBIT reports,
-   without importing it.
-4. **Given** an archive file name in the backup folder of a target server with write enablement
-   and the run-time data opt-in, **When** the import is requested, **Then** the preview names the
-   file and the target server and says that the imported processes stay blocked until they are
-   resumed, that the server cannot see whether the file exists, and what a lost answer means
-   (AS13); after the confirmation the result names the operation id and the number of blocked
-   processes. If INUBIT does not find the file, the result is an error that names the file and the host; the same holds for AS3.
+3. *Removed (IMC-64): validating an archive.*
+4. *Removed (IMC-64): importing an archive.*
 5. **Given** a stage with the run-time data opt-in and the operation id of an earlier run-time
-   data export or import on that server, **When** the
+   data export on that server, or of an import the operator ran there by hand, **When** the
    blocked processes are listed, **Then** the result is a bounded page of those processes.
 6. **Given** that operation id, **When** the blocked processes are to be resumed, **Then** the
    preview names the server and their number and says that the same processes run twice if they are
@@ -537,8 +562,8 @@ returns the operation id; every change needs the confirmation. Testable offline.
 7. **Given** that operation id, **When** the blocked processes are to be deleted, **Then** the
    preview names the server and their number, says that they are removed from this server only and
    that there is no backup, and the execution reports how many were deleted and re-reads the list.
-8. **Given** an export whose archive was imported on the target, **When** the blocked processes on
-   the source are to be deleted with the operation id of the export, **Then** AS7 applies and the
+8. **Given** an export whose archive the operator imported on the target, **When** the blocked
+   processes on the source are to be deleted with the operation id of the export, **Then** AS7 applies and the
    preview also says that the server cannot check whether the import on the target succeeded.
 9. **Given** an export whose transfer was given up, **When** the blocked processes on the source are
    to be resumed with the operation id of the export, **Then** AS6 applies.
@@ -548,18 +573,21 @@ returns the operation id; every change needs the confirmation. Testable offline.
 11. **Given** an export without a condition, **When** it is requested, **Then** it is refused before
     any call to INUBIT, with the reason that it would block every process of the server.
 12. **Given** an export request, **When** it does not say whether model data (the diagrams and
-    modules of the processes) goes into the archive, **Then** it is refused as incomplete; if model
-    data is left out (`--excludeModel`), the preview says that the archive holds none and that the
-    target must already have the matching diagrams and modules.
-13. **Given** a confirmed run-time data export or import whose answer was lost or holds no
-    readable operation id, **When** the call ends, **Then** the result says that the outcome and the operation id are unknown, that processes
-    may be blocked on this server, and that the call must not be repeated before this is clarified,
-    because a repeated import may load the processes twice; after an export it adds that the archive
-    may be missing or incomplete. The result names the way to find the operation id that a check on
-    a test system showed; with the id found, AS5 to AS10 apply. If the check showed no way, the
-    result says that this server cannot list, resume or delete these processes and that the operator
-    must clarify them in INUBIT itself. The previews of the export and the import state the same
-    risk and the same way, or that there is none, before the confirmation.
+    modules of the processes) goes into the archive, **Then** it is refused as incomplete. When it
+    says so, the preview says, with and without model data, that the archive can hold workflows, tags,
+    user and configuration data of the whole user group and must be treated as confidential. If model
+    data is to be left out (`--excludeModel`), the preview also says that INUBIT is asked to leave it
+    out, that the archive can hold the data named above all the same, and that the target must already
+    have the matching diagrams and modules.
+13. **Given** a confirmed run-time data export whose answer was lost or holds no readable operation
+    id, **When** the call ends, **Then** the result says that the outcome and the operation id are
+    unknown, that processes may be blocked on this server, that the archive may be missing or
+    incomplete, and that the call must not be repeated before this is clarified. The result names
+    the way to find the operation id that a check on a test system showed; with the id found, AS5
+    to AS10 apply. If the check showed no way, the result says that this server cannot list, resume
+    or delete these processes and that the operator must clarify them in INUBIT itself. The preview
+    of the export states the same risk and the same way, or that there is none, before the
+    confirmation.
 
 ---
 
@@ -765,8 +793,8 @@ offline.
   file or larger than the limit for its type: refused before any call to INUBIT (FR-021).
 - A change of User Stories 5 to 7 gets no answer in time, or the connection breaks after it was
   sent: the result says that the outcome is unknown, never that the change failed or succeeded; it
-  names the read that shows the state, or says that there is none (for a run-time data export or
-  import: US5 AS13), the audit record holds the same outcome, and the server does not send the
+  names the read that shows the state, or says that there is none (for a run-time data export:
+  US5 AS13), the audit record holds the same outcome, and the server does not send the
   change again by itself.
 - A run-time data export names a file that already exists in the backup folder: the server cannot
   see that folder. What INUBIT does then is found by a check on a test system and named in the
@@ -865,17 +893,16 @@ offline.
   start), **libraries** (libraries, plug-ins, EDI rules, module keys), **settings** (threads,
   privileged share, database connection tolerance, configuration, license, backup start
   options), **users** (users, groups, roles, imports, messages), **run-time data** (run-time data
-  export, import, resume, delete). The operational changes of User Story 4, the tag operations
+  export, resume, delete). The operational changes of User Story 4, the tag operations
   included, need the write enablement only.
 - **FR-016a**: The run-time data export (User Story 5) blocks the exported processes on the source
-  (vendor documentation), so it is a change under FR-014 and FR-015 with the run-time data opt-in,
-  like the import. The archive is named by a file name only (no path): the export writes it into
-  the backup folder of the source server, and the import and the validation read it from the
-  backup folder of the server they run on. Validating an archive (`process validateExport`) and
-  listing blocked processes (`process listBlocked`) are reads; they run on one server the caller
-  names, need that stage's run-time data opt-in but not the write enablement, and are audited. If
-  a check on a test system shows that the validation changes the server, it is governed by FR-014
-  instead.
+  (vendor documentation), so it is a change under FR-014 and FR-015 with the run-time data opt-in.
+  The archive is named by a file name only (no path), and the export writes it into the backup
+  folder of the source server. The feature MUST NOT offer the validation (`process validateExport`)
+  or the import (`process import`) of an archive; the operator runs both by hand (IMC-64). Listing
+  blocked processes (`process listBlocked`) is a read; it runs on one server the caller names, needs
+  that stage's run-time data opt-in but not the write enablement, and is audited. Listing, resuming
+  and deleting take the operation id of an export or of an import run by hand.
 - **FR-017**: A bulk change (`processdelete error`, deleting all libraries of a type, resuming or
   deleting the blocked processes of an operation, the run-time data export, a user or group import,
   a directory synchronisation) MUST show in its preview what and how many
@@ -966,14 +993,14 @@ offline.
   secret-source entry; a plain value for it is refused.
 - **FR-023**: Every state-changing call, executed or refused, MUST leave one audit record with
   time, stage and server, tool, action, cleaned parameters, the reason the caller gave and the
-  outcome; for a run-time data export or import the outcome includes the operation id, or says that
+  outcome; for a run-time data export the outcome includes the operation id, or says that
   it is unknown (US5 AS13).
 - **FR-024**: After an executed change the server MUST read the affected state again and return
   it, or say that the re-read failed or is not possible, with the reason. An import over StartCLI
   that ends without an error but prints no readable protocol is judged by this re-read and
   reported with a warning; if the re-read cannot show the imported state either, the result says
   that the outcome is unknown. A change of User Stories 5 to 7 without an answer is reported as the
-  edge case "gets no answer in time" says; for a run-time data export or import US5 AS13 applies.
+  edge case "gets no answer in time" says; for a run-time data export US5 AS13 applies.
 
 **Versions and evidence**
 

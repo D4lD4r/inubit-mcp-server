@@ -139,6 +139,36 @@ class WorkspaceExportTest {
     }
 
     @Test
+    void aReExportThatFindsALocalChangeOnTheServerRecordsItAsServerStateOnce()
+        throws IOException {
+        WorkspaceService service = harness.service();
+        service.export(diagramGroups("jdoe", "GRP-01"));
+        String workflow = workflow("jdoe", "GRP-01", "Workflow-0001");
+        String before = "xPos=\"520\" yPos=\"130\"";
+        String after = "xPos=\"530\" yPos=\"130\"";
+        Files.writeString(root.resolve(workflow), Files.readString(root.resolve(workflow))
+            .replace(before, after));
+        harness.history.commitAll("local changes: 1 files");
+        harness.artifacts.exports.put("GRP-01", ExportHarness.rewrite("grp-a.zip",
+            "workflow/workflow.xml", xml -> xml.replace(before, after)));
+
+        ExportResult confirming = service.export(diagramGroups("jdoe", "GRP-01"));
+
+        assertThat(confirming.unchanged()).isTrue();
+        assertThat(confirming.export()).hasValueSatisfying(entry -> assertThat(entry.changes())
+            .isEmpty());
+        assertThat(harness.git("log", "-1",
+            "--format=%(trailers:key=Server-State-Confirms,valueonly)").strip())
+            .isEqualTo(workflow);
+        assertThat(harness.history.lastServerState(GROUP, workflow))
+            .contains(harness.git("rev-parse", "HEAD").strip());
+        assertThat(harness.history.localChanges(GROUP, "dev/jdoe")).isEmpty();
+
+        assertThat(service.export(diagramGroups("jdoe", "GRP-01")).export()).isEmpty();
+        assertThat(harness.log()).hasSize(3);
+    }
+
+    @Test
     void aReExportWithSwappedConnectionsIsUnchanged() {
         // feature 007 (US3, FR-008): INUBIT writes a module's connections in any order
         WorkspaceService service = harness.service();
@@ -390,12 +420,12 @@ class WorkspaceExportTest {
 
             @Override
             public Optional<HistoryEntry> commitAll(String message,
-                Map<String, String> trailers) {
+                Map<String, String> trailers, List<String> confirmed) {
                 if (message.startsWith("export ")) {
                     throw new ToolErrorException(ToolError.of(ErrorCode.PRECONDITION_FAILED,
                         "git commit failed", "fake", "fake"));
                 }
-                return harness.history.commitAll(message, trailers);
+                return harness.history.commitAll(message, trailers, confirmed);
             }
 
             @Override

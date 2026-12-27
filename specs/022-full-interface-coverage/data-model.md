@@ -263,15 +263,11 @@ Parked until their live check (not built in US3; owner decision 2026-11-14):
 | `RuntimeExport` | `operationId` | UUID, or empty: then the outcome is `UNKNOWN` |
 | | `host`, `fileName` | the INUBIT host that ran the export; the name of the call |
 | | `archivePath` | from INUBIT's answer, ≤ 500 characters, or empty |
-| `RuntimeImport` | `operationId` | as above |
-| | `blockedCount` | from `listBlocked` after the import, or empty with the reason |
 | `BlockedProcess` | `processId`, `workflow?`, `state?` | paged, ≤ 100 |
-| `ArchiveValidation` | `accepted` | boolean |
-| | `problems` | masked, ≤ 50, each ≤ 500 characters |
 
 The answer of a change is `RuntimeTransferService.Response.Completed`: `result` (`ChangeResult`, unchanged),
-`runtimeExport?` (`RuntimeExport`), `runtimeImport?` (`RuntimeImport`) and `warnings`. At most one of the two optional
-fields is set, by the rule in the contract. The record is nested in the service, like `Response.Completed` of
+`runtimeExport?` (`RuntimeExport`, set by the rule in the contract) and `warnings`. There is no result for an import or a
+validation (IMC-64). The record is nested in the service, like `Response.Completed` of
 `ServerOperationService`. `ChangeResult`, `operate_server` and `manage_tags` do not change.
 
 ### ExportCondition, ExportFilter (new, US5)
@@ -351,7 +347,7 @@ upload by path, size and SHA-256. Outcomes:
 
 - `CHALLENGE_ISSUED` (preview);
 - `PENDING` (forced before sending);
-- `EXECUTED` / `FAILED`, and `UNKNOWN` for US5 to US7 (research D-29); a run-time data export or import
+- `EXECUTED` / `FAILED`, and `UNKNOWN` for US5 to US7 (research D-29); a run-time data export
   names the operation id, or that it is unknown (FR-023);
 - `REFUSED`.
 

@@ -205,37 +205,35 @@ each tool's test, as for the existing tools. Types and validation: [data-model.m
 - **Change actions** (write enablement, opt-in, code):
   - `export {fileName, conditions[1..10], excludeModel}`: all three required; without a condition the
     call is refused, because it would block every process of the server (AS11, AS12);
-  - `import {fileName}`;
-  - `resume {operationId}`, `deleteBlocked {operationId}`: the id of an export or an import on this
-    server.
-- **Read actions** (opt-in only, no code, audited):
-  - `validate {fileName}`;
+  - `resume {operationId}`, `deleteBlocked {operationId}`: the id of an export on this server, or of an
+    import the operator ran there by hand.
+- **Read action** (opt-in only, no code, audited):
   - `listBlocked {operationId, offset, limit}`.
 - **Preview**:
   - `export`: the conditions, the count or "unknown" (L-9), every matching process is blocked until it
-    is resumed or deleted, model data in or out, what happens to an existing archive name (L-23), what a
-    lost answer means (AS13);
-  - `import`: file and server, the processes stay blocked until resumed, the server cannot see whether
-    the file exists, what a lost answer means;
+    is resumed or deleted, what happens to an existing archive name (L-23), what a lost answer means (AS13);
+    always: the archive can hold workflows, tags, user and configuration data of the whole user group and must be
+    treated as confidential; with `excludeModel` also: INUBIT is asked to leave out model data, the archive can hold the
+    data named above all the same, and the target needs the matching diagrams and modules (AS12, IMC-69);
   - `resume`: server and number, the processes run twice if they are also resumed on the other system,
     which this server cannot check;
   - `deleteBlocked`: server and number, removed from this server only, no backup, and this server cannot
     check whether an import on the target succeeded.
 - **Result**:
   - every change action → `{result: ChangeResult, warnings}`, as for `operate_server`; `ChangeResult` itself gets no new
-    field. Two optional fields stand beside `result`: `runtimeExport: RuntimeExport` for `export` and
-    `runtimeImport: RuntimeImport` for `import`. Each is present when the outcome is `EXECUTED` or `UNKNOWN`, and absent
+    field. One optional field stands beside `result`: `runtimeExport: RuntimeExport` for `export`. It is
+    present when the outcome is `EXECUTED` or `UNKNOWN`, and absent
     for `FAILED` and for every other action;
   - `resume`, `deleteBlocked` → `ChangeResult` with the number INUBIT reports, or its answer, and the
     re-read list;
-  - `validate` → `validation: ArchiveValidation` with `{node, fileName, source: "CLI"}`: `accepted` and at most
-    50 masked `problems`; a file INUBIT does not find is an error, not a result;
   - `listBlocked` → `{node, operationId, page: Page<BlockedProcess>, source: "CLI"}`: `processId`, `workflow?`,
     `state?`, `limit` 1–100 (default 100), `nextOffset` while more follow;
   - an id without blocked processes → "this server reports no blocked processes for that id" (AS10);
   - no answer or no readable id → `outcome: UNKNOWN` with the text of AS13.
-- **Description**: the archive stays on the INUBIT hosts and the operator moves it; the order export →
-  move → import → resume (target) → deleteBlocked (source), or resume on the source if given up; the way
+- **Not offered** (IMC-64): `validate` and `import`; the operator runs `process validateExport` and
+  `process import` by hand.
+- **Description**: this server does not move, validate or import the archive, the operator does; the order export →
+  move → import by hand → resume (target) → deleteBlocked (source), or resume on the source if given up; the way
   to find a lost operation id, or that there is none.
 
 ## `administer_objects` (US6, areas objects and libraries)
