@@ -1135,6 +1135,7 @@ public final class VersionGate {
             case CLUSTER_NODES_READ, NODE_CONFIG_READ -> "use the Workbench's Cluster Manager";
             case IO_LOG_READ -> "use the Workbench's input/output logging view";
             case LOG_LEVEL_WRITE -> "use StartCLI trace -nl/-r by hand";
+            case RUNTIME_TRANSFER -> "use the StartCLI process commands by hand";
         };
     }
 

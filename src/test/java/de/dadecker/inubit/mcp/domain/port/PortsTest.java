@@ -289,6 +289,29 @@ class PortsTest {
     }
 
     @Test
+    void aGatewayWithoutRuntimeTransferAdapterRefusesItAsUnsupportedForItsNode() {
+        // feature 022 T071: adapter lines without a run-time transfer adapter
+        GatewayFactory factory = (GatewayFactory) Proxy.newProxyInstance(
+            GatewayFactory.class.getClassLoader(), new Class<?>[] {GatewayFactory.class},
+            (proxy, method, args) -> {
+                if (method.isDefault()) {
+                    return InvocationHandler.invokeDefault(proxy, method, args);
+                }
+                if (method.getName().equals("forServer")) {
+                    return new PreviousGateway();
+                }
+                throw new AssertionError(method + " was not expected");
+            });
+        assertThatThrownBy(() -> factory.runtimeTransfer(NODE))
+            .isInstanceOfSatisfying(ToolErrorException.class, e -> {
+                assertThat(e.error().code()).isEqualTo(ErrorCode.UNSUPPORTED_VERSION);
+                assertThat(e.error().node()).contains(NODE);
+                assertThat(e.error().message())
+                    .contains("Run-time data transfer", "dev/node1");
+            });
+    }
+
+    @Test
     void aGatewayWithoutNodeToolAdaptersReportsTheCliAsUnavailableForItsNode() {
         // feature 024 T015 (research D-24): adapter lines without the node-tool adapters
         Gateway gateway = new PreviousGateway();

@@ -1152,7 +1152,7 @@ needs the confirmation (US5 AS1, AS2, AS5–AS13).
     cannot be built; `import`, `validateExport`, `--filterProcessIds` and `inFile` are never admitted.
   - Failing tests first: `ExportFilterTest` (each rejected character, limits, rendering),
     `CliCommandTest` (also `process import` and `process validateExport` → refused).
-- [ ] T071 [US5] Adapter and port:
+- [X] T071 [US5] Adapter and port:
   - `adapter/cli/admin/CliRuntimeTransferRunner.java` (export bounded by
     `cliExportTimeout`) with `RuntimeExportAnswerParser` and `BlockedListParser` per data-model.md
     `RuntimeExport.operationId` and `RuntimeExport.archivePath`; an export answer

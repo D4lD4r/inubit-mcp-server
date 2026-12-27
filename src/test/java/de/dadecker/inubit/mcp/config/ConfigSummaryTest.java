@@ -985,6 +985,16 @@ class ConfigSummaryTest {
         TestSecrets.assertNoLeak(summary);
     }
 
+    @Test
+    void aV61NodeOfAGroupWithTheRuntimeDataOptInAlsoRefusesTransferringRunTimeData() {
+        // feature 022 (T071): only an opted-in group lists the capability
+        String summary = render(V6_1.replace("    nodes:",
+            "    administration:\n      runtimeData: true\n    nodes:"));
+
+        assertThat(summary).contains(" operating the server, managing tags, transferring"
+            + " run-time data, checking module management)");
+    }
+
     /** Feature 024 (T004, D-5): each node tool only for a group with its own opt-in. */
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {

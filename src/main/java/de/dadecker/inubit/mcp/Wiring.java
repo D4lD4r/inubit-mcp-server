@@ -1067,7 +1067,10 @@ final class Wiring implements AutoCloseable {
      * group's {@code unsupported.nodeConfigRead}, changing the temporary log level with the
      * client, effective write access and the group's {@code unsupported.logLevelWrite}; feature
      * 022 (US4): operating the server and managing tags with write access, like process control;
-     * feature 026 (research D-2): checking module management, a REST read, always.
+     * feature 026 (research D-2): checking module management, a REST read, always; feature 022
+     * (US5): transferring run-time data with the client and the group's
+     * {@code administration.runtimeData}, with or without write access, since listing the blocked
+     * processes is a read (FR-016a).
      */
     private Set<Capability> allowed(EffectiveNodeConfig server, boolean withClient) {
         Set<Capability> allowed = EnumSet.of(Capability.MONITORING,
@@ -1090,6 +1093,9 @@ final class Wiring implements AutoCloseable {
             allowed.add(Capability.PROCESS_CONTROL);
             allowed.add(Capability.SERVER_OPERATION);
             allowed.add(Capability.TAG_ADMINISTRATION);
+        }
+        if (withClient && server.administration().runtimeData()) {
+            allowed.add(Capability.RUNTIME_TRANSFER);
         }
         if (withClient && server.queueEntryRead()) {
             allowed.add(Capability.QUEUE_ENTRY_READ);

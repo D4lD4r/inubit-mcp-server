@@ -468,6 +468,7 @@ public final class ConfigSummary {
             case IO_LOG_READ -> server.ioLogRead();
             case NODE_CONFIG_READ -> server.nodeConfigRead();
             case LOG_LEVEL_WRITE -> server.logLevelWrite();
+            case RUNTIME_TRANSFER -> server.administration().runtimeData();
             case MONITORING, PROCESS_DIAGNOSIS, LOG_DIAGNOSIS, INVENTORY, PARTNER_MANAGEMENT,
                 WORKSPACE_EXPORT, DEVELOPMENT_WRITE, DEPLOYMENT, E2E_TEST, PROCESS_CONTROL,
                 TRACE_LOG_READ, SERVER_SETTINGS, USER_DIRECTORY, MODEL_DETAILS,

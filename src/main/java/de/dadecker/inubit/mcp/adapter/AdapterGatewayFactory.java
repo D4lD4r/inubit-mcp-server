@@ -39,6 +39,7 @@ import de.dadecker.inubit.mcp.domain.port.ProcessControlPort;
 import de.dadecker.inubit.mcp.domain.port.ProcessQueryPort;
 import de.dadecker.inubit.mcp.domain.port.QueryRules;
 import de.dadecker.inubit.mcp.domain.port.QueueEntryContentPort;
+import de.dadecker.inubit.mcp.domain.port.RuntimeTransferPort;
 import de.dadecker.inubit.mcp.domain.port.ServerLogPort;
 import de.dadecker.inubit.mcp.domain.port.ServerOperationPort;
 import de.dadecker.inubit.mcp.domain.port.ServerSettingsPort;
@@ -86,7 +87,7 @@ import org.slf4j.LoggerFactory;
  * {@link #inventory}, {@link #processControl}, {@link #artifacts}, {@link #imports},
  * {@link #tags}, {@link #partners}, {@link #queueEntryContent}, {@link #serverLogs},
  * {@link #serverSettings}, {@link #userDirectory}, {@link #modelDetails},
- * {@link #serverOperation}, {@link #tagAdministration}, {@link #clusterNodes}, {@link #ioLog},
+ * {@link #serverOperation}, {@link #tagAdministration}, {@link #runtimeTransfer}, {@link #clusterNodes}, {@link #ioLog},
  * {@link #nodeConfig}, {@link #logLevel} and the gateway's port methods).
  * The selection itself never detects: the version gate detects before it admits a call, so the
  * ports requested after the admission belong to the detected version. The port set is built once
@@ -256,6 +257,11 @@ public final class AdapterGatewayFactory implements GatewayFactory, AutoCloseabl
     @Override
     public TagAdministrationPort tagAdministration(NodeId server) {
         return slot(server).ports().tagAdministration();
+    }
+
+    @Override
+    public RuntimeTransferPort runtimeTransfer(NodeId server) {
+        return slot(server).ports().runtimeTransfer();
     }
 
     @Override

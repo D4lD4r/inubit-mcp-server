@@ -90,6 +90,8 @@ class VersionLineRegressionTest {
             List.of(UNSUPPORTED, SUPPORTED, UNSUPPORTED, UNSUPPORTED)),
         entry(Capability.TAG_ADMINISTRATION,
             List.of(UNSUPPORTED, UNSUPPORTED, UNSUPPORTED, UNSUPPORTED)),
+        entry(Capability.RUNTIME_TRANSFER,
+            List.of(UNSUPPORTED, UNSUPPORTED, UNSUPPORTED, UNSUPPORTED)),
         entry(Capability.MODULE_MANAGEMENT,
             List.of(UNSUPPORTED, SUPPORTED, UNSUPPORTED, UNSUPPORTED)));
 

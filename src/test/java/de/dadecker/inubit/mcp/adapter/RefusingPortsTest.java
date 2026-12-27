@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
+import de.dadecker.inubit.mcp.domain.model.ExportFilter;
+import de.dadecker.inubit.mcp.domain.model.ExportCondition;
 import de.dadecker.inubit.mcp.domain.model.Capability;
 import de.dadecker.inubit.mcp.domain.model.EntryPart;
 import de.dadecker.inubit.mcp.domain.model.ErrorCode;
@@ -21,6 +23,7 @@ import de.dadecker.inubit.mcp.domain.model.node.LoggerName;
 import de.dadecker.inubit.mcp.domain.model.node.NodeConfigName;
 import de.dadecker.inubit.mcp.domain.model.node.TemporaryLevel;
 import de.dadecker.inubit.mcp.domain.port.ServerOperationPort;
+import de.dadecker.inubit.mcp.domain.port.RuntimeTransferPort;
 import de.dadecker.inubit.mcp.domain.port.TagAdministrationPort;
 import de.dadecker.inubit.mcp.testing.TestPermits;
 import java.lang.reflect.InvocationTargetException;
@@ -377,6 +380,45 @@ class RefusingPortsTest {
                     e -> {
                         assertThat(e.error().code()).isEqualTo(ErrorCode.UNSUPPORTED_VERSION);
                         assertThat(e.error().message()).contains("Tag administration");
+                    });
+            }
+        }
+    }
+
+    private static List<ThrowingCallable> runtimeTransferCalls(RuntimeTransferPort port) {
+        WritePermit permit = TestPermits.of(NODE, Capability.RUNTIME_TRANSFER);
+        ExportFilter filter = new ExportFilter(List.of(
+            new ExportCondition("column", Optional.of("value"), Optional.empty())));
+        return List.of(() -> port.export("a.zip", true, filter, permit),
+            () -> port.listBlocked("11111111-2222-4333-8444-555555555501"),
+            () -> port.resume("11111111-2222-4333-8444-555555555501", permit),
+            () -> port.deleteBlocked("11111111-2222-4333-8444-555555555501", permit));
+    }
+
+    @Test
+    void runtimeTransferRefusesWithTheSixOneRefusalWithoutContact() {
+        // feature 022 T071: no run-time data transfer on 6.1
+        for (ThrowingCallable call : runtimeTransferCalls(refusing)) {
+            assertThatThrownBy(call).isInstanceOfSatisfying(ToolErrorException.class, e ->
+                assertThat(e.error()).isEqualTo(refusing.refusal().error()));
+        }
+    }
+
+    @Test
+    void thePortSetCompatibilityConstructorsFillInARefusingRuntimeTransferPort() {
+        // feature 022 T071: port sets built with the previous eight or nineteen ports
+        PortSet eight = new PortSet(refusing, refusing, refusing, refusing, refusing, refusing,
+            refusing, refusing);
+        PortSet nineteen = new PortSet(refusing, refusing, refusing, refusing, refusing,
+            refusing, refusing, refusing, refusing, refusing, refusing, refusing, refusing,
+            refusing, refusing, refusing, refusing, refusing, refusing);
+
+        for (PortSet ports : List.of(eight, nineteen)) {
+            for (ThrowingCallable call : runtimeTransferCalls(ports.runtimeTransfer())) {
+                assertThatThrownBy(call).isInstanceOfSatisfying(ToolErrorException.class,
+                    e -> {
+                        assertThat(e.error().code()).isEqualTo(ErrorCode.UNSUPPORTED_VERSION);
+                        assertThat(e.error().message()).contains("Run-time data transfer");
                     });
             }
         }

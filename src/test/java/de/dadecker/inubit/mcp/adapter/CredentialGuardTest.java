@@ -13,6 +13,7 @@ import de.dadecker.inubit.mcp.config.SourcedValue;
 import de.dadecker.inubit.mcp.config.StoreLocation;
 import de.dadecker.inubit.mcp.domain.model.ErrorCode;
 import de.dadecker.inubit.mcp.domain.model.NodeId;
+import de.dadecker.inubit.mcp.domain.model.NotConnectedException;
 import de.dadecker.inubit.mcp.domain.model.ToolErrorException;
 import de.dadecker.inubit.mcp.infra.Secret;
 import de.dadecker.inubit.mcp.testing.MutableClock;
@@ -191,7 +192,8 @@ class CredentialGuardTest {
     // --- feature 021 (FR-013, research D-15): a wait bounded by the call deadline -------------
 
     private static void assertTimedOut(Throwable thrown) {
-        assertThat(thrown).isInstanceOfSatisfying(ToolErrorException.class, e -> {
+        // StartCLI was not contacted (feature 022, research D-29)
+        assertThat(thrown).isInstanceOfSatisfying(NotConnectedException.class, e -> {
             assertThat(e.error().code()).isEqualTo(ErrorCode.TIMEOUT);
             assertThat(e.error().node()).contains(DEV);
             assertThat(e.error().message()).isEqualTo("cliExportTimeout on dev/node1 passed while"
@@ -199,6 +201,18 @@ class CredentialGuardTest {
                 + " re-read; this call did not log in");
             assertThat(e.error().nextStep()).contains("raise cliExportTimeout");
         });
+    }
+
+    @Test
+    void anInterruptedWaitForAnotherAttemptDidNotConnect() {
+        CredentialGuard.Permit first = guard.acquire();
+        Thread.currentThread().interrupt();
+
+        Throwable thrown = catchThrowable(() -> guard.acquire().close());
+
+        assertThat(Thread.interrupted()).isTrue();
+        assertThat(thrown).isInstanceOf(NotConnectedException.class);
+        first.close();
     }
 
     @Test

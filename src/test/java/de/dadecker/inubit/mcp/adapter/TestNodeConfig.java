@@ -36,6 +36,7 @@ public final class TestNodeConfig {
     private Duration timeout = Duration.ofSeconds(5);
     private Duration cliTimeout = Duration.ofSeconds(30);
     private Duration cliExportTimeout = Duration.ofSeconds(120);
+    private boolean pinPerServer;
     private String inventoryOwner = "OWNERS";
     private VersionSetting versionLine = VersionSetting.V8_1;
     private boolean production;
@@ -104,6 +105,12 @@ public final class TestNodeConfig {
 
     public TestNodeConfig pin(String pinnedSha256) {
         this.pin = Optional.of(pinnedSha256);
+        return this;
+    }
+
+    /** A server of a stage with `tls.pinPerServer`: its StartCLI address is probed first. */
+    public TestNodeConfig pinPerServer() {
+        this.pinPerServer = true;
         return this;
     }
 
@@ -230,7 +237,7 @@ public final class TestNodeConfig {
             allowInsecureHttp,
             versionLine,
             write,
-            new EffectiveNodeConfig.Tls(trustStore, disableHostnameVerification, pin),
+            new EffectiveNodeConfig.Tls(trustStore, disableHostnameVerification, pin, pinPerServer),
             cli,
             new EffectiveNodeConfig.Inventory(Optional.ofNullable(inventoryOwner),
                 Duration.ofMinutes(10)),

@@ -1531,6 +1531,51 @@ class ListNodesToolTest {
         });
     }
 
+    // --- feature 022 T071: runtime_transfer (US5) ----------------------------------------------
+
+    @Test
+    void runTimeTransferIsListedForOptedInNodesWithAClientAsNotYetVerified() {
+        // the opt-in without write enablement lists it (FR-016a); prod has no opt-in
+        String baseUrl = "https://localhost:" + wireMock.httpsPort();
+        String yaml = """
+            profile:
+              name: acme
+            auditDirectory: %s
+            workspace: %s
+            groups:
+              - name: test
+                versionLine: V8_1
+                administration:
+                  runtimeData: true
+                cli:
+                  home: %s
+                nodes:
+                  - name: node1
+                    baseUrl: %s
+              - name: prod
+                versionLine: V8_1
+                cli:
+                  home: %s
+                nodes:
+                  - name: node1
+                    baseUrl: %s
+            """.formatted(temp.resolve("audit"), temp.resolve("workspace"), CLI_HOME, baseUrl,
+            CLI_HOME, baseUrl);
+        ProfileConfig config = new ConfigLoader(Map.of(), temp, false)
+            .parse(yaml, temp.resolve("config.yaml")).config();
+
+        Map<String, JsonNode> versions = traceVersions(config, CapabilityMatrix.production());
+
+        JsonNode optedIn = versions.get("test/node1");
+        assertThat(usable(optedIn)).doesNotContain("runtime_transfer");
+        assertThat(notUsable(optedIn)).contains("runtime_transfer");
+        assertThat(reason(optedIn, "runtime_transfer"))
+            .contains("test/node1: transferring run-time data is not yet verified for INUBIT");
+        JsonNode prod = versions.get("prod/node1");
+        assertThat(usable(prod)).doesNotContain("runtime_transfer");
+        assertThat(notUsable(prod)).doesNotContain("runtime_transfer");
+    }
+
     // --- feature 026 T003: module_management usable on 8.1, not yet verified on 9.0 (D-2) -------
 
     @Test

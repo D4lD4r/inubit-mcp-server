@@ -1,8 +1,10 @@
 package de.dadecker.inubit.mcp.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
+import de.dadecker.inubit.mcp.domain.model.InubitRefusal;
 import de.dadecker.inubit.mcp.domain.model.Capability;
 import de.dadecker.inubit.mcp.domain.model.CliSettingsSnapshot;
 import de.dadecker.inubit.mcp.domain.model.ConfigurationView;
@@ -49,6 +51,7 @@ import de.dadecker.inubit.mcp.domain.port.NodeConfigPort;
 import de.dadecker.inubit.mcp.domain.port.ProcessControlPort;
 import de.dadecker.inubit.mcp.domain.port.ProcessQueryPort;
 import de.dadecker.inubit.mcp.domain.port.QueueEntryContentPort;
+import de.dadecker.inubit.mcp.domain.port.RuntimeTransferPort;
 import de.dadecker.inubit.mcp.domain.port.ServerLogPort;
 import de.dadecker.inubit.mcp.domain.port.ServerOperationPort;
 import de.dadecker.inubit.mcp.domain.port.TagAdministrationPort;
@@ -116,7 +119,8 @@ class StaleReportingPortsTest {
             throwing(NodeConfigPort.class, failure),
             throwing(LogLevelPort.class, failure),
             throwing(ServerOperationPort.class, failure),
-            throwing(TagAdministrationPort.class, failure));
+            throwing(TagAdministrationPort.class, failure),
+            throwing(RuntimeTransferPort.class, failure));
     }
 
     /** Each port of the wrapped set with its interface, monitoring included. */
@@ -144,6 +148,7 @@ class StaleReportingPortsTest {
         all.add(new Object[] {LogLevelPort.class, ports.logLevel()});
         all.add(new Object[] {ServerOperationPort.class, ports.serverOperation()});
         all.add(new Object[] {TagAdministrationPort.class, ports.tagAdministration()});
+        all.add(new Object[] {RuntimeTransferPort.class, ports.runtimeTransfer()});
         return all;
     }
 
@@ -192,12 +197,14 @@ class StaleReportingPortsTest {
         // feature 017 (review of stage 5, research D-24): the mark of a write's own response
         // carries that write's permit object
         // feature 022 T058: and the six changes of the server operation port; T063: and the
-        // two of the tag administration port (tag removal excluded after T055)
+        // two of the tag administration port (tag removal excluded after T055); T071: the
+        // three of the run-time transfer port
         assertThat(writes).as("restart, kill, importArchive, importRepository, tag;"
             + " switchMaintenance, switchReadiness, switchTrace, setTraceLevel,"
-            + " triggerMidnightTask, deleteErrorProcesses; setActiveTag, removeActiveTag")
-            .isEqualTo(13);
-        assertThat(versions.staleWritePermits()).hasSize(13).allSatisfy(permit ->
+            + " triggerMidnightTask, deleteErrorProcesses; setActiveTag, removeActiveTag;"
+            + " export, resume, deleteBlocked")
+            .isEqualTo(16);
+        assertThat(versions.staleWritePermits()).hasSize(16).allSatisfy(permit ->
             assertThat(permit).isSameAs(PERMIT));
     }
 
@@ -214,6 +221,18 @@ class StaleReportingPortsTest {
                 }
             }
         }
+        assertThat(versions.events()).isEmpty();
+    }
+
+    /** Feature 022 T071 (research D-29): the answer was read, so nothing is stale. */
+    @Test
+    void aRecordedRefusalByInubitIsRethrownWithoutReport() {
+        InubitRefusal refusal = new InubitRefusal(
+            failure(ErrorCode.UNEXPECTED_RESPONSE).error());
+        RuntimeTransferPort port = stale.ports(throwingPorts(refusal)).runtimeTransfer();
+
+        assertThatThrownBy(() -> port.listBlocked("x")).isSameAs(refusal);
+        assertThatThrownBy(() -> port.resume("x", PERMIT)).isSameAs(refusal);
         assertThat(versions.events()).isEmpty();
     }
 

@@ -118,17 +118,18 @@ public final class CapabilityMatrix {
      * yet verified"; the commit that adds the recording of one removes it here. Feature 022 (D-2,
      * D-26): so is managing tags (US4), whose active-tag actions the recordings of T055 did not
      * verify (research D-18); operating the server left the set with its recordings (T054) and
-     * contract tests (T066).
+     * contract tests (T066); so is the run-time data transfer (US5) until its contract tests (T074).
      */
     private static final Set<Capability> V8_1_NOT_YET_VERIFIED = Set.of(Capability.IO_LOG_READ,
-        Capability.TAG_ADMINISTRATION);
+        Capability.TAG_ADMINISTRATION, Capability.RUNTIME_TRANSFER);
 
     /**
      * Feature 024: the same for 9.0. Feature 026 (research D-2): checking module management until
      * a 9.0 recording of an {@code sdExtSystem} module detail exists.
      */
     private static final Set<Capability> V9_0_NOT_YET_VERIFIED = Set.of(Capability.IO_LOG_READ,
-        Capability.SERVER_OPERATION, Capability.TAG_ADMINISTRATION, Capability.MODULE_MANAGEMENT);
+        Capability.SERVER_OPERATION, Capability.TAG_ADMINISTRATION, Capability.RUNTIME_TRANSFER,
+        Capability.MODULE_MANAGEMENT);
 
     /**
      * 8.1: everything; the server-log reads of feature 021 since their recordings (trace log T033,
@@ -138,7 +139,8 @@ public final class CapabilityMatrix {
      * contract tests T046); of the node tools of feature 024 the cluster's node list, the node
      * configuration and the temporary log levels since their recordings (T025, T038, T058), the
      * I/O log not yet verified; operating the server (feature 022, US4) since its recordings
-     * (T054, contract tests T066), managing tags (US4) not yet verified; checking module
+     * (T054, contract tests T066), managing tags (US4) and the run-time data transfer (US5) not
+     * yet verified; checking module
      * management (feature 026, research D-2) by owner decision on the recorded 8.1 contracts of
      * its endpoints.
      */
@@ -155,8 +157,8 @@ public final class CapabilityMatrix {
      * 022 since their recordings (T024, T028b, T039a; contract tests T026, T037a, T046a); of the
      * node tools of feature 024 the cluster's node list, the node configuration and the temporary
      * log levels since their recordings (T062, T064, T065), the I/O log not yet verified;
-     * operating the server and managing tags (feature 022, US4) and checking module management
-     * (feature 026) not yet verified.
+     * operating the server and managing tags (feature 022, US4), the run-time data transfer (US5)
+     * and checking module management (feature 026) not yet verified.
      */
     private static final Entry V9_0 = new Entry(new VersionRange(9, 0, 9, 0),
         unsupported(with(ALL_SUPPORTED, Capability.PARTNER_MANAGEMENT, SupportState.UNVERIFIED),
@@ -215,7 +217,7 @@ public final class CapabilityMatrix {
      * temporary log levels is supported on 8.1 and 9.0 (T025, T062; T038, T064; T058, T065);
      * reading the I/O log on 8.1 and 9.0 is unsupported with the note "not yet verified", as on
      * any other and on unknown versions (without the note). Feature 022 (US4): operating the
-     * server and managing tags likewise. Feature 026 (research D-2): checking module management
+     * server, managing tags and (US5) transferring run-time data likewise. Feature 026 (research D-2): checking module management
      * is supported on 8.1, unsupported with the note "not yet verified" on 9.0, and unsupported on
      * every other and on unknown versions. Feature 025 (FR-006, FR-030, research D-3, D-4): 7.4.x
      * CLI-only with monitoring and process diagnosis unverified on StartCLI, every other capability

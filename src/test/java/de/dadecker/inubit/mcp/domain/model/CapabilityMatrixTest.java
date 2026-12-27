@@ -34,7 +34,8 @@ class CapabilityMatrixTest {
      * contract tests T066), managing tags waits for its active-tag check (T055, below).
      */
     @ParameterizedTest
-    @EnumSource(value = Capability.class, names = {"IO_LOG_READ", "TAG_ADMINISTRATION"},
+    @EnumSource(value = Capability.class, names = {"IO_LOG_READ", "TAG_ADMINISTRATION",
+        "RUNTIME_TRANSFER"},
         mode = Mode.EXCLUDE)
     void everyCapabilityIsSupportedOn81(Capability capability) {
         assertThat(production.state(version("8.1.17"), capability))
@@ -58,7 +59,7 @@ class CapabilityMatrixTest {
      */
     @ParameterizedTest
     @EnumSource(value = Capability.class, names = {"PARTNER_MANAGEMENT", "IO_LOG_READ",
-        "SERVER_OPERATION", "TAG_ADMINISTRATION", "MODULE_MANAGEMENT"},
+        "SERVER_OPERATION", "TAG_ADMINISTRATION", "RUNTIME_TRANSFER", "MODULE_MANAGEMENT"},
         mode = EnumSource.Mode.EXCLUDE)
     void everyCapabilityIsSupportedOn90LikeOn81(Capability capability) {
         assertThat(production.state(version("9.0.7"), capability))
@@ -189,7 +190,8 @@ class CapabilityMatrixTest {
         assertThat(Capability.values()).filteredOn(c -> c.kind() == Kind.WRITE)
             .containsExactly(Capability.DEVELOPMENT_WRITE, Capability.DEPLOYMENT,
                 Capability.E2E_TEST, Capability.PROCESS_CONTROL, Capability.LOG_LEVEL_WRITE,
-                Capability.SERVER_OPERATION, Capability.TAG_ADMINISTRATION);
+                Capability.SERVER_OPERATION, Capability.TAG_ADMINISTRATION,
+                Capability.RUNTIME_TRANSFER);
     }
 
     /** Feature 012 (FR-004): both halves of the former "diagnosis" keep its state. */
@@ -389,6 +391,7 @@ class CapabilityMatrixTest {
         for (Capability capability : Capability.values()) {
             if (!NODE_TOOLS.contains(capability) && capability != Capability.SERVER_OPERATION
                 && capability != Capability.TAG_ADMINISTRATION
+                && capability != Capability.RUNTIME_TRANSFER
                 && capability != Capability.MODULE_MANAGEMENT) {
                 assertThat(production.note(version("9.0.7"), capability)).as("%s", capability)
                     .isEmpty();
@@ -476,7 +479,8 @@ class CapabilityMatrixTest {
      * managing tags not before its active-tag check (below).
      */
     @ParameterizedTest
-    @EnumSource(value = Capability.class, names = {"IO_LOG_READ", "TAG_ADMINISTRATION"},
+    @EnumSource(value = Capability.class, names = {"IO_LOG_READ", "TAG_ADMINISTRATION",
+        "RUNTIME_TRANSFER"},
         mode = Mode.EXCLUDE)
     void everyCapabilityIsPossiblySupportedOnTheProductionMatrix(Capability capability) {
         assertThat(production.possiblySupported(capability)).isTrue();
@@ -817,6 +821,30 @@ class CapabilityMatrixTest {
         assertThat(Capability.TAG_ADMINISTRATION.channels()).containsExactly(Channel.CLI);
         assertThat(Capability.TAG_ADMINISTRATION.label()).isEqualTo("managing tags");
         assertThat(Capability.TAG_ADMINISTRATION.admittedPerChannel()).isFalse();
+    }
+
+    // --- feature 022 T071: run-time data transfer (US5, D-2) -----------------------------------
+
+    /** A change capability, since the export blocks the processes (FR-016a). */
+    @Test
+    void runtimeTransferIsACliWriteWithItsLabel() {
+        assertThat(Capability.RUNTIME_TRANSFER.kind()).isEqualTo(Kind.WRITE);
+        assertThat(Capability.RUNTIME_TRANSFER.channels()).containsExactly(Channel.CLI);
+        assertThat(Capability.RUNTIME_TRANSFER.label()).isEqualTo("transferring run-time data");
+        assertThat(Capability.RUNTIME_TRANSFER.admittedPerChannel()).isFalse();
+    }
+
+    /** Its contract tests come with the delivery of US5 (T074). */
+    @Test
+    void runtimeTransferIsNotYetVerifiedOn81And90() {
+        for (Optional<InubitVersion> verified : List.of(version("8.1.17"), version("9.0.10"))) {
+            assertThat(production.state(verified, Capability.RUNTIME_TRANSFER))
+                .as("%s", verified).isEqualTo(SupportState.UNSUPPORTED);
+            assertThat(production.note(verified, Capability.RUNTIME_TRANSFER))
+                .as("%s", verified).contains("not yet verified");
+        }
+        assertThat(production.lines(Capability.RUNTIME_TRANSFER)).containsExactly("8.1", "9.0");
+        assertThat(production.possiblySupported(Capability.RUNTIME_TRANSFER)).isFalse();
     }
 
     // --- feature 026 T003: checking module management (research D-2) --------------------------
