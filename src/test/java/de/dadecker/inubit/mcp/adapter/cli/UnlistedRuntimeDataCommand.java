@@ -5,9 +5,10 @@ import java.util.Optional;
 import java.util.regex.Pattern;
 
 /**
- * The {@code process} commands of the live set LS-1 (feature 022, T069), which the allowlist of
- * {@link CliCommand} does not hold: fixed texts, with a checked operation id or column name where
- * a step needs one. Steps {@code 3b} (list of the second export) and {@code 4c} (validation of a
+ * The {@code process} commands of the live set LS-1 (feature 022, T069), as fixed texts outside
+ * the allowlist of {@link CliCommand} (which since T070 holds some of these forms, but never
+ * {@code import} or {@code validateExport}), with a checked operation id or column name where a
+ * step needs one. Steps {@code 3b} (list of the second export) and {@code 4c} (validation of a
  * local copy) were added to the set during the recording. For the opt-in recording only.
  */
 public final class UnlistedRuntimeDataCommand {

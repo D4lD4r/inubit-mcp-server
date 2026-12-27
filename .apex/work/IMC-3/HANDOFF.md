@@ -7,9 +7,10 @@ Plan and tasks: `specs/022-full-interface-coverage/plan.md`, `tasks.md` T067–T
 
 **Base check (decisions/0029):** neither the mandate nor its Intent IMC-1 has a predecessor (Requires: none). Base: `main` 2a9c3f2b.
 
-**Running step:** T070, implementer and reviewer loop, started 2026-12-27 05:15, expected duration up to 60 minutes.
+**Running step:** T071, implementer and reviewer loop, started 2026-12-27 05:19, expected duration up to 120 minutes.
 
 ## Done since last handoff
+- T070 export filter and `process` command forms, approved in round 1, 1 minor (D-5 names `CliCommand.Builder` instead of the factory method; corrected with T074).
 - Claim, plan comment, M3, touch set r1, merge of `main`.
 
 ## Next step
