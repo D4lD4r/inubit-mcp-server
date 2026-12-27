@@ -257,7 +257,7 @@ the server are restored (`rollback` `SUCCEEDED`); created ones are in `createdNo
   files; only a repository file differs → the same; nothing differs → `EXECUTED` and no report. A document
   that has a block of its own gets no second line.
   Further whole calls: US4 sc. 8 and 9; two failing modules, the secret of one copied into the other.
-- [ ] T019 [US4] Tests first in `application/ImportVerifyReportTest.java`, then
+- [X] T019 [US4] Tests first in `application/ImportVerifyReportTest.java`, then
   `application/RepositoryStep.java` `verify` (`:379`) with `ReportMask.other` and `VerifyReport`
   (research D-10, contracts §2 "A repository file") and its call in `application/ImportService.java`
   (`:1432`): a repository file that differs and holds a copy of a sent secret, on one line and over

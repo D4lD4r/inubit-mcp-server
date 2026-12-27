@@ -374,9 +374,10 @@ final class RepositoryStep {
 
     /**
      * The differences of the sent files between their workspace content and the re-export,
-     * byte for byte, as {@code === <path>} blocks with a line diff (empty if all are identical).
+     * byte for byte, as the {@code === <path>} blocks of {@code report} (empty if all are
+     * identical).
      */
-    List<String> verify(NodeId node, NodeState state, Reread after) {
+    List<String> verify(NodeId node, NodeState state, Reread after, VerifyReport report) {
         List<String> differences = new ArrayList<>();
         for (RepositoryUpload upload : state.uploads()) {
             byte[] sent = upload.content();
@@ -384,14 +385,7 @@ final class RepositoryStep {
             if (Arrays.equals(sent, now)) {
                 continue;
             }
-            differences.add("=== " + upload.path());
-            differences.add("--- sent: " + sent.length + " bytes");
-            differences.add("+++ on " + node + ": " + (now == null ? "(missing)"
-                : now.length + " bytes"));
-            StringBuilder diff = new StringBuilder();
-            ConflictDetector.LineDiff.append(diff, upload.path(), "sent", "on " + node, sent,
-                now);
-            differences.addAll(diff.toString().lines().toList());
+            differences.addAll(report.repositoryBlock(upload.path(), node, sent, now));
         }
         return differences;
     }

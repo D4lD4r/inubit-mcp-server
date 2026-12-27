@@ -1438,7 +1438,7 @@ public final class ImportService {
                 VerifyReport verifyReport = new VerifyReport(() -> reportMask(plan, exported));
                 List<String> differences = verify(plan, exported, call.reason, verifyReport);
                 after.ifPresent(reread -> differences.addAll(repository.verify(node,
-                    plan.repository().get(), reread)));
+                    plan.repository().get(), reread, verifyReport)));
                 if (differences.isEmpty()) {
                     if (timedOut) {
                         warnings.add("StartCLI timed out, but the re-export shows the import;"

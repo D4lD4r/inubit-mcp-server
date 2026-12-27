@@ -343,32 +343,12 @@ class ImportVerifyReportTest {
         ImportHarness.NewConnector connector = newConnector(false);
         String document = connector.directory() + "/key.pem";
         nameSecretDocument(document);
-        String path = "/Root/jdoe/xsd/new.xsd";
-        harness.repositoryFile("xsd/new.xsd", "<a/>\n", "text/xml");
-        addProperty(connector, property("x.schema", "", "inubitrepository:" + path));
-        harness.confirmation = WritePolicy.Confirmation.SERVER;
-        harness.repositoryWrite(ImportHarness.DEV, true);
-        FakeServer node = new FakeServer();
-        harness.exportGroup().exportRepository(node, "/Root/jdoe/xsd");
-        ImportService service = harness.service();
-        ImportService.Response challenge = service.importArtifacts(
-            harness.group("New connector"));
-        String code = ((ImportService.Response.Challenge) challenge).preview()
-            .confirmationCode();
-        harness.exportGroup().exportRepository(node, "/Root/jdoe/xsd")
-            .importRepositoryApplied(node).importApplied()
-            .exportRepository(node, "/Root/jdoe/xsd");
-        harness.cli.then(spec -> node.putRepositoryFile(path, "<b/>\n"));
-        harness.exportGroup();
 
-        WriteOutcome outcome = ((ImportService.Response.Completed) service
-            .importArtifacts(ImportHarness.confirmed(harness.group("New connector"), code)))
-            .outcome();
-        harness.cli.verifyComplete();
+        WriteOutcome outcome = runWithRepositoryFile(connector, "<a/>\n", "<b/>\n");
         String report = report(outcome);
 
         assertThat(report.lines().filter(line -> line.startsWith("=== ")))
-            .containsExactly("=== " + path);
+            .containsExactly("=== " + REPOSITORY_FILE);
         assertThat(report.lines().reduce("", (before, line) -> line))
             .isEqualTo(documentLine(document));
         assertCountsOneFile(outcome);
@@ -384,6 +364,123 @@ class ImportVerifyReportTest {
         assertThat(outcome.outcome()).isEqualTo(WriteOutcome.Outcome.EXECUTED);
         assertThat(temp.resolve("workspace/.reports/verify-" + outcome.auditId() + ".diff"))
             .doesNotExist();
+    }
+
+    // --- repository files ------------------------------------------------------------------
+
+    private static final String REPOSITORY_FILE = "/Root/jdoe/xsd/new.xsd";
+
+    /**
+     * The confirmed import of `connector`, which refers to a new repository file with the content
+     * `sent`; the node holds `onNode` for it after the import. The module arrives as sent.
+     */
+    private WriteOutcome runWithRepositoryFile(ImportHarness.NewConnector connector,
+        String sent, String onNode) {
+        harness.repositoryFile("xsd/new.xsd", sent, "text/xml");
+        addProperty(connector, property("x.schema", "", "inubitrepository:" + REPOSITORY_FILE));
+        harness.confirmation = WritePolicy.Confirmation.SERVER;
+        harness.repositoryWrite(ImportHarness.DEV, true);
+        FakeServer node = new FakeServer();
+        harness.exportGroup().exportRepository(node, "/Root/jdoe/xsd");
+        ImportService service = harness.service();
+        ImportService.Response challenge = service.importArtifacts(
+            harness.group("New connector"));
+        String code = ((ImportService.Response.Challenge) challenge).preview()
+            .confirmationCode();
+        harness.exportGroup().exportRepository(node, "/Root/jdoe/xsd")
+            .importRepositoryApplied(node).importApplied()
+            .exportRepository(node, "/Root/jdoe/xsd");
+        harness.cli.then(spec -> node.putRepositoryFile(REPOSITORY_FILE, onNode));
+        harness.exportGroup();
+
+        ImportService.Response response = service.importArtifacts(
+            ImportHarness.confirmed(harness.group("New connector"), code));
+        harness.cli.verifyComplete();
+        return ((ImportService.Response.Completed) response).outcome();
+    }
+
+    private static int bytes(String content) {
+        return content.getBytes(StandardCharsets.UTF_8).length;
+    }
+
+    private static String repositoryBlockHead(int sentBytes, int nodeBytes) {
+        return "=== " + REPOSITORY_FILE + "\n--- sent: " + sentBytes + " bytes\n+++ on "
+            + ImportHarness.DEV + ": " + nodeBytes + " bytes\n--- " + REPOSITORY_FILE
+            + " (sent)\n+++ " + REPOSITORY_FILE + " (on " + ImportHarness.DEV + ")\n";
+    }
+
+    @Test
+    void aCopyOfASentSecretInARepositoryFileIsMasked() {
+        ImportHarness.NewConnector connector = newConnector(false);
+        String sent = "<key version=\"1\">" + connector.password() + "</key>\n";
+        String onNode = sent.replace("\"1\"", "\"2\"");
+
+        String report = report(runWithRepositoryFile(connector, sent, onNode));
+
+        assertShowsNone(report, connector.password(), connector.keystore());
+        int shownBytes = bytes(sent.replace(connector.password(), "${secret:Password}"));
+        assertNames(report, repositoryBlockHead(shownBytes, shownBytes));
+        assertNames(report, "-<key version=\"1\">${secret:Password}</key>");
+        assertNames(report, "+<key version=\"2\">${secret:Password}</key>");
+    }
+
+    @Test
+    void aCopyOverSeveralLinesInARepositoryFileIsMasked() {
+        ImportHarness.NewConnector connector = newConnector(false);
+        String first = connector.password().substring(0, 8);
+        String second = connector.password().substring(8);
+        // a change on both lines of the copy, so that the line diff prints both
+        String sent = "<key a=\"1\">" + first + "\n    " + second + "</key><!--1-->\n";
+        String onNode = sent.replace("\"1\"", "\"2\"").replace("<!--1-->", "<!--2-->");
+
+        String report = report(runWithRepositoryFile(connector, sent, onNode));
+
+        assertShowsNone(report, first, second, connector.keystore());
+        assertNames(report, "-<key a=\"1\">${secret:Password}</key><!--1-->");
+        assertNames(report, "+<key a=\"2\">${secret:Password}</key><!--2-->");
+    }
+
+    @Test
+    void aRepositoryFileThatDiffersOnlyInAMaskedCopyHasNoLineDiff() {
+        ImportHarness.NewConnector connector = newConnector(false);
+        String password = connector.password();
+        String sent = "<key>" + password + "</key>\n";
+        String onNode = sent.replace(password,
+            password.substring(0, 8) + "\n" + password.substring(8));
+
+        String report = report(runWithRepositoryFile(connector, sent, onNode));
+
+        assertShowsNone(report, password, password.substring(0, 8), password.substring(8));
+        int shownBytes = bytes(sent.replace(password, "${secret:Password}"));
+        assertThat(report.lines()).containsExactly("=== " + REPOSITORY_FILE,
+            "--- sent: " + shownBytes + " bytes",
+            "+++ on " + ImportHarness.DEV + ": " + shownBytes + " bytes",
+            "\\ the shown content is equal; the difference is in a masked place");
+    }
+
+    @Test
+    void aRepositoryDifferenceWithoutASecretIsShownAsItIs() {
+        ImportHarness.NewConnector connector = newConnector(false);
+
+        String report = report(runWithRepositoryFile(connector, "<a/>\n", "<bb/>\n"));
+
+        assertNames(report, repositoryBlockHead(5, 6) + "@@ line 1 @@\n-<a/>\n+<bb/>\n");
+    }
+
+    @ParameterizedTest
+    @EnumSource
+    void aFailingMaskLeavesARepositoryFileOutAndKeepsTheVerdict(Broken broken) {
+        AtomicInteger asked = new AtomicInteger();
+        breakTheMask(broken, asked);
+        ImportHarness.NewConnector connector = newConnector(false);
+
+        WriteOutcome outcome = runWithRepositoryFile(connector, "<a/>\n", "<b/>\n");
+        String report = report(outcome);
+
+        assertThat(asked).hasValue(1);
+        assertThat(outcome.failure().orElseThrow().step()).isEqualTo("verify");
+        assertThat(report.lines()).containsExactly("=== " + REPOSITORY_FILE,
+            "\\ content left out: masking is not supported for this file");
     }
 
     private static Object invoke(Object target, Method method, Object[] arguments)

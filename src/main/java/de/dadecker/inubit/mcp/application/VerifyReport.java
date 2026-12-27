@@ -1,5 +1,6 @@
 package de.dadecker.inubit.mcp.application;
 
+import de.dadecker.inubit.mcp.domain.model.NodeId;
 import de.dadecker.inubit.mcp.domain.port.ReportMask;
 import de.dadecker.inubit.mcp.domain.port.ReportMask.Shown;
 import java.util.ArrayList;
@@ -7,6 +8,7 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,6 +32,10 @@ final class VerifyReport {
         this.builder = builder;
     }
 
+    /** What the sides of a block are called in its size headings and in its line diff. */
+    private record Labels(String sent, String serverSize, String server) {
+    }
+
     /**
      * The block of the differing workflow, module or document file {@code path}.
      *
@@ -37,7 +43,21 @@ final class VerifyReport {
      */
     List<String> block(String path, String scope) {
         blocked.add(path);
-        Shown shown = shown(path);
+        return lines(path, shown(mask -> mask.file(path)),
+            new Labels("intended", scope + " on the server", "server now"));
+    }
+
+    /**
+     * The block of the differing repository file {@code path}; {@code server} is {@code null} if
+     * the file is missing on {@code node}.
+     */
+    List<String> repositoryBlock(String path, NodeId node, byte[] sent, byte[] server) {
+        String onNode = "on " + node;
+        return lines(path, shown(mask -> mask.other(sent, server)),
+            new Labels("sent", onNode, onNode));
+    }
+
+    private static List<String> lines(String path, Shown shown, Labels labels) {
         List<String> lines = new ArrayList<>();
         lines.add("=== " + path);
         if (shown.leftOut().isPresent()) {
@@ -46,13 +66,14 @@ final class VerifyReport {
         }
         byte[] sent = shown.sent().orElse(null);
         byte[] server = shown.server().orElse(null);
-        lines.add("--- intended: " + size(sent));
-        lines.add("+++ " + scope + " on the server: " + size(server));
+        lines.add("--- " + labels.sent() + ": " + size(sent));
+        lines.add("+++ " + labels.serverSize() + ": " + size(server));
         // equal renderings: the difference is masked, and a line diff would guess at another one
         boolean equal = Arrays.equals(sent, server);
         if (!equal) {
             StringBuilder diff = new StringBuilder();
-            ConflictDetector.LineDiff.append(diff, path, "intended", "server now", sent, server);
+            ConflictDetector.LineDiff.append(diff, path, labels.sent(), labels.server(), sent,
+                server);
             diff.toString().lines().forEach(lines::add);
         }
         shown.notes().forEach(note -> lines.add("\\ " + note));
@@ -83,12 +104,12 @@ final class VerifyReport {
         return content == null ? "(missing)" : content.length + " bytes";
     }
 
-    private Shown shown(String path) {
+    private Shown shown(Function<ReportMask, Shown> view) {
         try {
-            return mask().file(path);
+            return view.apply(mask());
         } catch (RuntimeException e) {
             logFailure(e);
-            return ReportMask.leavingEverythingOut().file(path);
+            return view.apply(ReportMask.leavingEverythingOut());
         }
     }
 
