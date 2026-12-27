@@ -1,7 +1,7 @@
 # Handoff — IMC-66 · Executing · 2026-12-27 01:26 · execution run 1
 
 ## Status
-T009 done and approved. Last full build: baseline (green, 11921 tests).
+T001–T009 done and approved. T010 running: `mvn -B -ntp clean verify` and the Python tests, started 01:26, expected duration 15 to 30 minutes.
 Branch `claude/029-imc-66-mandate-a` (worktree `.claude/worktrees/claude-029-imc-66-mandate-a`). Tasks T001–T010 in
 `specs/029-import-new-connector-verify/tasks.md`, plan in `plan.md` there, spec pin bf83171030665af11f017346071c34763fd6add1.
 Base: no predecessor (Requires: none); `main` at 70fccd39, source unchanged since the spec pin.
@@ -18,7 +18,7 @@ Base: no predecessor (Requires: none); `main` at 70fccd39, source unchanged sinc
 - T009 (2 rounds): docs and changelog for accepted changes of new modules; both rollback cases in ImportNewModuleTest (follow-up of review T008-r1). The keystore statement was corrected in round 2.
 
 ## Next step
-T010 gate: read the result of the full build, then quickstart and the FR table in reviews/implementation.md.
+Read the result of the gate build, record it with quickstart and the FR table in `reviews/implementation.md` (T010), then PR and M4.
 
 ## Open questions
 - None.
