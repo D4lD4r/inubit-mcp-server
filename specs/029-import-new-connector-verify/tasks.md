@@ -282,7 +282,7 @@ the server are restored (`rollback` `SUCCEEDED`); created ones are in `createdNo
   verify reports `:4143`, `import_artifacts`): placeholders instead of secrets, content left out, notes
   (contracts §2 to §4). `CHANGELOG.md` `[Unreleased]` entry, with the hint that reports written by older
   versions keep their content.
-- [ ] T022 Mandate B gate: `mvn -B clean verify` and the Python tests green; quickstart V-8 … V-12 run and
+- [X] T022 Mandate B gate: `mvn -B clean verify` and the Python tests green; quickstart V-8 … V-12 run and
   recorded in `specs/029-import-new-connector-verify/reviews/implementation.md`, with a table FR-001 …
   FR-013 and SC-001 … SC-004 → test; SC-005 is listed as open until the release.
 
