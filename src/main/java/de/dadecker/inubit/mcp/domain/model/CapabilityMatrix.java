@@ -118,7 +118,8 @@ public final class CapabilityMatrix {
      * yet verified"; the commit that adds the recording of one removes it here. Feature 022 (D-2,
      * D-26): so is managing tags (US4), whose active-tag actions the recordings of T055 did not
      * verify (research D-18); operating the server left the set with its recordings (T054) and
-     * contract tests (T066); so is the run-time data transfer (US5) until its contract tests (T074).
+     * contract tests (T066); so is the run-time data transfer (US5) until its contract tests
+     * (T074).
      */
     private static final Set<Capability> V8_1_NOT_YET_VERIFIED = Set.of(Capability.IO_LOG_READ,
         Capability.TAG_ADMINISTRATION, Capability.RUNTIME_TRANSFER);
@@ -217,9 +218,10 @@ public final class CapabilityMatrix {
      * temporary log levels is supported on 8.1 and 9.0 (T025, T062; T038, T064; T058, T065);
      * reading the I/O log on 8.1 and 9.0 is unsupported with the note "not yet verified", as on
      * any other and on unknown versions (without the note). Feature 022 (US4): operating the
-     * server, managing tags and (US5) transferring run-time data likewise. Feature 026 (research D-2): checking module management
-     * is supported on 8.1, unsupported with the note "not yet verified" on 9.0, and unsupported on
-     * every other and on unknown versions. Feature 025 (FR-006, FR-030, research D-3, D-4): 7.4.x
+     * server, managing tags and (US5) transferring run-time data likewise. Feature 026 (research
+     * D-2): checking module management is supported on 8.1, unsupported with the note "not yet
+     * verified" on 9.0, and unsupported on every other and on unknown versions. Feature 025
+     * (FR-006, FR-030, research D-3, D-4): 7.4.x
      * CLI-only with monitoring and process diagnosis unverified on StartCLI, every other capability
      * unsupported with the note "not yet verified" (as a CLI-only entry no line of
      * {@link #lines}), only its own StartCLI client (FR-029), and the fourth version part in the

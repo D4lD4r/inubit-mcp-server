@@ -87,8 +87,9 @@ import org.slf4j.LoggerFactory;
  * {@link #inventory}, {@link #processControl}, {@link #artifacts}, {@link #imports},
  * {@link #tags}, {@link #partners}, {@link #queueEntryContent}, {@link #serverLogs},
  * {@link #serverSettings}, {@link #userDirectory}, {@link #modelDetails},
- * {@link #serverOperation}, {@link #tagAdministration}, {@link #runtimeTransfer}, {@link #clusterNodes}, {@link #ioLog},
- * {@link #nodeConfig}, {@link #logLevel} and the gateway's port methods).
+ * {@link #serverOperation}, {@link #tagAdministration}, {@link #runtimeTransfer},
+ * {@link #clusterNodes}, {@link #ioLog}, {@link #nodeConfig}, {@link #logLevel} and the gateway's
+ * port methods).
  * The selection itself never detects: the version gate detects before it admits a call, so the
  * ports requested after the admission belong to the detected version. The port set is built once
  * per selected range and rebuilt when the effective version moves to another range (e.g. after a
