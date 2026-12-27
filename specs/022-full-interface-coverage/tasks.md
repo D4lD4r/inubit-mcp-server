@@ -1168,14 +1168,19 @@ needs the confirmation (US5 AS1, AS2, AS5–AS13).
     takes the id of an export or of an import run by hand (AS5);
   - an unknown id or an empty list gives "this server reports no blocked processes for that id"
     (AS10).
+  - Test double of the port for T072 and T072a: `application/FakeRuntimeTransfer.java`.
   - Failing tests first: `RuntimeReadGuardTest`, `RuntimeTransferReadTest` (AS5, AS10; without
     the opt-in refused; without write enablement allowed).
 - [ ] T072a [US5] Changes: the change half of `application/RuntimeTransferService.java`, through
   `ChangeGuard` with `Area.RUNTIME_DATA`, always with a server code:
   - `export`: `conditions` missing or empty → refused with the reason of AS11; `excludeModel`
     missing → refused as incomplete (AS12); both before any call to INUBIT;
-  - the export preview: conditions, count or "unknown" (L-9), blocking sentence, model data, existing
-    archive name (L-23), lost-answer text (AS1, AS12, AS13); the confirmation is bound to file name,
+  - the export preview: conditions, count or "unknown" (L-9), blocking sentence, existing
+    archive name (L-23), lost-answer text (AS1, AS13), and for both values of `excludeModel` the sentence that the
+    archive can hold workflows, tags, user and configuration data of the whole user group and must be treated as
+    confidential; with `excludeModel` also that INUBIT is asked to leave model data out, that the archive can hold the
+    data named above all the same, and that the target needs the matching diagrams and modules (AS12, IMC-69). No text
+    says that the archive holds no model data; the confirmation is bound to file name,
     conditions and `excludeModel`, and to the count where it is known (FR-017);
   - `resume` and `deleteBlocked`: number and up to 50 ids, re-read before sending, more than 10,000
     → count only; the warnings about the other system (AS6–AS9); nothing blocked →
@@ -1186,7 +1191,7 @@ needs the confirmation (US5 AS1, AS2, AS5–AS13).
     sent again; a known operation id is in the audit record (FR-023);
   - lock keys `node|RUNTIME_DATA|<operationId>`, `…|export:<fileName>`.
   - Failing tests first: `RuntimeTransferServiceTest` (one test per scenario AS1, AS2,
-    AS6–AS13; `runtimeExport` for `EXECUTED`, `UNKNOWN` and `FAILED`; changed blocked set → `CONFLICT`; second call on the same key →
+    AS6–AS13; for AS12 the preview texts with and without `excludeModel`; `runtimeExport` for `EXECUTED`, `UNKNOWN` and `FAILED`; changed blocked set → `CONFLICT`; second call on the same key →
     `PRECONDITION_FAILED`).
 - [ ] T073 [US5] Tool `mcp/tools/TransferRuntimeDataTool.java`, tool recipe; announced when some group
   has `administration.runtimeData`. The description names the order of steps, that this server does not
