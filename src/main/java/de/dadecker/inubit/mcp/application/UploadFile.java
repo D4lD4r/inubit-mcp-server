@@ -60,6 +60,11 @@ public final class UploadFile implements AutoCloseable {
         return channel;
     }
 
+    /** {@link #channel()} with the file operations the private copy needs. */
+    FileChannel fileChannel() {
+        return channel;
+    }
+
     /**
      * Copies the checked bytes into a private file for a program that opens a path itself.
      * The caller closes the copy, which deletes it.

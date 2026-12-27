@@ -902,7 +902,7 @@ feature 022.
 | `uploads.maxBytes.ediRules` | profile | `50MiB` | largest EDI rules file |
 | `uploads.maxBytes.metadataImport` | profile | `50MiB` | largest metadata import |
 | `uploads.maxBytes.isConnectorInput` | profile | `50MiB` | largest input of an IS Connector start |
-| `uploads.maxBytes.library` | profile | `200MiB` | largest library |
+| `uploads.maxBytes.library` | profile | `200MiB` | largest library or plug-in |
 
 ```yaml
 uploads:
@@ -2615,6 +2615,7 @@ It validates the file, reads the credential store entries and the Parameter Stor
 the nodes (see [The `secrets:` part](#the-secrets-part)) and prints to **stdout** the profile,
 its terminology, the credential store entry scheme, the audit directory, the workspace and the
 local knowledge ([Local knowledge](#local-knowledge)), then — if
+an upload folder is set — an `Uploads:` line ([Uploads](#uploads)), then — if
 a group has a `deploy` record — a `Chains:` block (one line per stage chain, then the exclusions
 of each target, see [Stage chain and deployments](#stage-chain-and-deployments)), then per group
 a line with its name, `(production)` for a production group and the archive state of the group

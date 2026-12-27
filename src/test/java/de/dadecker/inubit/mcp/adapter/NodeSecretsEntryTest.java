@@ -235,6 +235,21 @@ class NodeSecretsEntryTest {
     }
 
     @Test
+    void theNextStepOfAnUnreadableEntryFitsTheFailureKind() {
+        assertThat(nextStepAfter(FailureKind.ACCESS_DENIED)).startsWith("Unlock the macOS");
+        assertThat(nextStepAfter(FailureKind.TIMEOUT)).startsWith("Answer the access dialog");
+        assertThat(nextStepAfter(FailureKind.STORE_NOT_AVAILABLE))
+            .startsWith("Install or start the credential store");
+        assertThat(nextStepAfter(FailureKind.INVALID_VALUE))
+            .startsWith("Correct the entry " + NODE_ENTRY);
+    }
+
+    private String nextStepAfter(FailureKind kind) {
+        store.fail(NODE_ENTRY, kind, "failed");
+        return refusal(secrets()).error().nextStep();
+    }
+
+    @Test
     void aValueTooShortToBeScrubbedIsRefusedWithoutBeingShown() {
         store.put(NODE_ENTRY, "q7z");
 

@@ -7,8 +7,10 @@ import de.dadecker.inubit.mcp.adapter.os.OsPrivateFileSystem;
 import de.dadecker.inubit.mcp.domain.model.ErrorCode;
 import de.dadecker.inubit.mcp.domain.model.ToolError;
 import de.dadecker.inubit.mcp.domain.model.ToolErrorException;
+import de.dadecker.inubit.mcp.domain.port.PrivateFileSystem;
 import de.dadecker.inubit.mcp.testing.TestSecrets;
 import java.io.IOException;
+import java.lang.reflect.Proxy;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -237,6 +239,22 @@ class UploadFilesTest {
     }
 
     @Test
+    void aFileSystemWithoutPrivateFilesGivesNoCopy() throws IOException {
+        ToolError error = refusedCopy(failingOn("createDirectories",
+            new UnsupportedOperationException("posix:permissions")));
+
+        assertCopyFailure(error, "UnsupportedOperationException");
+    }
+
+    @Test
+    void aCopyThatCannotBeCreatedLeavesNoDirectory() throws IOException {
+        ToolError error = refusedCopy(failingOn("createFile", new IOException("disk full")));
+
+        assertCopyFailure(error, "IOException");
+        assertThat(filesBelow(copies)).isEmpty();
+    }
+
+    @Test
     void theCopyIsDeletedOnShutdown() throws IOException, InterruptedException {
         Path file = file("users.zip", CONTENT);
         Process process = new ProcessBuilder(
@@ -265,6 +283,33 @@ class UploadFilesTest {
 
     private UploadFiles uploadsFrom(List<Path> folders) {
         return new UploadFiles(folders, LIMITS, OsPrivateFileSystem.forHost(), copies);
+    }
+
+    private ToolError refusedCopy(PrivateFileSystem privateFiles) throws IOException {
+        Path file = file("users.zip", CONTENT);
+        try (UploadFile upload = new UploadFiles(List.of(folder), LIMITS, privateFiles, copies)
+            .open(file, UploadType.USER_IMPORT)) {
+            return refusal(upload::privateCopy);
+        }
+    }
+
+    private void assertCopyFailure(ToolError error, String failure) {
+        assertThat(error.code()).isEqualTo(ErrorCode.INVALID_INPUT);
+        assertThat(error.message()).contains("private file", failure);
+        assertThat(error.likelyCause()).contains("private copy");
+        assertThat(error.nextStep()).contains(copies.toString());
+    }
+
+    /** The host's private file system, except that {@code method} throws {@code failure}. */
+    private static PrivateFileSystem failingOn(String method, Exception failure) {
+        PrivateFileSystem host = OsPrivateFileSystem.forHost();
+        return (PrivateFileSystem) Proxy.newProxyInstance(PrivateFileSystem.class.getClassLoader(),
+            new Class<?>[] {PrivateFileSystem.class}, (proxy, called, arguments) -> {
+                if (called.getName().equals(method)) {
+                    throw failure;
+                }
+                return called.invoke(host, arguments);
+            });
     }
 
     private Path file(String name, byte[] content) throws IOException {

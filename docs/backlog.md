@@ -103,9 +103,10 @@ and live recordings with write commands on a non-production server, approved per
 
 ## Secret entries for nodes with an AWS Parameter Store source (builds on feature 022)
 
-**Problem.** Named secret entries are read from the credential store only. On a node whose
-credentials come from the AWS Parameter Store, every action that needs a `secretEntry` is refused
-with `NOT_CONFIGURED`.
+**Problem.** Named secret entries are read from the credential store only. No tool takes one yet;
+they come with a later part of feature 022. On a node whose credentials come from the AWS
+Parameter Store, every action that needs a `secretEntry` will then be refused with
+`NOT_CONFIGURED`.
 
 **Idea.** An optional entries path for the AWS source, from which the parameter name of an entry is
 built. Today `credentials.parameters` holds one full name per kind and has no prefix (research

@@ -123,7 +123,8 @@ Reports are especially welcome for:
   or an audit record, and an export without a condition.
 - **Uploads and secret entries**: the server sends a local file only from a folder of
   `uploads.folders` (none by default), and reads a secret a call needs only from a named secret
-  entry of the credential store, never from a tool argument. No tool uses either yet. Reports are
+  entry of the credential store, never from a tool argument. No tool uses either yet: uploads come
+  with the next part of feature 022, secret entries later. Reports are
   welcome for a file sent from outside the folders, through a symbolic link, beyond the size limit of
   its type or changed after the check; for a private copy of an upload that others can read or that
   outlives the server; for a secret entry resolving to a login entry; and for an entry value or

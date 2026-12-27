@@ -1,5 +1,8 @@
 package de.dadecker.inubit.mcp.application;
 
+import de.dadecker.inubit.mcp.domain.model.ErrorCode;
+import de.dadecker.inubit.mcp.domain.model.ToolError;
+import de.dadecker.inubit.mcp.domain.model.ToolErrorException;
 import de.dadecker.inubit.mcp.domain.port.PrivateFileSystem;
 import java.io.IOException;
 import java.nio.channels.FileChannel;
@@ -45,15 +48,15 @@ public final class PrivateUploadCopy implements AutoCloseable {
         Path copy = null;
         boolean verified = false;
         try {
-            copy = createEmpty(source.path().getFileName(), privateFiles, parent);
+            copy = newCopyPath(source.path().getFileName(), privateFiles, parent);
+            privateFiles.createFile(copy);
             if (!write(source, copy).equals(source.sha256())) {
                 throw UploadFiles.refused(source.path(), "was changed after it was checked");
             }
             verified = true;
             return new PrivateUploadCopy(copy, source.sha256());
-        } catch (IOException e) {
-            throw UploadFiles.refused(source.path(), "could not be copied to a private file ("
-                + e.getClass().getSimpleName() + ")");
+        } catch (IOException | UnsupportedOperationException e) {
+            throw notCopied(source.path(), parent, e);
         } finally {
             if (!verified && copy != null) {
                 delete(copy);
@@ -61,8 +64,21 @@ public final class PrivateUploadCopy implements AutoCloseable {
         }
     }
 
-    /** An empty private file in a new private directory, both deleted on shutdown at the latest. */
-    private static Path createEmpty(Path name, PrivateFileSystem privateFiles, Path parent)
+    private static ToolErrorException notCopied(Path source, Path parent, Exception failure) {
+        return new ToolErrorException(ToolError.of(ErrorCode.INVALID_INPUT,
+            "The upload file " + source + " could not be copied to a private file ("
+                + failure.getClass().getSimpleName() + ")",
+            "The private copy could not be written: a full disk, a directory without write"
+                + " permission or a file system without owner-only permissions",
+            "Make sure " + parent + " has free space, is writable and supports owner-only"
+                + " permissions, then retry"));
+    }
+
+    /**
+     * The path of a copy in a new private directory; the directory and whatever is created at the
+     * path are deleted on shutdown at the latest.
+     */
+    private static Path newCopyPath(Path name, PrivateFileSystem privateFiles, Path parent)
         throws IOException {
         privateFiles.createDirectories(parent);
         Path directory = privateFiles.createTempDirectory(parent, "upload-");
@@ -70,12 +86,12 @@ public final class PrivateUploadCopy implements AutoCloseable {
         directory.toFile().deleteOnExit();
         Path copy = directory.resolve(name);
         copy.toFile().deleteOnExit();
-        return privateFiles.createFile(copy);
+        return copy;
     }
 
     /** Writes the checked bytes of {@code source} and returns the SHA-256 of what was written. */
     private static String write(UploadFile source, Path copy) throws IOException {
-        FileChannel checked = (FileChannel) source.channel();
+        FileChannel checked = source.fileChannel();
         try (FileChannel target = FileChannel.open(copy, StandardOpenOption.READ,
             StandardOpenOption.WRITE)) {
             long written = 0;

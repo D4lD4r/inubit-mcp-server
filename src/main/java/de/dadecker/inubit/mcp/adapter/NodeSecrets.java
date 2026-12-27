@@ -503,7 +503,19 @@ public final class NodeSecrets implements CredentialGuard.Rereadable, SecretEntr
                 + storeName);
         return entryUnavailable(name, "the entry " + account + " could not be read from the "
                 + storeName, "Reading the " + storeName + " failed: " + failed.kind().name(),
-            "Unlock the " + storeName + " and allow the access, then retry");
+            unreadableNextStep(account, failed.kind()));
+    }
+
+    private String unreadableNextStep(String account, FailureKind kind) {
+        return switch (kind) {
+            case ACCESS_DENIED -> "Unlock the " + storeName + " and allow the access, then retry";
+            case TIMEOUT -> "Answer the access dialog of the " + storeName + ", then retry";
+            case STORE_NOT_AVAILABLE ->
+                "Install or start the credential store of this system, then retry";
+            case INVALID_VALUE -> "Correct the entry " + account + " in the " + storeName
+                + " (the value is never shown), then retry";
+            default -> "Retry; if it fails again, the log of the MCP server names the cause";
+        };
     }
 
     private ToolErrorException entryUnavailable(SecretEntryName name, String reason, String cause,

@@ -328,7 +328,8 @@ record LiveTarget(NodeId node, LoadedConfig loaded, SecretScrubber scrubber, boo
             config.groups(), config.defaults(), directory.resolve("audit"), config.logLevel(),
             config.resultLimits(), workspace != null ? workspace : directory.resolve("workspace"),
             config.updateCheck(),
-            new KnowledgeConfig(directory.resolve("knowledge"), config.knowledge().recording()), config.uploads());
+            new KnowledgeConfig(directory.resolve("knowledge"), config.knowledge().recording()),
+            config.uploads());
     }
 
     /** The credential store of this system, as the server picks it (Launcher). */
