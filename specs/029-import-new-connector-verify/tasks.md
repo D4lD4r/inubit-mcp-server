@@ -187,7 +187,7 @@ the server are restored (`rollback` `SUCCEEDED`); created ones are in `createdNo
   - sc. 4 for `module.xml`, `index.xml` and a workflow file, unreadable on the sent side and on the server
     side; a file missing on one side;
   - the default mask of the port: `file` and `other` give `leftOut` and no content; `toString` without values.
-- [ ] T014 [US4] Notes and copies in the mask. Tests first in
+- [X] T014 [US4] Notes and copies in the mask. Tests first in
   `adapter/archive/v81/VerifyReportMaskTest.java`, then `adapter/archive/v81/VerifyReportMask.java`
   (research D-8 "Value differs", "Server shows a placeholder", "Masked copy", D-9; contracts §3). One test
   each:

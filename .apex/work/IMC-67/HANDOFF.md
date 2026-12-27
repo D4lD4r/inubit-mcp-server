@@ -1,17 +1,17 @@
 # Handoff — IMC-67 · Executing · 2026-12-27 · execution run 1
 
 ## Status
-T011 to T013 done and reviewed.
+T011 to T014 done and reviewed.
 Branch `claude/029-imc-67-mandate-b` (worktree `.claude/worktrees/claude-029-imc-67-mandate-b`). Tasks T011–T022 in
 `specs/029-import-new-connector-verify/tasks.md`, plan in `plan.md` there, spec pin bf83171030665af11f017346071c34763fd6add1.
 Base (decisions/0029): requires IMC-66, Released, merged as d4ac465d (spec IDs FR-001 to FR-006 at bf831710, plan at ee912097).
 The spec is unchanged since the pin; `main` was at d4ac465d at the claim.
 
 ## Done since last handoff
-- T011 (round 1), T012 (round 1), T013 (round 2; a password variable without `DefaultValue` was no secret position in round 1).
+- T011 (round 1), T012 (round 1), T013 (round 2), T014 (round 2; round 1 found a random test and a nameless property that broke the whole mask).
 
 ## Next step
-T014 (notes and copies in `VerifyReportMask`).
+T015 (note "lines belong to it").
 
 ## Open questions
 - None.

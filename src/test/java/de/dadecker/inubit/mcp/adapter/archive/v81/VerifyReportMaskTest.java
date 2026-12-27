@@ -6,6 +6,7 @@ import de.dadecker.inubit.mcp.domain.port.ReportMask;
 import de.dadecker.inubit.mcp.domain.port.ReportMask.Shown;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+import java.util.List;
 import java.util.Optional;
 import java.util.SortedMap;
 import java.util.TreeMap;
@@ -16,9 +17,9 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * T013 (feature 029, research D-6, D-7, D-8 "Unreadable"): what a verify report may show of a
- * workflow or module file. The secrets are generated, and every check for one is a boolean, so
- * that no failure prints it.
+ * T013 and T014 (feature 029, research D-6 to D-9): what a verify report may show of a workflow
+ * or module file, and what its notes say. The secrets are generated, and every check for one
+ * is a boolean, so that no failure prints it.
  */
 class VerifyReportMaskTest {
 
@@ -29,6 +30,17 @@ class VerifyReportMaskTest {
         "the secret positions of this file cannot be determined";
     private static final String UNSUPPORTED = "masking is not supported for this file";
     private static final String TYPES = SecretPaths.VARIABLE_TYPES;
+
+    private static final String HARMLESS = "name=\"p\" type=\"String\"";
+    private static final String PASSWORD = "name=\"p\" type=\"Password\"";
+
+    private static String differs(String path) {
+        return "the value of " + path + " differs (not shown)";
+    }
+
+    private static String showsPlaceholder(String path) {
+        return path + ": the server shows a placeholder, the values cannot be compared";
+    }
 
     private static String secret() {
         return UUID.randomUUID().toString().replace("-", "");
@@ -348,13 +360,267 @@ class VerifyReportMaskTest {
     }
 
     @Test
-    void documentsAndOtherFilesAreLeftOut() {
+    void documentsAreLeftOut() {
         String content = secret();
-        ReportMask mask = new V81ImportArchives().reportMask(new TreeMap<>(), new TreeMap<>());
-
         assertLeftOut(shown("dev/o/modules/AS2 Connector/Module-0100/store.bin", content, content),
             UNSUPPORTED);
-        assertLeftOut(mask.other(content.getBytes(StandardCharsets.UTF_8), null), UNSUPPORTED);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"true", "pwd"})
+    void aShortPasswordIsMaskedAtItsPositionOnlyAndNamed(String password) {
+        String plain = property("name=\"pwd-hint\" type=\"String\"", password);
+        String sent = module(property("name=\"pwd\" type=\"Password\"", password) + plain);
+        String server = module(property("name=\"pwd\" type=\"Password\"", "other") + plain);
+
+        Shown shown = shown(MODULE, sent, server);
+
+        assertContains(shown.sent(), "name=\"pwd\" type=\"Password\">${secret:pwd}<");
+        assertContains(shown.server(), "name=\"pwd\" type=\"Password\">${secret:pwd}<");
+        assertContains(shown.sent(), "name=\"pwd-hint\" type=\"String\">" + password + "<");
+        assertThat(shown.notes()).containsExactly(differs("pwd"));
+    }
+
+    @Test
+    void aCopyOfAPasswordInAPlainPropertyIsMaskedToo() {
+        String start = secret();
+        String end = secret();
+        String file = module(property(PASSWORD, start + "&amp;" + end)
+            + property("name=\"url\" type=\"String\"", "key=" + start + "&#38;" + end + ";x"));
+
+        Shown shown = shown(MODULE, file, file);
+
+        assertHidden(shown, start, end);
+        assertContains(shown.sent(), ">key=${secret:p};x<");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void anotherPlainOrAnEmptyValueOfTheServerIsNamedAsDifferent(boolean empty) {
+        String other = empty ? "" : secret();
+
+        Shown shown = shown(MODULE, module(property(PASSWORD, secret())),
+            module(property(HARMLESS, other)));
+
+        assertThat(shown.notes()).containsExactly(differs("p"));
+    }
+
+    @Test
+    void aSentPasswordThatComesBackAsItsPlaceholderGetsNoNote() {
+        Shown shown = shown(MODULE, module(property(PASSWORD, secret())),
+            module(property(PASSWORD, "${secret:p}")));
+
+        assertThat(shown.notes()).isEmpty();
+    }
+
+    @Test
+    void aSentPlaceholderThatComesBackAsAPlainValueIsNamedAsDifferent() {
+        Shown shown = shown(MODULE, module(property(HARMLESS, "${secret:p}")),
+            module(property(HARMLESS, secret())));
+
+        assertThat(shown.notes()).containsExactly(differs("p"));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+        Password | value | other       | differs
+        Password | value | empty       | differs
+        String   | empty | ${secret:p} | placeholder
+        String   | value | ${secret:p} | placeholder
+        """)
+    void theNoteNamesThePropertyIfTheMaskedPlaceIsTheOnlyDifference(String type, String sent,
+        String server, String note) {
+        String marks = "name=\"p\" type=\"" + type + "\"";
+
+        Shown shown = shown(MODULE, withState(marks, sent, secret()),
+            withState(marks, server, secret()));
+
+        assertThat(text(shown.sent()).equals(text(shown.server()))).isTrue();
+        assertThat(shown.notes()).isEqualTo(notesOfP(note));
+    }
+
+    /**
+     * The module with property {@code p} in {@code state}: "value" and "other" hold
+     * {@code value}, "children" holds it below, "missing" leaves the property out.
+     */
+    private static String withState(String marks, String state, String value) {
+        return module(switch (state) {
+            case "missing" -> "";
+            case "value", "other" -> property(marks, value);
+            case "children" -> property(marks, property("name=\"c\"", value));
+            case "empty" -> property(marks, "");
+            default -> property(marks, state);
+        });
+    }
+
+    private static List<String> notesOfP(String note) {
+        return switch (note) {
+            case "differs" -> List.of(differs("p"));
+            case "placeholder" -> List.of(showsPlaceholder("p"));
+            default -> List.of();
+        };
+    }
+
+    /** Every row of the state table of data-model.md "Secret position" without a document. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+        Password | value       | ${secret:p}     | none
+        String   | value       | ${secret:p}     | placeholder
+        String   | children    | ${secret:p}     | placeholder
+        String   | empty       | ${secret:p}     | placeholder
+        String   | ${secret:p} | ${secret:p}     | none
+        String   | ${secret:p} | ${secret:other} | none
+        Password | value       | value           | none
+        Password | empty       | empty           | none
+        Password | children    | children        | none
+        Password | value       | other           | differs
+        Password | value       | children        | differs
+        Password | value       | empty           | differs
+        Password | empty       | value           | differs
+        Password | empty       | children        | differs
+        String   | ${secret:p} | value           | differs
+        String   | ${secret:p} | children        | differs
+        String   | ${secret:p} | empty           | differs
+        Password | value       | missing         | none
+        Password | empty       | missing         | none
+        Password | children    | missing         | none
+        String   | ${secret:p} | missing         | none
+        Password | missing     | value           | differs
+        Password | missing     | empty           | differs
+        Password | missing     | children        | differs
+        String   | missing     | ${secret:p}     | none
+        """)
+    void theNoteOfASecretPositionFollowsTheStatesOfBothSides(String type, String sent,
+        String server, String note) {
+        String marks = "name=\"p\" type=\"" + type + "\"";
+        String value = secret();
+        String other = secret();
+
+        Shown shown = shown(MODULE, withState(marks, sent, value),
+            withState(marks, server, server.equals("other") ? other : value));
+
+        assertHidden(shown, value, other);
+        assertThat(shown.notes()).isEqualTo(notesOfP(note));
+    }
+
+    @Test
+    void theOccurrencesOfAPathAreComparedInDocumentOrderAndNamedOnce() {
+        String first = property(PASSWORD, secret());
+        String second = property(PASSWORD, secret());
+
+        assertThat(shown(MODULE, module(first + first + first), module(first + second + second))
+            .notes()).containsExactly(differs("p"));
+        assertThat(shown(MODULE, module(first + first), module(first)).notes()).isEmpty();
+        assertThat(shown(MODULE, module(first), module(first + first)).notes())
+            .containsExactly(differs("p"));
+    }
+
+    @Test
+    void theAssignmentsAndVariableDefaultsOfAWorkflowAreNamedByTheirPaths() {
+        String sent = workflow("isPassword=\"true\"", secret(), "is:password", secret());
+        String server = workflow("isPassword=\"true\"", secret(), "is:password", secret());
+
+        assertThat(shown(WORKFLOW, sent, server).notes()).containsExactly(
+            differs("WorkflowModule(7)/Assignments/target"), differs("Variables/v"));
+    }
+
+    @Test
+    void aPropertyThatDiffersOnlyInAMaskedCopyIsNamed() {
+        String start = secret();
+        String end = secret();
+        String password = property(PASSWORD, start + end);
+        String host = "name=\"host\" type=\"String\"";
+
+        Shown shown = shown(MODULE,
+            module(password + property("name=\"map\"", property(host, "a " + start + end))),
+            module(password
+                + property("name=\"map\"", property(host, "a " + start + "\n" + end))));
+
+        assertThat(text(shown.sent()).equals(text(shown.server()))).isTrue();
+        assertThat(shown.notes())
+            .containsExactly("map/host: the difference is in a masked copy of a secret");
+    }
+
+    /** The mask of a verification whose module has the password {@code password}. */
+    private static ReportMask maskKnowing(String password) {
+        String file = module(property(PASSWORD, password));
+        return new V81ImportArchives().reportMask(files(MODULE, file), files(MODULE, file));
+    }
+
+    private static byte[] bytes(String content) {
+        return content.getBytes(StandardCharsets.ISO_8859_1);
+    }
+
+    @Test
+    void aCopyInAnotherFileIsMasked() {
+        String password = "a" + secret(); // it names an element too, so it starts with a letter
+        String element = "<" + password + ">";
+
+        Shown shown = maskKnowing(password).other(bytes("key=" + password + "\n"),
+            bytes(element + password + "</" + password + ">"));
+
+        assertThat(text(shown.sent()).equals("key=${secret:p}\n")).isTrue();
+        assertThat(text(shown.server()).equals(element + "${secret:p}</" + password + ">"))
+            .isTrue();
+        assertThat(shown.notes()).isEmpty();
+        assertThat(shown.leftOut()).isEmpty();
+    }
+
+    @Test
+    void anotherFileWithoutACopyComesBackAsItIsAndAMissingSideStaysMissing() {
+        byte[] content = bytes("grüß &amp; <a>\r\n");
+
+        Shown shown = maskKnowing(secret()).other(content, null);
+
+        assertThat(shown.sent().orElseThrow()).isEqualTo(content);
+        assertThat(shown.server()).isEmpty();
+    }
+
+    @Test
+    void theValuesBelowAPropertyHiddenAsAWholeCountAsCopiesInAnotherFileToo() {
+        String value = secret();
+        String module = module(property(PASSWORD, property("name=\"c\"", value)));
+        String index = "<Module><Comment>" + value + "</Comment></Module>";
+        SortedMap<String, byte[]> files = files(MODULE, module);
+        files.putAll(files(INDEX, index));
+
+        Shown shown = new V81ImportArchives().reportMask(files, files).file(INDEX);
+
+        assertHidden(shown, value);
+    }
+
+    @Test
+    void aSecretPlaceWithoutANameLeavesOutOnlyItsFile() {
+        String other = secret();
+        String nameless = module(property("type=\"Password\"", secret())
+            + property(PASSWORD, other));
+
+        assertOnlyTheModuleIsLeftOut(nameless, nameless, other);
+    }
+
+    @Test
+    void anEmptyPasswordWithABlankNameOnOneSideLeavesOutOnlyItsFile() {
+        String password = secret();
+        String file = module(property(PASSWORD, password));
+        String blank = module(property(PASSWORD, password)
+            + property("name=\" \" type=\"Password\"", ""));
+
+        assertOnlyTheModuleIsLeftOut(file, blank, password);
+    }
+
+    /** The index entry, which repeats {@code password}, is still shown with the copy masked. */
+    private static void assertOnlyTheModuleIsLeftOut(String sentModule, String serverModule,
+        String password) {
+        String index = "<Module><Comment>" + password + "</Comment></Module>";
+        SortedMap<String, byte[]> sent = files(MODULE, sentModule);
+        SortedMap<String, byte[]> server = files(MODULE, serverModule);
+        sent.putAll(files(INDEX, index));
+        server.putAll(files(INDEX, index));
+
+        ReportMask mask = new V81ImportArchives().reportMask(sent, server);
+
+        assertLeftOut(mask.file(MODULE), UNREADABLE);
+        assertHidden(mask.file(INDEX), password);
     }
 
     @Test
