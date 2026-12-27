@@ -13,6 +13,8 @@ import de.dadecker.inubit.mcp.domain.port.ArtifactPort;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.time.Clock;
 import java.util.List;
@@ -48,6 +50,8 @@ public final class AdministrationBackups {
     private static final String WHOLE_REGISTRY = "*";
     /** The entry a history export adds; the archive reader of the imports refuses it. */
     private static final String HISTORY_ENTRY = "versionHistory.xml";
+    /** The bound of the archive reader, which this layer cannot reference. */
+    static final long MAX_EXPORT_BYTES = 128L << 20;
 
     private final BackupStore store;
     private final Function<NodeId, ArtifactPort> artifacts;
@@ -108,22 +112,50 @@ public final class AdministrationBackups {
             () -> artifacts.apply(node).exportRepository(path));
     }
 
-    /** `export` without the version history, as the imports read an archive. */
+    /**
+     * `export` without the version history, as the imports read an archive.
+     *
+     * @throws ToolErrorException {@code UNEXPECTED_RESPONSE} if it is not a readable ZIP or
+     *     what remains is larger than {@link #MAX_EXPORT_BYTES}
+     */
     static byte[] withoutHistory(byte[] export) {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (ZipInputStream in = new ZipInputStream(new ByteArrayInputStream(export));
             ZipOutputStream out = new ZipOutputStream(bytes)) {
+            long remaining = MAX_EXPORT_BYTES;
             for (ZipEntry entry = in.getNextEntry(); entry != null; entry = in.getNextEntry()) {
                 if (!entry.getName().equals(HISTORY_ENTRY)) {
                     out.putNextEntry(new ZipEntry(entry.getName()));
-                    in.transferTo(out);
+                    remaining -= copy(in, out, remaining);
                     out.closeEntry();
                 }
             }
         } catch (IOException e) {
-            throw new UncheckedIOException(e);
+            throw unreadable("The export is not a readable ZIP archive ("
+                + e.getClass().getSimpleName() + ")");
         }
         return bytes.toByteArray();
+    }
+
+    /** Copies the current entry of `in`; refuses it as soon as it exceeds `limit` bytes. */
+    private static long copy(InputStream in, OutputStream out, long limit) throws IOException {
+        byte[] buffer = new byte[8192];
+        long copied = 0;
+        for (int n = in.read(buffer); n >= 0; n = in.read(buffer)) {
+            copied += n;
+            if (copied > limit) {
+                throw unreadable("The export is too large (more than " + MAX_EXPORT_BYTES
+                    + " bytes)");
+            }
+            out.write(buffer, 0, n);
+        }
+        return copied;
+    }
+
+    private static ToolErrorException unreadable(String message) {
+        return new ToolErrorException(ToolError.of(ErrorCode.UNEXPECTED_RESPONSE, message,
+            "StartCLI or the export format behaved differently than recorded for INUBIT 8.1",
+            "Check the INUBIT client version (cliHome) and retry"));
     }
 
     private Manifest ownerless(UUID auditId, NodeId node, ObjectKind kind, String name) {

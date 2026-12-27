@@ -6,7 +6,7 @@ Spec pin 4b4b97acc67576e5644ba31b5bc16951fbda72bd: US6 AS1, AS2, AS9, AS10, AS12
 Base: predecessor IMC-52 (spec 4b4b97acc67576e5644ba31b5bc16951fbda72bd, plan e38bdcb6), merged as c0b9450d. Checked 2026-12-27: later amendments (70fccd39, 2a9c3f2b) concern US5 only, no effect on this mandate.
 
 ## Running step
-T081 (implementer and reviewer, targeted tests), started 2026-12-27, expected 2 hours. Then a full local build, 10 to 15 minutes.
+Full local build (`mvn -o clean verify`) and the Python tests, started 2026-12-27 14:11, expected 15 minutes.
 
 ## Done since last handoff
 - Claim, plan, base check.

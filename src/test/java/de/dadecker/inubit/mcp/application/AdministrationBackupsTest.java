@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 import de.dadecker.inubit.mcp.adapter.archive.v81.ArchiveCodec;
+import de.dadecker.inubit.mcp.adapter.archive.v81.ArchiveReader;
 import de.dadecker.inubit.mcp.adapter.archive.v81.ArtifactFixtures;
 import de.dadecker.inubit.mcp.application.BackupStore.Manifest;
 import de.dadecker.inubit.mcp.application.BackupStore.Manifest.ObjectKind;
@@ -15,16 +16,21 @@ import de.dadecker.inubit.mcp.domain.port.ArtifactPort;
 import de.dadecker.inubit.mcp.domain.port.PrivateFileSystem;
 import de.dadecker.inubit.mcp.testing.MutableClock;
 import de.dadecker.inubit.mcp.testing.PrivateFiles;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -128,6 +134,60 @@ class AdministrationBackupsTest {
         assertThat(error.code()).isEqualTo(ErrorCode.NOT_FOUND);
         assertThat(error.message()).contains("nothing was sent", "Module-0003");
         assertThat(store(PrivateFiles.forHost()).find(auditId.toString())).isEmpty();
+    }
+
+    @Test
+    void anExportThatIsNoReadableZipIsRefused() {
+        artifacts.moduleAnswer = truncated(
+            artifacts.inubit.exportModule("Assign", "Module-0003"));
+
+        assertUnreadableModuleExport("not a readable ZIP");
+    }
+
+    @Test
+    void anExportLargerThanTheReaderAcceptsIsRefusedBeforeItIsRead() throws IOException {
+        byte[] export = zipOfZeros(ArchiveReader.MAX_BYTES / 2 + 1, 2);
+
+        ToolErrorException refusal =
+            refusal(() -> AdministrationBackups.withoutHistory(export));
+
+        assertThat(refusal.error().code()).isEqualTo(ErrorCode.UNEXPECTED_RESPONSE);
+        assertThat(refusal.error().message()).contains("too large");
+    }
+
+    @Test
+    void theExportBoundIsTheOneOfTheArchiveReader() {
+        assertThat(AdministrationBackups.MAX_EXPORT_BYTES).isEqualTo(ArchiveReader.MAX_BYTES);
+    }
+
+    private void assertUnreadableModuleExport(String reason) {
+        ToolError error = refused(() -> backups().module(auditId, DEV, "jdoe", "Assign",
+            "Module-0003"));
+
+        assertThat(error.code()).isEqualTo(ErrorCode.UNEXPECTED_RESPONSE);
+        assertThat(error.message()).contains("nothing was sent", reason);
+        assertThat(error.node()).contains(DEV);
+        assertThat(store(PrivateFiles.forHost()).find(auditId.toString())).isEmpty();
+    }
+
+    /** The first half of `zip`: it ends inside an entry. */
+    private static byte[] truncated(byte[] zip) {
+        return Arrays.copyOf(zip, zip.length / 2);
+    }
+
+    private static byte[] zipOfZeros(long entrySize, int entries) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        byte[] zeros = new byte[1 << 16];
+        try (ZipOutputStream out = new ZipOutputStream(bytes)) {
+            for (int i = 0; i < entries; i++) {
+                out.putNextEntry(new ZipEntry("module/zeros-" + i + ".xml"));
+                for (long left = entrySize; left > 0; left -= zeros.length) {
+                    out.write(zeros, 0, (int) Math.min(left, zeros.length));
+                }
+                out.closeEntry();
+            }
+        }
+        return bytes.toByteArray();
     }
 
     @Test
@@ -252,6 +312,8 @@ class AdministrationBackupsTest {
         private RuntimeException broken;
         /** The module a module export holds instead of the one asked for. */
         private String moduleExported;
+        /** What a module export answers instead of the fixture's export. */
+        private byte[] moduleAnswer;
         private byte[] answered;
 
         private byte[] export(String call, Supplier<byte[]> content) {
@@ -284,7 +346,7 @@ class AdministrationBackupsTest {
         @Override
         public byte[] exportModule(String owner, String pluginType, String name) {
             return export("module " + owner + " " + pluginType + " " + name,
-                () -> inubit.exportModule(pluginType,
+                () -> moduleAnswer != null ? moduleAnswer : inubit.exportModule(pluginType,
                     moduleExported == null ? name : moduleExported));
         }
 
