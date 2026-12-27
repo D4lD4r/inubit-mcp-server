@@ -7,7 +7,7 @@ Plan and tasks: `specs/022-full-interface-coverage/plan.md`, `tasks.md` T067–T
 
 **Base check (decisions/0029):** neither the mandate nor its Intent IMC-1 has a predecessor (Requires: none). Base: `main` 2a9c3f2b.
 
-**Running step:** full build `mvn -o -B clean verify` (local, macOS), started 2026-12-27 06:14, expected duration 15 to 25 minutes; phase review of the mandate diff in parallel.
+**Running step:** fixes from the phase review of mandate A (round 1: 1 major, 4 minors), started 2026-12-27 06:17, expected duration up to 60 minutes; then the full build.
 
 ## Done since last handoff
 - T074 contract test, coverage rows, capability on 8.1, documents, approved in round 1, 3 minors.
