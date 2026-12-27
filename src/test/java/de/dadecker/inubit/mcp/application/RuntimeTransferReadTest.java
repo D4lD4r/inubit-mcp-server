@@ -63,7 +63,10 @@ class RuntimeTransferReadTest {
         RuntimeReadGuard guard = new RuntimeReadGuard(new TargetResolver(List.of(DEV, CLOSED)),
             node -> Optional.of("jdoe"), (node, area) -> node.equals(DEV), server, gate);
         ChangeAudit audit = new ChangeAudit(records, Clock.systemUTC(), "acme", UUID::randomUUID);
-        return new RuntimeTransferService(guard, audit, server);
+        ChangeGuard changes = new ChangeGuard(new TargetResolver(List.of(DEV, CLOSED)),
+            node -> null, (node, area) -> false, server, gate, audit);
+        return new RuntimeTransferService(guard, changes, new ChangeLocks(),
+            new ChangeChallenges(new WriteChallengeRegistry(Clock.systemUTC())), audit, server);
     }
 
     private RuntimeTransferService.BlockedList list(int offset, OptionalInt limit) {
@@ -173,6 +176,17 @@ class RuntimeTransferReadTest {
     @CsvSource({"-1, 10", "0, 0", "0, 101"})
     void anOffsetOrLimitOutOfRangeIsRefused(int offset, int limit) {
         ToolError error = refusal(DEV.value(), offset, OptionalInt.of(limit));
+
+        assertThat(error.code()).isEqualTo(ErrorCode.INVALID_INPUT);
+        assertThat(server.calls).isEmpty();
+        assertThat(outcomes()).containsExactly(AuditOutcome.REFUSED);
+    }
+
+    @Test
+    void anOperationIdThatIsNoUuidIsRefusedBeforeThePendingRecord() {
+        ToolError error = catchThrowableOfType(ToolErrorException.class, () -> service()
+            .listBlocked(DEV.value(), "1234; drop", 0, OptionalInt.empty(), Optional.empty()))
+            .error();
 
         assertThat(error.code()).isEqualTo(ErrorCode.INVALID_INPUT);
         assertThat(server.calls).isEmpty();

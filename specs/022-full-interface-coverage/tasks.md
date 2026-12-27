@@ -1171,7 +1171,7 @@ needs the confirmation (US5 AS1, AS2, AS5–AS13).
   - Test double of the port for T072 and T072a: `application/FakeRuntimeTransfer.java`.
   - Failing tests first: `RuntimeReadGuardTest`, `RuntimeTransferReadTest` (AS5, AS10; without
     the opt-in refused; without write enablement allowed).
-- [ ] T072a [US5] Changes: the change half of `application/RuntimeTransferService.java`, through
+- [X] T072a [US5] Changes: the change half of `application/RuntimeTransferService.java`, through
   `ChangeGuard` with `Area.RUNTIME_DATA`, always with a server code:
   - `export`: `conditions` missing or empty → refused with the reason of AS11; `excludeModel`
     missing → refused as incomplete (AS12); both before any call to INUBIT;

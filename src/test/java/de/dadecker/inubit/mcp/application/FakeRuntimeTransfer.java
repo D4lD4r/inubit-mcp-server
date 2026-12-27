@@ -42,11 +42,23 @@ final class FakeRuntimeTransfer implements GatewayFactory {
     volatile ToolErrorException checkFailure;
     /** Thrown by every call of the port, if set. */
     volatile RuntimeException failure;
+    /** Thrown by every change of the port, after its call is recorded, if set. */
+    volatile RuntimeException changeFailure;
+    /** Run inside every change of the port, as something that happens while it is sent. */
+    volatile Runnable duringChange = () -> { };
 
     private void called(String call) {
         calls.add(call);
         if (failure != null) {
             throw failure;
+        }
+    }
+
+    private void changing(String call) {
+        called(call);
+        duringChange.run();
+        if (changeFailure != null) {
+            throw changeFailure;
         }
     }
 
@@ -68,7 +80,7 @@ final class FakeRuntimeTransfer implements GatewayFactory {
             public RuntimeExport export(String fileName, boolean excludeModel,
                 ExportFilter filter, WritePermit permit) {
                 permits.add(permit);
-                called("export " + fileName + (excludeModel ? " --excludeModel " : " ")
+                changing("export " + fileName + (excludeModel ? " --excludeModel " : " ")
                     + filter.render());
                 return new RuntimeExport(exportedId, Optional.of("inubit.example.test"), fileName,
                     Optional.of("/opt/inubit/backup/" + fileName));
@@ -92,7 +104,7 @@ final class FakeRuntimeTransfer implements GatewayFactory {
 
             private String release(String action, String operationId, WritePermit permit) {
                 permits.add(permit);
-                called(action + " " + operationId);
+                changing(action + " " + operationId);
                 known(node, operationId);
                 blocked.remove(operationId);
                 return action + " done";

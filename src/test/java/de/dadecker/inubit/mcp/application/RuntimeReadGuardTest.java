@@ -115,6 +115,19 @@ class RuntimeReadGuardTest {
     }
 
     @Test
+    void theOptInIsRuntimeDataWhateverAreaTheSpecNames() {
+        ActionSpec other = new ActionSpec(RuntimeTransferService.TOOL, "listBlocked",
+            Capability.RUNTIME_TRANSFER, ActionSpec.Area.OBJECTS, ActionSpec.Kind.RUNTIME_READ,
+            RuntimeTransferService.LIST_BLOCKED.callEntries(),
+            RuntimeTransferService.LIST_BLOCKED.variant(), Set.of(), false, Optional.empty(),
+            ActionSpec.RestartNotice.NONE);
+
+        assertThat(guard().admit(audit.call(RuntimeTransferService.TOOL, "dev/node1",
+            "listBlocked", Map.of(), Optional.empty()), "dev/node1", other).node())
+            .isEqualTo(DEV);
+    }
+
+    @Test
     void aVersionWithoutTheCoverageEntryIsRefused() {
         assertThat(refusal("dev/node2").code()).isEqualTo(ErrorCode.UNSUPPORTED_VERSION);
         assertThat(server.calls).isEmpty();

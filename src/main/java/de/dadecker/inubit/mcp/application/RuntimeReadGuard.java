@@ -80,7 +80,7 @@ public final class RuntimeReadGuard {
         try {
             NodeId id = targets.resolveSingleServer(node);
             call.account(accounts.apply(id));
-            if (!administration.test(id, spec.area())) {
+            if (!administration.test(id, ActionSpec.Area.RUNTIME_DATA)) {
                 throw notConfigured(spec.tool(), id);
             }
             VersionGate.Admission admission = gate.admitCall(spec.tool(), id, spec,
