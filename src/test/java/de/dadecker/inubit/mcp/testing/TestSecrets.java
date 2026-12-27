@@ -23,6 +23,8 @@ public final class TestSecrets {
     public static final String TRUST_STORE_PASSWORD = "trust-store-password-0001";
     /** Feature 020 (SC-003): a payload value under a credential-like name. */
     public static final String CREDENTIAL_PAYLOAD_VALUE = "credential-payload-value-0001";
+    /** Feature 022 (SC-005): the value of a named secret entry. */
+    public static final String SECRET_ENTRY_VALUE = "secret-entry-value-0001";
     /** Free-text secret of an INUBIT answer, printed as {@code password=<value>}. */
     public static final String FREE_TEXT_PASSWORD = "free-text-password-0001";
     /** Free-text secret of an INUBIT answer, printed as {@code pwd=<value>}. */
@@ -52,8 +54,8 @@ public final class TestSecrets {
      */
     public static void assertNoLeak(String text) {
         assertThat(text).doesNotContain(CONFIGURED_PASSWORD, TRUST_STORE_PASSWORD,
-            CREDENTIAL_PAYLOAD_VALUE, FREE_TEXT_PASSWORD, FREE_TEXT_PWD, FREE_TEXT_BEARER,
-            FREE_TEXT_JDBC_PASSWORD, FREE_TEXT_URL_PASSWORD);
+            CREDENTIAL_PAYLOAD_VALUE, SECRET_ENTRY_VALUE, FREE_TEXT_PASSWORD, FREE_TEXT_PWD,
+            FREE_TEXT_BEARER, FREE_TEXT_JDBC_PASSWORD, FREE_TEXT_URL_PASSWORD);
     }
 
     /** A credential store double holding {@code entries} (account → value). */

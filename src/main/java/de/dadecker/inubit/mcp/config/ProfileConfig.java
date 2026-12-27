@@ -23,6 +23,7 @@ import java.util.TreeSet;
  *                  {@link ConfigValidator} checks it and creates it if missing
  * @param updateCheck the check for a newer release of this server (feature 016)
  * @param knowledge the local knowledge of feature 019; {@link ConfigLoader} fills its defaults
+ * @param uploads the local files the server may send to INUBIT (feature 022)
  */
 public record ProfileConfig(
     ProfileSection profile,
@@ -35,7 +36,8 @@ public record ProfileConfig(
     ResultLimits resultLimits,
     Path workspace,
     UpdateCheckConfig updateCheck,
-    KnowledgeConfig knowledge) {
+    KnowledgeConfig knowledge,
+    UploadsConfig uploads) {
 
     public ProfileConfig {
         profile = Optionals.orDefault(profile, ProfileSection.EMPTY);
@@ -49,6 +51,7 @@ public record ProfileConfig(
         Objects.requireNonNull(workspace, "workspace");
         updateCheck = Optionals.orDefault(updateCheck, UpdateCheckConfig.DEFAULT);
         Objects.requireNonNull(knowledge, "knowledge");
+        uploads = Optionals.orDefault(uploads, UploadsConfig.EMPTY);
     }
 
     /**

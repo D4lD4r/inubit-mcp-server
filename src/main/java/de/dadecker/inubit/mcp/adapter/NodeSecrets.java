@@ -18,8 +18,10 @@ import de.dadecker.inubit.mcp.config.StoreLocation;
 import de.dadecker.inubit.mcp.domain.model.E2ePolicy;
 import de.dadecker.inubit.mcp.domain.model.ErrorCode;
 import de.dadecker.inubit.mcp.domain.model.NodeId;
+import de.dadecker.inubit.mcp.domain.model.SecretEntryName;
 import de.dadecker.inubit.mcp.domain.model.ToolError;
 import de.dadecker.inubit.mcp.domain.model.ToolErrorException;
+import de.dadecker.inubit.mcp.domain.port.SecretEntryPort;
 import de.dadecker.inubit.mcp.infra.Secret;
 import de.dadecker.inubit.mcp.infra.SecretScrubber;
 import java.time.Clock;
@@ -33,6 +35,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -76,10 +79,13 @@ import org.slf4j.spi.LoggingEventBuilder;
  * raw store message. The source-specific part (what is read, texts, log keys) is a {@link Source};
  * the Parameter Store texts are those of feature 010, unchanged.
  *
+ * <p>Named secret entries (feature 022, research D-10) are read from the credential store on each
+ * use ({@link #entry}) and never held.
+ *
  * <p>Rotation (research R-10, FR-010): after INUBIT rejected the login, the node's
  * {@link CredentialGuard} calls {@link #reread()} once; there is no time-based refresh.
  */
-public final class NodeSecrets implements CredentialGuard.Rereadable {
+public final class NodeSecrets implements CredentialGuard.Rereadable, SecretEntryPort {
 
     /** The outcome of {@link #reread()}. */
     public enum Reread {
@@ -162,6 +168,13 @@ public final class NodeSecrets implements CredentialGuard.Rereadable {
     private final Cell<NodeCredentials> main;
     /** The end-to-end test credentials; {@code null} for an AWS node without such names. */
     private final Cell<Optional<E2eCredentials>> e2e;
+    /** Where the named secret entries are read; {@code null} for an AWS node. */
+    private final EntryAccess entryAccess;
+
+    /** @param loginNames the login names of the whole profile; without them no entry is read */
+    private record EntryAccess(CredentialStore store, CredentialNames names,
+        Optional<Set<String>> loginNames) {
+    }
 
     /** The checked values of one read per key, and the name each was read from. */
     private record Values(Map<String, String> values, Map<String, String> names) {
@@ -212,6 +225,7 @@ public final class NodeSecrets implements CredentialGuard.Rereadable {
         this.clock = Objects.requireNonNull(clock, "clock");
         this.timeout = Objects.requireNonNull(timeout, "timeout");
         this.storeName = "AWS Parameter Store";
+        this.entryAccess = null;
         StoreLocation location = new StoreLocation(source.region(), source.awsProfile());
         Objects.requireNonNull(store, "store");
         List<Wanted> kinds = new ArrayList<>();
@@ -234,6 +248,11 @@ public final class NodeSecrets implements CredentialGuard.Rereadable {
      */
     NodeSecrets(EffectiveNodeConfig config, CredentialStore store, SecretScrubber scrubber,
         Clock clock, Duration timeout) {
+        this(config, store, scrubber, clock, timeout, Optional.empty());
+    }
+
+    private NodeSecrets(EffectiveNodeConfig config, CredentialStore store, SecretScrubber scrubber,
+        Clock clock, Duration timeout, Optional<Set<String>> loginNames) {
         SecretPlan plan = config.secretPlan();
         CredentialNames names = plan.entries().orElseThrow(() -> new IllegalArgumentException(
             "Not a credential store plan: " + plan.node()));
@@ -242,6 +261,7 @@ public final class NodeSecrets implements CredentialGuard.Rereadable {
         this.clock = Objects.requireNonNull(clock, "clock");
         this.timeout = Objects.requireNonNull(timeout, "timeout");
         this.storeName = Objects.requireNonNull(store, "store").kind().displayName();
+        this.entryAccess = new EntryAccess(store, names, loginNames);
         List<String> kinds = new ArrayList<>(List.of(USERNAME, PASSWORD));
         if (config.tls().trustStore().isPresent()) {
             kinds.add(TRUST_STORE_PASSWORD);
@@ -306,6 +326,18 @@ public final class NodeSecrets implements CredentialGuard.Rereadable {
     public static NodeSecrets credentialStore(EffectiveNodeConfig config, CredentialStore store,
         SecretScrubber scrubber, Clock clock) {
         return new NodeSecrets(config, store, scrubber, clock, CREDENTIAL_STORE_TIMEOUT);
+    }
+
+    /**
+     * As {@link #credentialStore(EffectiveNodeConfig, CredentialStore, SecretScrubber, Clock)},
+     * with named secret entries ({@link #entry}).
+     *
+     * @param loginNames {@link CredentialNames#allLoginCandidates} of the profile
+     */
+    public static NodeSecrets credentialStore(EffectiveNodeConfig config, CredentialStore store,
+        SecretScrubber scrubber, Clock clock, Set<String> loginNames) {
+        return new NodeSecrets(config, store, scrubber, clock, CREDENTIAL_STORE_TIMEOUT,
+            Optional.of(Set.copyOf(loginNames)));
     }
 
     /** The node. */
@@ -393,6 +425,104 @@ public final class NodeSecrets implements CredentialGuard.Rereadable {
      */
     public Settled awaitSettledE2e(Duration bound) {
         return e2e == null ? NOTHING_CONFIGURED : e2e.awaitSettled(bound);
+    }
+
+    @Override
+    public void requireEntry(SecretEntryName name, Duration bound) {
+        entry(name, bound);
+    }
+
+    /**
+     * The value of a named secret entry, the node entry before the group entry, registered with the
+     * scrubber. Read on each call; a failed node entry does not fall back to the group entry.
+     *
+     * @param bound how long to wait for the store; at most {@link #timeout()} is waited
+     * @throws ToolErrorException as {@link SecretEntryPort#requireEntry}
+     */
+    public Secret entry(SecretEntryName name, Duration bound) {
+        Objects.requireNonNull(name, "name");
+        Objects.requireNonNull(bound, "bound");
+        if (entryAccess == null) {
+            throw entryUnavailable(name, "secrets of this node come from " + storeName,
+                "Secret entries are only read from the credential store of the running system",
+                "Use a node whose credentials come from the credential store");
+        }
+        Set<String> loginNames = entryAccess.loginNames().orElseThrow(() -> entryUnavailable(name,
+            "the login names of the profile are unknown",
+            "Secret entries cannot be told apart from login entries",
+            "Report this as a defect of the MCP server"));
+        List<String> accounts = entryAccess.names().entryCandidates(name);
+        if (accounts.stream().anyMatch(loginNames::contains)) {
+            throw new ToolErrorException(ToolError.of(ErrorCode.INVALID_INPUT,
+                node + ": secretEntry " + name.value() + " resolves to a login entry",
+                "A secret entry must not be the login entry of any node",
+                "Store the secret under another entry name").withNode(node));
+        }
+        long deadline = System.nanoTime()
+            + (bound.compareTo(timeout) < 0 ? bound : timeout).toNanos();
+        for (String account : accounts) {
+            Duration remaining = Duration.ofNanos(Math.max(1, deadline - System.nanoTime()));
+            switch (entryAccess.store().read(account, remaining)) {
+                case CredentialStore.Lookup.NotFound missing -> {
+                }
+                case CredentialStore.Lookup.Failed failed ->
+                    throw unreadable(name, account, failed);
+                case CredentialStore.Lookup.Found found -> {
+                    String value = found.value().reveal();
+                    if (CredentialRules.isSet(value)) {
+                        return checked(name, account, value);
+                    }
+                }
+            }
+        }
+        throw entryUnavailable(name, "the " + storeName + " has no such entry",
+            "Neither entry exists, or it is empty",
+            "Create the entry " + accounts.getFirst() + " (or " + accounts.getLast()
+                + ") with service " + CredentialStore.SERVICE + " in the " + storeName);
+    }
+
+    private Secret checked(SecretEntryName name, String account, String value) {
+        if (!CredentialRules.isScrubbable(value)) {
+            throw entryUnavailable(name, "the entry " + account + " in the " + storeName
+                    + " is shorter than " + CredentialRules.MIN_SCRUBBED_LENGTH + " characters",
+                "Such a short value cannot be scrubbed reliably from logs and results",
+                "Store a longer value in the entry " + account);
+        }
+        return scrubber.register(value);
+    }
+
+    private ToolErrorException unreadable(SecretEntryName name, String account,
+        CredentialStore.Lookup.Failed failed) {
+        LOG.atWarn()
+            .addKeyValue("event", "secret.fetch")
+            .addKeyValue("node", node.value())
+            .addKeyValue("entries", account)
+            .addKeyValue("outcome", failed.kind().name())
+            .addKeyValue("detail", scrubber.scrub(failed.detail()))
+            .log(node + ": the secret entry " + account + " could not be read from the "
+                + storeName);
+        return entryUnavailable(name, "the entry " + account + " could not be read from the "
+                + storeName, "Reading the " + storeName + " failed: " + failed.kind().name(),
+            unreadableNextStep(account, failed.kind()));
+    }
+
+    private String unreadableNextStep(String account, FailureKind kind) {
+        return switch (kind) {
+            case ACCESS_DENIED -> "Unlock the " + storeName + " and allow the access, then retry";
+            case TIMEOUT -> "Answer the access dialog of the " + storeName + ", then retry";
+            case STORE_NOT_AVAILABLE ->
+                "Install or start the credential store of this system, then retry";
+            case INVALID_VALUE -> "Correct the entry " + account + " in the " + storeName
+                + " (the value is never shown), then retry";
+            default -> "Retry; if it fails again, the log of the MCP server names the cause";
+        };
+    }
+
+    private ToolErrorException entryUnavailable(SecretEntryName name, String reason, String cause,
+        String nextStep) {
+        return new ToolErrorException(ToolError.of(ErrorCode.NOT_CONFIGURED,
+            node + ": the secret entry " + name.value() + " is not available: " + reason, cause,
+            nextStep).withNode(node));
     }
 
     /** Registers the secrets with the scrubber, then builds the credentials. */

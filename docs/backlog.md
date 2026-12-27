@@ -101,6 +101,29 @@ and live recordings with write commands on a non-production server, approved per
 - docs/tools.md (9.0 paragraph of feature 017) and docs/research/inubit-interfaces.md §4.1 still
   say that 9.0 is not checked live, although features 020–022 verified it.
 
+## Open decisions before the first upload tool (feature 022, mandate B)
+
+The upload inputs (`uploads`, `UploadFiles`, REST writes) exist, but no tool uses them yet. Decide
+both points before the first upload tool is offered.
+
+- **A folder that contains `~/.inubit-mcp`.** The configuration contract refuses a folder of
+  `uploads.folders` that lies inside the server data directory, not one that contains it: `~` or
+  `/` is accepted, and then the files of the data directory can be uploaded. Options: keep it,
+  refuse such a folder at the start, or refuse the files below the data directory.
+- **Upload timeout.** A REST upload uses the node's `timeout` (built-in default 5 s). The first
+  mandate with a REST upload tool decides whether uploads get a timeout of their own.
+
+## Secret entries for nodes with an AWS Parameter Store source (builds on feature 022)
+
+**Problem.** Named secret entries are read from the credential store only. No tool takes one yet;
+they come with a later part of feature 022. On a node whose credentials come from the AWS
+Parameter Store, every action that needs a `secretEntry` will then be refused with
+`NOT_CONFIGURED`.
+
+**Idea.** An optional entries path for the AWS source, from which the parameter name of an entry is
+built. Today `credentials.parameters` holds one full name per kind and has no prefix (research
+D-10). The rule that an entry never resolves to a login entry of any node must hold for it too.
+
 ## Further read access to INUBIT (interface comparison of 2026-11-12)
 
 **Done in feature 022 (US1–US3), 2026-11-14.** Rows 1–6 and 9 are delivered

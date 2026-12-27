@@ -22,6 +22,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   9.0.
 - The administration opt-ins `administration.*` per group, shown by `list_nodes` and
   `--check-config`; only `runtimeData` has an effect so far.
+- The profile setting `uploads` (feature 022): the folders a file to upload may come from (none by
+  default, so uploads are off) and a size limit per file type; `--check-config` shows them.
+- Named secret entries (feature 022): a call names an entry of the credential store instead of
+  passing a secret. Nodes whose credentials come from the AWS Parameter Store have none.
+- No tool uses uploads or secret entries yet. The first tool with uploads comes with the next part
+  of feature 022, secret entries follow later.
 
 ### Fixed
 
