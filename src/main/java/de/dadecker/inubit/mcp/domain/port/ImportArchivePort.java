@@ -133,6 +133,17 @@ public interface ImportArchivePort {
     }
 
     /**
+     * {@link #importedAs} for a file of a module that is new in the workspace (feature 029):
+     * also true if {@code server} differs only in what INUBIT adds to such a module, given the
+     * workflows of the import that use it ({@code usingWorkflows}). Only for the verification
+     * of an import; the default accepts nothing more than {@link #importedAs}.
+     */
+    default boolean importedNewAs(String path, byte[] sent, byte[] server,
+        Set<String> usingWorkflows) {
+        return importedAs(path, sent, server);
+    }
+
+    /**
      * The rendering of the workspace file {@code path} with only the order of the workflow
      * modules' connections normalized (feature 007, contract P-2): INUBIT writes the outgoing
      * connections of a module in a non-deterministic order. XML comes back normalized, with the

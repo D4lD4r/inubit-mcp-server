@@ -3,15 +3,19 @@ package de.dadecker.inubit.mcp.application;
 import de.dadecker.inubit.mcp.adapter.archive.v81.ArtifactFixtures;
 import de.dadecker.inubit.mcp.adapter.archive.v81.XmlNormalizer;
 import de.dadecker.inubit.mcp.adapter.archive.v81.XmlTree;
+import de.dadecker.inubit.mcp.adapter.archive.v81.XmlTree.Attribute;
 import de.dadecker.inubit.mcp.adapter.archive.v81.XmlTree.Element;
 import de.dadecker.inubit.mcp.adapter.archive.v81.XmlTree.Node;
 import de.dadecker.inubit.mcp.adapter.archive.v81.XmlTree.Text;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
@@ -40,6 +44,22 @@ public final class FakeInubit {
     public volatile String extraProtocolRow;
     /** The next import changes this text of the workflow file after applying it. */
     public volatile String[] tamperNextImport;
+    /**
+     * The next import changes this text of its module files and of the module index: find and
+     * replacement, or several such pairs, applied one after the other.
+     */
+    public volatile String[] tamperNextModuleImport;
+    /**
+     * Like INUBIT 8.1.17 (feature 029, O1 and O2): an import names the workflow that uses a
+     * connector module in an index entry without {@code <WorkflowName>}, and adds
+     * {@code encrypted="true"} to a {@code type="Password"} property with a value (off by
+     * default).
+     */
+    public volatile boolean completesModulesOnImport;
+    /** The next import leaves this module without its module file. */
+    public volatile String loseModuleFileOfNextImport;
+    /** The next import leaves this module without its file and its index entry. */
+    public volatile String loseModuleOfNextImport;
     /** The next import stores the check-in comments rewritten by this function. */
     public volatile java.util.function.UnaryOperator<String> rewriteNextComments;
     /**
@@ -148,6 +168,11 @@ public final class FakeInubit {
             ? java.util.function.UnaryOperator.identity() : rewriteNextComments;
         rewriteNextComments = null;
         int applied = 0;
+        String[] moduleTamper = tamperNextModuleImport;
+        tamperNextModuleImport = null;
+        boolean completes = completesModulesOnImport;
+        List<String> importedFiles = new ArrayList<>();
+        Set<String> connectors = new LinkedHashSet<>();
         if (archive.containsKey(INDEX)) {
             Element index = root(INDEX);
             for (Element group : XmlTree.parse(archive.get(INDEX)).root().elements().get(0)
@@ -166,7 +191,12 @@ public final class FakeInubit {
                             module, "ModuleUId", "-fake:" + ++uid), "LastUpdate",
                             "07.10.2026 12:00:00"), comments));
                         String file = "module/" + name.toLowerCase(Locale.ROOT) + ".xml";
-                        entries.put(file, transformer(stored(archive.get(file))));
+                        byte[] content = transformer(stored(archive.get(file)));
+                        entries.put(file, completes ? encryptedPasswords(content) : content);
+                        importedFiles.add(file);
+                        if (pluginType.endsWith("Connector")) {
+                            connectors.add(name);
+                        }
                     }
                 }
             }
@@ -197,11 +227,22 @@ public final class FakeInubit {
             String[] tamper = tamperNextImport;
             tamperNextImport = null;
             if (apply && tamper != null) {
-                bytes = new String(bytes, StandardCharsets.UTF_8).replace(tamper[0], tamper[1])
-                    .getBytes(StandardCharsets.UTF_8);
+                bytes = replaced(bytes, tamper);
             }
             entries.put(WORKFLOWS, bytes);
         }
+        if (completes) {
+            connectors.forEach(this::nameUsingWorkflow);
+        }
+        if (moduleTamper != null && !importedFiles.isEmpty()) {
+            importedFiles.add(INDEX);
+            importedFiles.forEach(file -> entries.put(file, replaced(entries.get(file),
+                moduleTamper)));
+        }
+        lose(loseModuleFileOfNextImport, false);
+        lose(loseModuleOfNextImport, true);
+        loseModuleFileOfNextImport = null;
+        loseModuleOfNextImport = null;
         if (extraProtocolRow != null) {
             rows.add(new String[] {"Module [" + extraProtocolRow + "] was modified.",
                 "/" + extraProtocolRow});
@@ -252,6 +293,77 @@ public final class FakeInubit {
                 && property.attribute("type").filter("XmlDocument"::equals).isPresent()
                 && !property.hasElements() ? property.withText(property.text().stripTrailing())
                 : node).toList()));
+    }
+
+    private static byte[] replaced(byte[] content, String[] findAndReplace) {
+        String text = new String(content, StandardCharsets.UTF_8);
+        for (int pair = 0; pair < findAndReplace.length; pair += 2) {
+            text = text.replace(findAndReplace[pair], findAndReplace[pair + 1]);
+        }
+        return text.getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static byte[] encryptedPasswords(byte[] moduleFile) {
+        return XmlNormalizer.normalize(encryptedPasswords(XmlTree.parse(moduleFile).root()));
+    }
+
+    private static Element encryptedPasswords(Element element) {
+        Element walked = element.withChildren(element.children().stream()
+            .map(node -> node instanceof Element child ? encryptedPasswords(child) : node)
+            .toList());
+        if (!element.attribute("type").filter("Password"::equals).isPresent()
+            || element.attribute("encrypted").isPresent() || element.text().isBlank()) {
+            return walked;
+        }
+        List<Attribute> attributes = new ArrayList<>(element.attributes());
+        attributes.add(new Attribute("", "encrypted", "", "true"));
+        return walked.withAttributes(attributes);
+    }
+
+    /** Names the first workflow that uses module {@code name} in its index entry without one. */
+    private void nameUsingWorkflow(String name) {
+        Optional<String> workflow = root(WORKFLOWS).elements().get(0).elements().stream()
+            .flatMap(group -> group.elements("Workflow").stream())
+            .filter(w -> w.elements("WorkflowModule").stream()
+                .anyMatch(node -> node.childText("ModuleName").equals(name)))
+            .map(w -> w.childText("WorkflowName"))
+            .findFirst();
+        workflow.ifPresent(workflowName -> {
+            Element index = root(INDEX);
+            Element modules = index.elements().get(0);
+            entries.put(INDEX, XmlNormalizer.normalize(index.withChildren(List.of(
+                modules.withChildren(modules.elements().stream()
+                    .<Node>map(group -> withWorkflowName(group, name, workflowName))
+                    .toList())))));
+        });
+    }
+
+    private static Element withWorkflowName(Element group, String module, String workflow) {
+        return group.withChildren(group.children().stream()
+            .map(node -> node instanceof Element entry
+                && entry.child("ModuleName").map(Element::text).filter(module::equals).isPresent()
+                && entry.child("WorkflowName").isEmpty()
+                ? withValue(entry, "WorkflowName", workflow) : node)
+            .toList());
+    }
+
+    /** Removes the file of module {@code name} (null: none), with its index entry if asked. */
+    private void lose(String name, boolean withIndexEntry) {
+        if (name == null) {
+            return;
+        }
+        entries.remove("module/" + name.toLowerCase(Locale.ROOT) + ".xml");
+        if (withIndexEntry) {
+            Element index = root(INDEX);
+            Element modules = index.elements().get(0);
+            entries.put(INDEX, XmlNormalizer.normalize(index.withChildren(List.of(
+                modules.withChildren(modules.elements().stream()
+                    .<Node>map(group -> group.withChildren(group.children().stream()
+                        .filter(node -> !(node instanceof Element entry && entry.child("ModuleName")
+                            .map(Element::text).filter(name::equals).isPresent()))
+                        .toList()))
+                    .toList())))));
+        }
     }
 
     private static String protocol(List<String[]> rows) {

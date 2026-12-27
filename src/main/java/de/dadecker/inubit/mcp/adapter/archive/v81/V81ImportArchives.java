@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 
 /**
@@ -76,6 +77,13 @@ public final class V81ImportArchives implements ImportArchivePort {
             rendered, server).filter(imported -> equivalent(path, imported, server)).isPresent()
             || ModuleCommentRewrite.withoutAddedComments(path, rendered, server)
                 .filter(stored -> equivalent(path, rendered, stored)).isPresent();
+    }
+
+    @Override
+    public boolean importedNewAs(String path, byte[] sent, byte[] server,
+        Set<String> usingWorkflows) {
+        return importedAs(path, sent,
+            NewModuleRewrite.withoutAcceptedAdditions(path, sent, server, usingWorkflows));
     }
 
     /**
