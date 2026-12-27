@@ -1,16 +1,16 @@
 # Handoff — IMC-52 · Executing · 2026-12-27 · execution run 1
 
 ## Status
-T075 to T078 done (T078 after two review rounds). T078a in progress; expected duration 30 to 60 minutes. Then the cleanup of the minor findings and the full build (10 to 15 minutes).
+T075 to T078a done. Cleanup of the minor findings in progress (30 to 45 minutes), then the full offline build (10 to 15 minutes) and the PR.
 Branch `claude/022-imc-52-mandate-b` from `main` 51cc79b1. Spec pin 4b4b97acc67576e5644ba31b5bc16951fbda72bd: FR-021, FR-022 (inputs only).
 Plan, tasks: `specs/022-full-interface-coverage/plan.md` ("Mandates"), `specs/022-full-interface-coverage/tasks.md` T075–T078a. Reviews: `specs/022-full-interface-coverage/reviews/T075-r1.md` and following.
 Base: predecessor IMC-3 (spec 2a9c3f2be3e4de30c613f329e9780f12b1512431, plan e38bdcb6), merged as 51cc79b1; FR-021 and FR-022 unchanged, no effect on this mandate.
 
 ## Done since last handoff
-- T078: REST PUT, DELETE, JSON and multipart bodies with streamed files; `ResponseData`.
+- T078a: setup guide, security policy, backlog and changelog.
 
 ## Next step
-T078a: documentation.
+Cleanup of the minor findings listed below, then full build, Python tests, PR, M4.
 
 ## Open questions
 - None.
@@ -37,6 +37,9 @@ T078a: documentation.
   - T076 r1: PrivateUploadCopy.java:55 own cause and next step for a failed local copy
   - T076 r1: PrivateUploadCopy.java:78 no cast to FileChannel
   - T077 r1: NodeSecrets.unreadable next step by failure kind, with a test
+  - T078a r1: SECURITY.md:124 and docs/backlog.md:104 say when the first tool comes (uploads: next part; secret entries: later); backlog not in the present tense
+  - T078a r1: docs/setup.md section 6 names the Uploads: line before the Chains: block, with a link
+  - T078a r1: docs/setup.md uploads.maxBytes.library: "largest library or plug-in"
 
 ## Claims for verification
 - See the reviews per task; nothing claimed beyond them yet.

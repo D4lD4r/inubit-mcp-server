@@ -101,6 +101,16 @@ and live recordings with write commands on a non-production server, approved per
 - docs/tools.md (9.0 paragraph of feature 017) and docs/research/inubit-interfaces.md §4.1 still
   say that 9.0 is not checked live, although features 020–022 verified it.
 
+## Secret entries for nodes with an AWS Parameter Store source (builds on feature 022)
+
+**Problem.** Named secret entries are read from the credential store only. On a node whose
+credentials come from the AWS Parameter Store, every action that needs a `secretEntry` is refused
+with `NOT_CONFIGURED`.
+
+**Idea.** An optional entries path for the AWS source, from which the parameter name of an entry is
+built. Today `credentials.parameters` holds one full name per kind and has no prefix (research
+D-10). The rule that an entry never resolves to a login entry of any node must hold for it too.
+
 ## Further read access to INUBIT (interface comparison of 2026-11-12)
 
 **Done in feature 022 (US1–US3), 2026-11-14.** Rows 1–6 and 9 are delivered

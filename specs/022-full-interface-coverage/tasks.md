@@ -1252,7 +1252,7 @@ changes, and where INUBIT can export the object a backup exists before the chang
   - Failing tests first: `ResponseDataTest` (no error text; a listed refusal; an unknown error text; an empty list),
     `InubitHttpClientWriteTest` (WireMock multipart matching; a generated 50 MiB
     file streamed without loading it; 401/403/404/503; secret field not in the log).
-- [ ] T078a [US6] `docs/setup.md` (`uploads`, secret entries, none on AWS nodes), `SECURITY.md`,
+- [X] T078a [US6] `docs/setup.md` (`uploads`, secret entries, none on AWS nodes), `SECURITY.md`,
   `docs/backlog.md` ("Secret entries for nodes with an AWS Parameter Store source"), `CHANGELOG.md`; the
   texts say that the first tool using them comes with the next mandate. Then open the PR.
 

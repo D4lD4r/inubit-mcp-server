@@ -887,6 +887,44 @@ area opt-in.
 - `list_nodes` shows the enabled areas of each node, and `--check-config`
   ([section 6](#6-check-the-configuration)) shows them per group.
 
+### Uploads
+
+Some administration actions send a local file to INUBIT. The profile says which folders such a
+file may come from. No tool uploads a file yet; the first one that does comes with the next part of
+feature 022.
+
+| Setting | Level | Default | Meaning |
+|---|---|---|---|
+| `uploads.folders` | profile | empty | folders a file to upload must lie in; empty turns uploads off |
+| `uploads.maxBytes.license` | profile | `1MiB` | largest license file |
+| `uploads.maxBytes.keystore` | profile | `1MiB` | largest key store |
+| `uploads.maxBytes.userImport` | profile | `10MiB` | largest user, group or LDAP import |
+| `uploads.maxBytes.ediRules` | profile | `50MiB` | largest EDI rules file |
+| `uploads.maxBytes.metadataImport` | profile | `50MiB` | largest metadata import |
+| `uploads.maxBytes.isConnectorInput` | profile | `50MiB` | largest input of an IS Connector start |
+| `uploads.maxBytes.library` | profile | `200MiB` | largest library |
+
+```yaml
+uploads:
+  folders:
+    - ~/inubit-uploads
+  maxBytes:                  # optional; only the limits you want to change
+    library: 500MiB
+```
+
+- A folder must be absolute (`~` is expanded), exist, not be a symbolic link and not lie inside
+  `~/.inubit-mcp`; otherwise the server does not start. Use a folder that holds only files meant
+  for upload.
+- A size is a number of bytes or a number with `KiB`, `MiB` or `GiB`, from `1KiB` to `4GiB`.
+- A call names a file by its absolute path. It must be an existing regular file inside one of the
+  folders, with no symbolic link anywhere in the path (name the real path), and within the size
+  limit of its type. A file that changes while the call runs is not sent completely.
+- While `folders` is empty, an upload is refused with `NOT_CONFIGURED`; a file that breaks a rule
+  is refused with `INVALID_INPUT`. Both are checked before anything is sent to INUBIT.
+- A REST upload must finish within the node's `timeout` (default 5 s). For large files or a slow
+  connection set a higher `timeout`.
+- `--check-config` prints an `Uploads:` line with the folders and limits once a folder is set.
+
 ### Workbench archives
 
 `export_archives` (feature 015, [reference](tools.md#export_archives)) writes Workbench-importable
@@ -1903,6 +1941,38 @@ anything is sent, because they would travel in clear text.
 > `claude mcp add -e …`): that stores them in plain text in the client's configuration file, and
 > the server does not read them anyway.
 
+
+### Named secret entries
+
+Some administration actions need a secret, for example a key password. A tool call never contains
+it: the call names a **secret entry** (`secretEntry`), and the server reads the value from the
+credential store. No tool uses secret entries yet; they come with later parts of feature 022.
+
+For the name `NEW_USER_PW` the server reads these accounts (service `inubit-mcp`, prefix and name
+rules as for the [login entries](#4-credentials-credential-store)), the node entry first:
+
+| Account | Scope |
+|---|---|
+| `<PREFIX>_<GROUP>_<NODE>_ENTRY_NEW_USER_PW` | one node (wins) |
+| `<PREFIX>_<GROUP>_ENTRY_NEW_USER_PW` | every node of the group |
+
+Create the entry like a login entry, for example on macOS:
+
+```bash
+security add-generic-password -U -s inubit-mcp -a INUBIT_ACME_TEST_ENTRY_NEW_USER_PW -w
+```
+
+- A name matches `^[A-Z][A-Z0-9_]{0,47}$`. It must not be `USERNAME`, `PASSWORD`,
+  `TRUSTSTORE_PASSWORD`, `E2E_USERNAME` or `E2E_PASSWORD` or end in `_` plus one of these, and
+  its account must not be the login entry of any node of the profile (`INVALID_INPUT`).
+- A value needs at least 4 characters. A missing or empty node entry falls back to the group entry;
+  a node entry that cannot be read or is too short does not.
+- A missing, unreadable or too short entry is refused with `NOT_CONFIGURED` before anything is sent
+  to INUBIT. The value is read on each use (a change needs no restart), is masked in logs and
+  results and is never returned.
+- `--check-config` does not check secret entries.
+- **Nodes whose credentials come from the AWS Parameter Store have no secret entries.** An action
+  that needs one is refused on them with `NOT_CONFIGURED`.
 
 ### AWS Systems Manager Parameter Store
 
