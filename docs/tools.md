@@ -4244,7 +4244,9 @@ Fingerprints (confirmation codes, backups, the deployment ledger) are unchanged,
 of one stored version are alike, and so is `deploy_release`. The write-back after an import takes
 the server's rendering, so the workspace file can show a variable moved, a declaration dropped,
 a stylesheet reformatted or a comment added. A verify report (`.reports/verify-<auditId>.diff`)
-is a plain line diff: it also shows such differences when they did not cause the mismatch.
+is a line diff with placeholders instead of secrets
+([`import_artifacts`](#import_artifacts)): it also shows such differences when they did not
+cause the mismatch.
 
 **Backups** are kept 30 days in `~/.inubit-mcp/<profile>/backups` (the newest per node, owner and
 scope always); older ones are removed at the start of the next writing call, each removal audited
@@ -4321,6 +4323,43 @@ and optionally `tag` (only with `diagramGroup`).
   verification cannot compare a password or keystore value, because a re-export never shows it: a
   wrong value on the node goes unnoticed. `set_active` and `restore_backup` accept neither of the
   first two changes.
+- **Secrets in verify reports** (feature 029): the reports `.reports/verify-<auditId>.diff`
+  of failed verifications of `import_artifacts`, `set_active` and `restore_backup` show
+  placeholders instead of secrets. A value at a secret position is shown as `${secret:<path>}`, on
+  both sides; a position that is secret on one side only counts for both. A copy of a secret value
+  of eight or more characters elsewhere, also in extracted documents and repository files and also
+  escaped or wrapped differently, is shown as the placeholder of its position. Placeholders and
+  `@file:` references stay as they are. Byte counts are those of the shown content. Where a file cannot be shown, its block holds only the path and
+  `\ content left out: <reason>`:
+  - `the secret positions of this file cannot be determined` (e.g. a file that is no readable XML);
+  - for an extracted document: `no property of <module.xml path> refers to it`,
+    `the secret positions of <module.xml path> cannot be determined` or
+    `<property path> of <module.xml path> refers to it and is secret`. A sent document behind a
+    secret position that is equal on both sides has no block, only this line at the end of the
+    report:
+    `\ <document path>: content left out: <property path> of <module.xml path> refers to it and is secret`.
+    It is no difference of its own;
+  - `masking is not supported for this file`: the report could not be masked. The outcome of the
+    call is the same.
+- **Notes of a verify report**: below the lines of a block, a note names what they do not show.
+  "Property" includes the assignments and variable defaults of a workflow. The notes name
+  properties and documents, never values.
+  - `\ the value of <property path> differs (not shown)`: a value at a secret position differs.
+  - `\ <property path>: sent as a reference to <document path>, the server shows a placeholder`.
+  - `\ <property path>: the server shows a placeholder, the values cannot be compared`: the sent
+    value is one an export would not have replaced (e.g. an empty password).
+  - `\ <property path>: the difference is in a masked copy of a secret`.
+  - `\ <property path>: some of the lines above belong to it`: the name of the property need not
+    stand on a differing line (a value of several lines, an assignment, a variable default).
+  - `\ the shown content is equal; the difference is in a masked place`: the block has no line
+    diff, only the byte counts and the notes.
+- **Limits of the masking**: A value shorter than eight characters (white space not counted, XML
+  escapes resolved) is masked only at its secret position, so a copy of it elsewhere stays
+  readable. Element, attribute and property names and file paths are never masked, even if one
+  equals a secret. A secret that occurs only in a file that cannot be read is unknown, so its
+  copies are not found, nor are copies in UTF-16 content. The search for copies is not complete:
+  check a report before you pass it on. Reports written by older versions keep their content, which
+  can include secrets: delete the old `.reports/verify-*.diff` files you do not need.
 - **Modules the workflows use from outside the group's export**: an unchanged workspace module
   that a changed workflow references but that the diagram group's export lacks (no workflow on the
   node uses it yet, e.g. one exported on its own) is looked up on its own. If it equals its

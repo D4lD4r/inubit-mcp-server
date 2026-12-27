@@ -1,7 +1,7 @@
 # Handoff — IMC-67 · Executing · 2026-12-27 · execution run 1
 
 ## Status
-T011 to T020 done and reviewed. Code complete; documentation and gate are open.
+T011 to T021 done and reviewed. **Running since 12:52: full build `mvn -B -ntp clean verify` and Python tests for the gate (T022), expected duration about 20 minutes.**
 Branch `claude/029-imc-67-mandate-b` (worktree `.claude/worktrees/claude-029-imc-67-mandate-b`). Tasks T011–T022 in
 `specs/029-import-new-connector-verify/tasks.md`, plan in `plan.md` there, spec pin bf83171030665af11f017346071c34763fd6add1.
 Base (decisions/0029): requires IMC-66, Released, merged as d4ac465d (spec IDs FR-001 to FR-006 at bf831710, plan at ee912097).
@@ -15,9 +15,10 @@ The spec is unchanged since the pin; `main` was at d4ac465d at the claim.
 - T018 (round 2; round 1 found a test that could not fail).
 - T019 (round 1, 2 minor): repository files go through the same mask.
 - T020 (round 2): the leak tests found a leak for exported artifacts (copies of a secret that only the archives know); fixed, the port method now takes the archives.
+- T021 (round 2): documentation and changelog, limits of the masking included.
 
 ## Next step
-T021 (documentation).
+T022 (gate): record the results in `reviews/implementation.md`, then PR and M4.
 
 ## Open questions
 - None.

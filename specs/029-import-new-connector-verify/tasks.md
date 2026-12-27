@@ -278,7 +278,7 @@ the server are restored (`rollback` `SUCCEEDED`); created ones are in `createdNo
 
 ## Phase 8: Documentation and gate (mandate B)
 
-- [ ] T021 [P] Tests first in `mcp/tools/ImportVerifyDocsTest.java`, then `docs/tools.md` (paragraph on
+- [X] T021 [P] Tests first in `mcp/tools/ImportVerifyDocsTest.java`, then `docs/tools.md` (paragraph on
   verify reports `:4143`, `import_artifacts`): placeholders instead of secrets, content left out, notes
   (contracts §2 to §4). `CHANGELOG.md` `[Unreleased]` entry, with the hint that reports written by older
   versions keep their content.
