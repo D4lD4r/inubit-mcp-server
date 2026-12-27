@@ -1,16 +1,16 @@
 # Handoff — IMC-52 · Executing · 2026-12-27 · execution run 1
 
 ## Status
-All tasks T075 to T078a and the cleanup of the minor findings are done. Running now: full offline build (`mvn -o -q clean verify`, expected 10 to 15 minutes), then the Python tests, and a review of the whole mandate diff.
+All tasks T075 to T078a are done, main (IMC-66, d4ac465d) is merged. Fixing minor findings of the phase review (30 to 45 minutes), then the full offline build (10 to 15 minutes) and the PR.
 Branch `claude/022-imc-52-mandate-b` from `main` 51cc79b1. Spec pin 4b4b97acc67576e5644ba31b5bc16951fbda72bd: FR-021, FR-022 (inputs only).
 Plan, tasks: `specs/022-full-interface-coverage/plan.md` ("Mandates"), `specs/022-full-interface-coverage/tasks.md` T075–T078a. Reviews: `specs/022-full-interface-coverage/reviews/T075-r1.md` and following.
 Base: predecessor IMC-3 (spec 2a9c3f2be3e4de30c613f329e9780f12b1512431, plan e38bdcb6), merged as 51cc79b1; FR-021 and FR-022 unchanged, no effect on this mandate.
 
 ## Done since last handoff
-- Cleanup of all minor findings (review APPROVED, no findings).
+- Phase review of the whole mandate: APPROVED, 7 minor (`reviews/mandate-B-phase-r1.md`).
 
 ## Next step
-Full build and phase review, then PR and M4.
+Fixes, full build, Python tests, PR, M4.
 
 ## Open questions
 - None.
