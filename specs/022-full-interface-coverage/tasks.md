@@ -1231,7 +1231,7 @@ changes, and where INUBIT can export the object a backup exists before the chang
   - Failing tests first: `UploadFilesTest`: link, linked parent, directory, outside the folder, too
     large (one case per type and limit key), empty folders; a file swapped after `open` never reaches INUBIT (POSIX; skipped on
     Windows with a reason); the copy is deleted after success, failure and exception.
-- [ ] T077 [US6] Named secret entries (D-10):
+- [X] T077 [US6] Named secret entries (D-10):
   - `domain/model/SecretEntryName.java` (reserved names and suffixes refused);
   - `config/CredentialNames.java`: the `ENTRY` namespace and `allLoginCandidates(ProfileConfig)`;
   - `adapter/NodeSecrets.java` `entry(SecretEntryName, Duration)` behind
