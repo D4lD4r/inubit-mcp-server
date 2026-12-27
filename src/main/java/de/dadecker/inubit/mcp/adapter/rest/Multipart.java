@@ -19,7 +19,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 /**
- * A ``multipart/form-data`` body (feature 022, research D-8): field parts and file parts, the
+ * A {@code multipart/form-data} body (feature 022, research D-8): field parts and file parts, the
  * latter streamed from an open channel while the request is sent. A file is sent with exactly its
  * given size, and its last bytes only if the SHA-256 of all of them is the given one; otherwise
  * the request stays incomplete. {@link #toString()} names the parts, never their values.

@@ -12,14 +12,18 @@ import de.dadecker.inubit.mcp.testing.TestSecrets;
 import java.io.IOException;
 import java.lang.reflect.Proxy;
 import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -141,6 +145,65 @@ class UploadFilesTest {
 
         assertRefused(outside, "uploads.folders");
         assertRefused(folder.resolve("..").resolve("outside.lic"), "uploads.folders");
+    }
+
+    @Test
+    @DisabledOnOs(value = OS.WINDOWS, disabledReason = NO_LINKS)
+    void aFolderSwappedForALinkBeforeTheFileIsOpenedIsRefused() throws IOException {
+        Path file = fileInSubfolder("license.lic");
+        Path outside = Files.createDirectory(root.resolve("outside"));
+        Files.write(outside.resolve("license.lic"), CONTENT);
+
+        ToolError error = refusal(() -> openingAfter(() -> {
+            Files.move(file.getParent(), root.resolve("moved"));
+            Files.createSymbolicLink(file.getParent(), outside);
+        }).open(file, UploadType.LICENSE));
+
+        assertThat(error.code()).isEqualTo(ErrorCode.INVALID_INPUT);
+        assertThat(error.message()).contains("symbolic link");
+    }
+
+    @Test
+    @DisabledOnOs(value = OS.WINDOWS, disabledReason = "no file key on Windows")
+    void anotherFilePutAtThePathBeforeItIsOpenedIsRefused() throws IOException {
+        Path file = fileInSubfolder("license.lic");
+        Path other = Files.createDirectory(root.resolve("other"));
+        Files.write(other.resolve("license.lic"), CONTENT);
+
+        ToolError error = refusal(() -> openingAfter(() -> {
+            Files.move(file.getParent(), root.resolve("moved"));
+            Files.move(other, file.getParent());
+        }).open(file, UploadType.LICENSE));
+
+        assertThat(error.code()).isEqualTo(ErrorCode.INVALID_INPUT);
+        assertThat(error.message()).contains("replaced");
+    }
+
+    @Test
+    void anInterruptionWhileTheFileIsReadIsATimeout() throws IOException {
+        Path file = file("license.lic", CONTENT);
+
+        assertCancelled(() -> uploads.open(file, UploadType.LICENSE));
+    }
+
+    @Test
+    void anInterruptionWhileTheCopyIsWrittenIsATimeoutAndLeavesNoCopy() throws IOException {
+        try (UploadFile upload = uploads.open(file("users.zip", CONTENT), UploadType.USER_IMPORT)) {
+            assertCancelled(upload::privateCopy);
+        }
+        assertThat(filesBelow(copies)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @EnumSource(UploadType.class)
+    void theLimitsMustCoverEveryType(UploadType type) {
+        Map<String, Long> incomplete = new HashMap<>(LIMITS);
+        incomplete.remove(type.limitKey());
+
+        assertThatThrownBy(() -> new UploadFiles(List.of(folder), incomplete,
+            OsPrivateFileSystem.forHost(), copies))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining(type.limitKey());
     }
 
     @ParameterizedTest
@@ -283,6 +346,40 @@ class UploadFilesTest {
 
     private UploadFiles uploadsFrom(List<Path> folders) {
         return new UploadFiles(folders, LIMITS, OsPrivateFileSystem.forHost(), copies);
+    }
+
+    /** A change of the file system, made between the checks and the open. */
+    private interface Change {
+        void run() throws IOException;
+    }
+
+    private UploadFiles openingAfter(Change change) {
+        return new UploadFiles(List.of(folder), LIMITS, OsPrivateFileSystem.forHost(), copies,
+            realPath -> {
+                change.run();
+                return FileChannel.open(realPath, StandardOpenOption.READ,
+                    LinkOption.NOFOLLOW_LINKS);
+            });
+    }
+
+    private Path fileInSubfolder(String name) throws IOException {
+        return Files.write(Files.createDirectory(folder.resolve("sub")).resolve(name), CONTENT);
+    }
+
+    /** Runs {@code call} on an interrupted thread, as after the deadline of a request. */
+    private static void assertCancelled(ThrowingCallable call) {
+        ToolError error;
+        boolean stillInterrupted;
+        Thread.currentThread().interrupt();
+        try {
+            error = refusal(call);
+        } finally {
+            stillInterrupted = Thread.interrupted(); // cleared for the clean-up of the test
+        }
+
+        assertThat(error.code()).isEqualTo(ErrorCode.TIMEOUT);
+        assertThat(error.message()).contains("cancelled");
+        assertThat(stillInterrupted).isTrue();
     }
 
     private ToolError refusedCopy(PrivateFileSystem privateFiles) throws IOException {

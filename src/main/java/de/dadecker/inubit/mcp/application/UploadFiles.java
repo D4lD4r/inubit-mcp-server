@@ -5,11 +5,13 @@ import de.dadecker.inubit.mcp.domain.model.ToolError;
 import de.dadecker.inubit.mcp.domain.model.ToolErrorException;
 import de.dadecker.inubit.mcp.domain.port.PrivateFileSystem;
 import java.io.IOException;
+import java.nio.channels.ClosedByInterruptException;
 import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -25,27 +27,51 @@ public final class UploadFiles {
     private final Map<String, Long> maxBytes;
     private final PrivateFileSystem privateFiles;
     private final Path copyDirectory;
+    private final Opener opener;
+
+    /** Opens the checked file; a test changes the file system between check and open. */
+    interface Opener {
+        FileChannel open(Path realPath) throws IOException;
+    }
 
     /**
      * @param folders       the folders an uploaded file must lie in; empty: uploads are off
      * @param maxBytes      the size limit for every {@link UploadType#limitKey()}
      * @param copyDirectory where the private copies for StartCLI are made; created when needed
+     * @throws IllegalArgumentException if a type has no limit in {@code maxBytes}
      */
     public UploadFiles(List<Path> folders, Map<String, Long> maxBytes,
         PrivateFileSystem privateFiles, Path copyDirectory) {
+        this(folders, maxBytes, privateFiles, copyDirectory, realPath -> FileChannel.open(
+            realPath, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS));
+    }
+
+    UploadFiles(List<Path> folders, Map<String, Long> maxBytes, PrivateFileSystem privateFiles,
+        Path copyDirectory, Opener opener) {
         this.folders = List.copyOf(folders);
-        this.maxBytes = Map.copyOf(maxBytes);
+        this.maxBytes = completeLimits(maxBytes);
         this.privateFiles = Objects.requireNonNull(privateFiles, "privateFiles");
         this.copyDirectory = Objects.requireNonNull(copyDirectory, "copyDirectory");
+        this.opener = Objects.requireNonNull(opener, "opener");
+    }
+
+    private static Map<String, Long> completeLimits(Map<String, Long> maxBytes) {
+        for (UploadType type : UploadType.values()) {
+            if (!maxBytes.containsKey(type.limitKey())) {
+                throw new IllegalArgumentException("maxBytes has no limit for " + type.limitKey());
+            }
+        }
+        return Map.copyOf(maxBytes);
     }
 
     /**
      * Checks {@code file} and opens it once: size, hash and every later read come from that one
      * open file, so a file put in its place afterwards is never sent. The caller closes the
-     * result.
+     * result. The checks of the path are repeated after the open. Java cannot ask an open file
+     * for its identity, so a folder swapped for a link and back within these steps is not noticed.
      *
-     * @throws ToolErrorException {@code NOT_CONFIGURED} without upload folders, else
-     *     {@code INVALID_INPUT}
+     * @throws ToolErrorException {@code NOT_CONFIGURED} without upload folders, {@code TIMEOUT}
+     *     if interrupted (the call's deadline), else {@code INVALID_INPUT}
      */
     public UploadFile open(Path file, UploadType type) {
         requireUploadFolders();
@@ -57,6 +83,8 @@ public final class UploadFiles {
             Path realPath = file.toRealPath();
             requireInsideAFolder(realPath);
             return openChecked(realPath, type);
+        } catch (ClosedByInterruptException e) {
+            throw cancelled(file);
         } catch (IOException e) {
             throw refused(file, "cannot be read (" + e.getClass().getSimpleName() + ")");
         }
@@ -98,10 +126,11 @@ public final class UploadFiles {
     }
 
     private UploadFile openChecked(Path realPath, UploadType type) throws IOException {
-        FileChannel channel = FileChannel.open(realPath, StandardOpenOption.READ,
-            LinkOption.NOFOLLOW_LINKS);
+        Object checkedKey = fileKey(realPath);
+        FileChannel channel = opener.open(realPath);
         boolean opened = false;
         try {
+            requireStillTheCheckedFile(realPath, checkedKey);
             long size = channel.size();
             requireWithinLimit(realPath, type, size);
             UploadFile upload = new UploadFile(realPath, type, size,
@@ -115,12 +144,35 @@ public final class UploadFiles {
         }
     }
 
+    private void requireStillTheCheckedFile(Path realPath, Object checkedKey)
+        throws IOException {
+        requireRegularFileWithoutLinks(realPath);
+        requireInsideAFolder(realPath.toRealPath());
+        if (!Objects.equals(checkedKey, fileKey(realPath))) {
+            throw refused(realPath, "was replaced while it was opened");
+        }
+    }
+
+    /** The identity of the file at {@code path}; {@code null} where the system has none. */
+    private static Object fileKey(Path path) throws IOException {
+        return Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS)
+            .fileKey();
+    }
+
     private void requireWithinLimit(Path realPath, UploadType type, long size) {
         long limit = maxBytes.get(type.limitKey());
         if (size > limit) {
             throw refused(realPath, "has " + size + " bytes, more than the " + limit
                 + " of uploads.maxBytes." + type.limitKey());
         }
+    }
+
+    /** The read was interrupted; the interrupt flag of the thread stays set. */
+    static ToolErrorException cancelled(Path file) {
+        return new ToolErrorException(ToolError.of(ErrorCode.TIMEOUT,
+            "Reading the upload file " + file + " was cancelled",
+            "The overall deadline of the request expired",
+            "Retry, or raise the timeout in the configuration"));
     }
 
     static ToolErrorException refused(Path file, String rule) {

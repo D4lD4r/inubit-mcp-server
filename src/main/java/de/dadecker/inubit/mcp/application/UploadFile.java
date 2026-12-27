@@ -70,7 +70,8 @@ public final class UploadFile implements AutoCloseable {
      * The caller closes the copy, which deletes it.
      *
      * @throws de.dadecker.inubit.mcp.domain.model.ToolErrorException {@code INVALID_INPUT} if the
-     *     file was changed since the check or the copy cannot be written
+     *     file was changed since the check or the copy cannot be written, {@code TIMEOUT} if
+     *     interrupted (the call's deadline)
      */
     public PrivateUploadCopy privateCopy() {
         return PrivateUploadCopy.of(this, privateFiles, copyDirectory);

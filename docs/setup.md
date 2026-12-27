@@ -1973,6 +1973,9 @@ security add-generic-password -U -s inubit-mcp -a INUBIT_ACME_TEST_ENTRY_NEW_USE
 - `--check-config` does not check secret entries.
 - **Nodes whose credentials come from the AWS Parameter Store have no secret entries.** An action
   that needs one is refused on them with `NOT_CONFIGURED`.
+- Limitation: group, node and entry names are joined with `_`, so two different entries can share
+  one account if a group or node name contains the word `entry` (for example a group `acme-entry`).
+  Avoid such group and node names when you use secret entries.
 
 ### AWS Systems Manager Parameter Store
 

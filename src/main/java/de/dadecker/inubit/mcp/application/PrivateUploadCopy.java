@@ -5,6 +5,7 @@ import de.dadecker.inubit.mcp.domain.model.ToolError;
 import de.dadecker.inubit.mcp.domain.model.ToolErrorException;
 import de.dadecker.inubit.mcp.domain.port.PrivateFileSystem;
 import java.io.IOException;
+import java.nio.channels.ClosedByInterruptException;
 import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -55,6 +56,8 @@ public final class PrivateUploadCopy implements AutoCloseable {
             }
             verified = true;
             return new PrivateUploadCopy(copy, source.sha256());
+        } catch (ClosedByInterruptException e) {
+            throw UploadFiles.cancelled(source.path());
         } catch (IOException | UnsupportedOperationException e) {
             throw notCopied(source.path(), parent, e);
         } finally {
