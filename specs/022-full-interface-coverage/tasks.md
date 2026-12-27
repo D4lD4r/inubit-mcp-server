@@ -1220,7 +1220,7 @@ changes, and where INUBIT can export the object a backup exists before the chang
   `ConfigValidator`, `ConfigSummary`.
   - Failing tests first: `UploadsConfigTest`, `ConfigLoaderTest`, `ConfigValidatorTest`,
     `ConfigSummaryTest`.
-- [ ] T076 [US6] `application/UploadFiles.java`, `UploadFile.java`, `UploadType.java`,
+- [X] T076 [US6] `application/UploadFiles.java`, `UploadFile.java`, `UploadType.java`,
   `PrivateUploadCopy.java` (D-11, FR-021):
   - `UploadType` with the eight values and limit keys of data-model.md "UploadType";
   - `open(Path, UploadType)` with the four checks in the order of D-11 and SHA-256 from the same
