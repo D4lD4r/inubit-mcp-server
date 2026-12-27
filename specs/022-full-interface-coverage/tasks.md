@@ -1162,7 +1162,7 @@ needs the confirmation (US5 AS1, AS2, AS5–AS13).
     `RUNTIME_TRANSFER`.
   - Failing tests first: parser and runner tests on the T069 fixtures, `CapabilityMatrixTest`; leak
     check.
-- [ ] T072 [US5] Reads: `application/RuntimeReadGuard.java` and the read half of
+- [X] T072 [US5] Reads: `application/RuntimeReadGuard.java` and the read half of
   `application/RuntimeTransferService.java`:
   - `listBlocked` needs the `runtimeData` opt-in, not the write enablement, and is audited (FR-016a); it
     takes the id of an export or of an import run by hand (AS5);

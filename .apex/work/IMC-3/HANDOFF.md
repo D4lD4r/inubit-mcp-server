@@ -7,9 +7,10 @@ Plan and tasks: `specs/022-full-interface-coverage/plan.md`, `tasks.md` T067–T
 
 **Base check (decisions/0029):** neither the mandate nor its Intent IMC-1 has a predecessor (Requires: none). Base: `main` 2a9c3f2b.
 
-**Running step:** T072, implementer and reviewer loop, started 2026-12-27 05:35, expected duration up to 60 minutes.
+**Running step:** T072a, implementer and reviewer loop, started 2026-12-27 05:41, expected duration up to 120 minutes.
 
 ## Done since last handoff
+- T072 read guard and listing of blocked processes, approved in round 1, 4 minors: id form checked only after the PENDING record and fixed area in the guard text (handed to T072a), test with write off and runtimeData on (handed to T073), layout commit (done separately).
 - T071 runner, parsers, port, adapter, capability `RUNTIME_TRANSFER` ("not yet verified"), approved in round 1, 3 layout minors (handed to T072).
 - T070 export filter and `process` command forms, approved in round 1, 1 minor (D-5 names `CliCommand.Builder` instead of the factory method; corrected with T074).
 - Claim, plan comment, M3, touch set r1, merge of `main`.
