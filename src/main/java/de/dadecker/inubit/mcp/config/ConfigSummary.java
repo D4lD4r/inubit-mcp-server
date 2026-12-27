@@ -64,7 +64,8 @@ import java.util.stream.Stream;
  * {@code Temporary log levels:} section with one line per open lease of the lease store, which is
  * only read.
  * Feature 022 (research D-9): each group line is followed by {@code administration: <areas>}, or
- * {@code administration: none}.
+ * {@code administration: none}. Once {@code uploads.folders} names a folder, an {@code Uploads:}
+ * line before the chains and groups shows the folders and size limits.
  * Groups and nodes are named with the profile's display names (FR-007). Values and URLs are never
  * printed.
  */
@@ -186,6 +187,10 @@ public final class ConfigSummary {
                 case WorkspaceDirectory.Unusable unusable -> unusable.problem();
             }).orElse("not usable: see the errors")).append(")\n");
         knowledge.ifPresent(status -> out.append(status.line()).append('\n'));
+        // feature 022: shown once the profile names an upload folder
+        if (!config.uploads().folders().isEmpty()) {
+            out.append("Uploads: ").append(uploads(config.uploads())).append('\n');
+        }
         // feature 004: shown once a node is a development stage or allows end-to-end tests
         boolean development = config.resolvableNodes().stream().map(
             EffectiveNodeConfig::developmentPolicy).anyMatch(policy -> policy.enabled()
@@ -265,6 +270,19 @@ public final class ConfigSummary {
             ? "Result: FAILED (" + report.errors().size() + " error(s))"
             : "Result: OK").append('\n');
         return out.toString();
+    }
+
+    /** Feature 022 (research D-9): the upload folders and the limit of each file type. */
+    private static String uploads(UploadsConfig uploads) {
+        UploadsConfig.MaxBytes limits = uploads.maxBytes();
+        return uploads.folders().stream().map(Path::toString).collect(Collectors.joining(", "))
+            + " (maxBytes: license " + UploadsConfig.ByteSize.text(limits.license())
+            + ", keystore " + UploadsConfig.ByteSize.text(limits.keystore())
+            + ", userImport " + UploadsConfig.ByteSize.text(limits.userImport())
+            + ", ediRules " + UploadsConfig.ByteSize.text(limits.ediRules())
+            + ", metadataImport " + UploadsConfig.ByteSize.text(limits.metadataImport())
+            + ", isConnectorInput " + UploadsConfig.ByteSize.text(limits.isConnectorInput())
+            + ", library " + UploadsConfig.ByteSize.text(limits.library()) + ")";
     }
 
     /**

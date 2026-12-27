@@ -1215,7 +1215,7 @@ changes, and where INUBIT can export the object a backup exists before the chang
 
 ### Mandate B – shared inputs from outside the conversation (no tool)
 
-- [ ] T075 [US6] `config/UploadsConfig.java` on `config/ProfileConfig.java` (D-9,
+- [X] T075 [US6] `config/UploadsConfig.java` on `config/ProfileConfig.java` (D-9,
   `contracts/configuration-delta.md`): `folders` and `maxBytes` with `Defaults`, `ConfigLoader`,
   `ConfigValidator`, `ConfigSummary`.
   - Failing tests first: `UploadsConfigTest`, `ConfigLoaderTest`, `ConfigValidatorTest`,

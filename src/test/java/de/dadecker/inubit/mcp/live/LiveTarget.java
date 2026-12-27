@@ -283,7 +283,8 @@ record LiveTarget(NodeId node, LoadedConfig loaded, SecretScrubber scrubber, boo
             .toList();
         return new ProfileConfig(config.profile(), config.terminology(), config.credentials(),
             groups, config.defaults(), config.auditDirectory(), config.logLevel(),
-            config.resultLimits(), config.workspace(), config.updateCheck(), config.knowledge());
+            config.resultLimits(), config.workspace(), config.updateCheck(), config.knowledge(),
+            config.uploads());
     }
 
     private static NodeConfig readOnlyRepository(NodeConfig node) {
@@ -327,7 +328,7 @@ record LiveTarget(NodeId node, LoadedConfig loaded, SecretScrubber scrubber, boo
             config.groups(), config.defaults(), directory.resolve("audit"), config.logLevel(),
             config.resultLimits(), workspace != null ? workspace : directory.resolve("workspace"),
             config.updateCheck(),
-            new KnowledgeConfig(directory.resolve("knowledge"), config.knowledge().recording()));
+            new KnowledgeConfig(directory.resolve("knowledge"), config.knowledge().recording()), config.uploads());
     }
 
     /** The credential store of this system, as the server picks it (Launcher). */

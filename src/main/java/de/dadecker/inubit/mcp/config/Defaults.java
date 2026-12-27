@@ -69,6 +69,11 @@ public record Defaults(
     /** Feature 005 (research D-2): lifetime of a deployment's confirmation code. */
     public static final Duration BUILTIN_DEPLOY_CONFIRMATION_TTL = Duration.ofMinutes(30);
 
+    /** Feature 022 (research D-9, FR-021): {@code uploads.maxBytes}, profile-wide. */
+    public static final UploadsConfig.MaxBytes BUILTIN_UPLOAD_MAX_BYTES =
+        new UploadsConfig.MaxBytes(1L << 20, 1L << 20, 10L << 20, 50L << 20, 50L << 20,
+            50L << 20, 200L << 20);
+
     public static final Defaults EMPTY = new Defaults(Optional.empty(), Optional.empty(),
         Optional.empty(), Optional.empty(), Optional.empty(), InventoryConfig.EMPTY,
         Optional.empty(), Optional.empty(), DevelopmentConfig.EMPTY, Optional.empty(),

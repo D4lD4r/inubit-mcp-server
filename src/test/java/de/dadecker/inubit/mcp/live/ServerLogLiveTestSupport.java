@@ -237,7 +237,8 @@ final class ServerLogLiveTestSupport {
             .toList();
         return new ProfileConfig(config.profile(), config.terminology(), config.credentials(),
             groups, config.defaults(), config.auditDirectory(), config.logLevel(),
-            config.resultLimits(), config.workspace(), config.updateCheck(), config.knowledge());
+            config.resultLimits(), config.workspace(), config.updateCheck(), config.knowledge(),
+            config.uploads());
     }
 
     private static NodeConfig unreachable(NodeConfig node, CliConfig groupCli, int port) {
