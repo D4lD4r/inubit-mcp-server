@@ -1,6 +1,7 @@
 package de.dadecker.inubit.mcp.adapter.rest;
 
 import de.dadecker.inubit.mcp.adapter.CredentialGuard;
+import de.dadecker.inubit.mcp.adapter.rest.RestEndpoint.Method;
 import de.dadecker.inubit.mcp.config.EffectiveNodeConfig;
 import de.dadecker.inubit.mcp.config.NodeCredentials;
 import de.dadecker.inubit.mcp.config.SourcedValue;
@@ -19,6 +20,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.net.ConnectException;
 import java.net.NoRouteToHostException;
 import java.net.URI;
@@ -156,6 +158,32 @@ public final class InubitHttpClient implements AutoCloseable {
 
         EndpointMissing(ToolError error) {
             super(error);
+        }
+    }
+
+    /** The body of a write. */
+    public sealed interface Body permits JsonBody, Multipart {
+        /** The value of the {@code Content-Type} header. */
+        String contentType();
+
+        HttpRequest.BodyPublisher publisher();
+    }
+
+    /** A JSON body, which may hold a secret: {@link #toString()} does not show it. */
+    public record JsonBody(String json) implements Body {
+        @Override
+        public String contentType() {
+            return "application/json";
+        }
+
+        @Override
+        public HttpRequest.BodyPublisher publisher() {
+            return HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8);
+        }
+
+        @Override
+        public String toString() {
+            return "JsonBody[***]";
         }
     }
 
@@ -297,7 +325,7 @@ public final class InubitHttpClient implements AutoCloseable {
     /** As {@link #get(RestEndpoint, List, Map, int...)}, with the meaning of a 404. */
     public RestResponse get(RestEndpoint endpoint, List<String> params,
         Map<String, String> query, ResourceKind kind, int... acceptedStatuses) {
-        String path = path(endpoint, params);
+        String path = path(endpoint, Method.GET, params);
         return send("GET", path, HttpRequest.newBuilder(uri(path, query)).GET(), true, kind,
             ACCEPT, acceptedStatuses);
     }
@@ -314,7 +342,7 @@ public final class InubitHttpClient implements AutoCloseable {
     /** As {@link #get(RestEndpoint, List, Map, ResourceKind, int...)}, asking for {@code range}. */
     public RestResponse get(RestEndpoint endpoint, List<String> params,
         Map<String, String> query, MediaRange range, ResourceKind kind, int... acceptedStatuses) {
-        String path = path(endpoint, params);
+        String path = path(endpoint, Method.GET, params);
         return send("GET", path, HttpRequest.newBuilder(uri(path, query)).GET(), true, kind,
             range.header(), acceptedStatuses);
     }
@@ -322,7 +350,7 @@ public final class InubitHttpClient implements AutoCloseable {
     /** As {@link #get}, but never with the {@code Authorization} header (public endpoints). */
     public RestResponse getWithoutCredentials(RestEndpoint endpoint, List<String> params,
         Map<String, String> query, int... acceptedStatuses) {
-        String path = path(endpoint, params);
+        String path = path(endpoint, Method.GET, params);
         return send("GET", path, HttpRequest.newBuilder(uri(path, query)).GET(), false,
             ResourceKind.RESOURCE, ACCEPT, acceptedStatuses);
     }
@@ -333,7 +361,7 @@ public final class InubitHttpClient implements AutoCloseable {
      */
     public RestResponse getWithoutCredentials(RestEndpoint endpoint, List<String> params,
         Map<String, String> query, MediaRange range, int... acceptedStatuses) {
-        String path = path(endpoint, params);
+        String path = path(endpoint, Method.GET, params);
         return send("GET", path, HttpRequest.newBuilder(uri(path, query)).GET(), false,
             ResourceKind.RESOURCE, range.header(), acceptedStatuses);
     }
@@ -349,7 +377,7 @@ public final class InubitHttpClient implements AutoCloseable {
     public RestResponse post(RestEndpoint endpoint, List<String> params,
         Map<String, String> query, String body, String contentType, ResourceKind kind,
         int... acceptedStatuses) {
-        return post(path(endpoint, params), query, body, contentType, kind, ACCEPT,
+        return post(path(endpoint, Method.POST, params), query, body, contentType, kind, ACCEPT,
             acceptedStatuses);
     }
 
@@ -368,32 +396,82 @@ public final class InubitHttpClient implements AutoCloseable {
     public RestResponse post(RestEndpoint endpoint, List<String> params,
         Map<String, String> query, String body, String contentType, MediaRange range,
         ResourceKind kind, int... acceptedStatuses) {
-        return post(path(endpoint, params), query, body, contentType, kind, range.header(),
+        return post(path(endpoint, Method.POST, params), query, body, contentType, kind,
+            range.header(), acceptedStatuses);
+    }
+
+    /**
+     * {@code POST} without a body as a write (feature 022, US4); a 404 means a missing endpoint
+     * ({@link ResourceKind#ENDPOINT}).
+     *
+     * @param acceptedStatuses non-2xx statuses that are returned instead of mapped to an error
+     *     (e.g. 503 of {@code POST /ready/off}, research D-22)
+     * @see #write
+     */
+    public RestResponse post(RestEndpoint endpoint, List<String> params, WritePermit permit,
+        WriteLock lock, int... acceptedStatuses) {
+        return writeTo(Method.POST, endpoint, params, Map.of(), Optional.empty(),
+            ResourceKind.ENDPOINT, permit, lock, acceptedStatuses);
+    }
+
+    /** {@code POST} with a JSON or multipart body as a write; see {@link #write}. */
+    public RestResponse post(RestEndpoint endpoint, List<String> params,
+        Map<String, String> query, Body body, ResourceKind kind, WritePermit permit,
+        WriteLock lock, int... acceptedStatuses) {
+        return writeTo(Method.POST, endpoint, params, query, Optional.of(body), kind, permit,
+            lock, acceptedStatuses);
+    }
+
+    /** {@code PUT} as a write (feature 022, research D-8); see {@link #write}. */
+    public RestResponse put(RestEndpoint endpoint, List<String> params,
+        Map<String, String> query, Body body, ResourceKind kind, WritePermit permit,
+        WriteLock lock, int... acceptedStatuses) {
+        return writeTo(Method.PUT, endpoint, params, query, Optional.of(body), kind, permit,
+            lock, acceptedStatuses);
+    }
+
+    /** {@code DELETE} as a write (feature 022, research D-8); see {@link #write}. */
+    public RestResponse delete(RestEndpoint endpoint, List<String> params,
+        Map<String, String> query, ResourceKind kind, WritePermit permit, WriteLock lock,
+        int... acceptedStatuses) {
+        return writeTo(Method.DELETE, endpoint, params, query, Optional.empty(), kind, permit,
+            lock, acceptedStatuses);
+    }
+
+    private RestResponse writeTo(Method method, RestEndpoint endpoint, List<String> params,
+        Map<String, String> query, Optional<Body> body, ResourceKind kind, WritePermit permit,
+        WriteLock lock, int... acceptedStatuses) {
+        return write(method, path(endpoint, method, params), query, body, kind, permit, lock,
             acceptedStatuses);
     }
 
     /**
-     * {@code POST} without a body as a write (feature 022, US4; feature 017 research D-24): the
-     * request is built outside the node's write lock, handed to the HTTP client inside
-     * {@link WriteLock#handOff} with {@code permit} and its answer awaited outside the lock; a
-     * refused hand-off ({@code UNSUPPORTED_VERSION}) sends nothing. A 404 means a missing endpoint
-     * ({@link ResourceKind#ENDPOINT}); otherwise as {@link #get}.
+     * A write (feature 017, research D-24): the request is built outside the node's write lock,
+     * handed to the HTTP client inside {@link WriteLock#handOff} with {@code permit} and its
+     * answer awaited outside the lock; a refused hand-off ({@code UNSUPPORTED_VERSION}) sends
+     * nothing. Otherwise as {@link #get}. Callers use the method of the verb, which checks the
+     * endpoint.
      *
-     * @param acceptedStatuses non-2xx statuses that are returned instead of mapped to an error
-     *     (e.g. 503 of {@code POST /ready/off}, research D-22)
      * @throws IllegalArgumentException for a permit of another node; nothing is sent
      */
-    public RestResponse post(RestEndpoint endpoint, List<String> params, WritePermit permit,
-        WriteLock lock, int... acceptedStatuses) {
+    RestResponse write(Method method, String path, Map<String, String> query,
+        Optional<Body> body, ResourceKind kind, WritePermit permit, WriteLock lock,
+        int... acceptedStatuses) {
         permit.requireFor(server);
-        String path = path(endpoint, params);
-        return send("POST", path, HttpRequest.newBuilder(uri(path, Map.of()))
-            .POST(HttpRequest.BodyPublishers.noBody()), true, ResourceKind.ENDPOINT, ACCEPT,
-            acceptedStatuses, request -> awaited(lock.handOff(permit,
+        HttpRequest.Builder builder = HttpRequest.newBuilder(uri(path, query)).method(
+            method.name(),
+            body.map(Body::publisher).orElseGet(HttpRequest.BodyPublishers::noBody));
+        body.ifPresent(content -> builder.header("Content-Type", content.contentType()));
+        return send(method.name(), path, builder, true, kind, ACCEPT, acceptedStatuses,
+            request -> awaited(lock.handOff(permit,
                 version -> client.sendAsync(request, info -> new LimitedBody(maxBodyBytes)))));
     }
 
-    private static String path(RestEndpoint endpoint, List<String> params) {
+    private static String path(RestEndpoint endpoint, Method method, List<String> params) {
+        if (endpoint.method() != method) {
+            throw new IllegalArgumentException(
+                endpoint.name() + " is a " + endpoint.method() + " endpoint, not " + method);
+        }
         return endpoint.path(params.toArray(String[]::new));
     }
 
@@ -491,6 +569,11 @@ public final class InubitHttpClient implements AutoCloseable {
             if (hasCause(e, ResponseTooLargeException.class)) {
                 throw tooLarge(method, path);
             }
+            Optional<Multipart.UploadFileException> localFile =
+                causeOf(e, Multipart.UploadFileException.class);
+            if (localFile.isPresent()) {
+                throw uploadFileError(localFile.get());
+            }
             ToolError error = transportError(method, path, e);
             throw neverOpened(e) ? new NotConnectedException(error)
                 : new ToolErrorException(error);
@@ -524,6 +607,10 @@ public final class InubitHttpClient implements AutoCloseable {
             if (cause instanceof IOException io) {
                 throw io;
             }
+            // a body that cannot be read while it is sent
+            if (cause instanceof UncheckedIOException unchecked) {
+                throw unchecked.getCause();
+            }
             if (cause instanceof RuntimeException runtime) {
                 throw runtime;
             }
@@ -548,6 +635,11 @@ public final class InubitHttpClient implements AutoCloseable {
         ToolError error = statusError(method, path, kind, result);
         throw status == 404 && kind == ResourceKind.ENDPOINT ? new EndpointMissing(error)
             : new ToolErrorException(error);
+    }
+
+    private ToolErrorException uploadFileError(Multipart.UploadFileException e) {
+        return new ToolErrorException(error(ErrorCode.INVALID_INPUT, e.getMessage(),
+            e.likelyCause() + "; INUBIT did not get the whole request", e.nextStep()));
     }
 
     private ToolErrorException tooLarge(String method, String path) {
@@ -761,12 +853,16 @@ public final class InubitHttpClient implements AutoCloseable {
     }
 
     static boolean hasCause(Throwable error, Class<? extends Throwable> type) {
+        return causeOf(error, type).isPresent();
+    }
+
+    private static <T extends Throwable> Optional<T> causeOf(Throwable error, Class<T> type) {
         for (Throwable t = error; t != null; t = t.getCause()) {
             if (type.isInstance(t)) {
-                return true;
+                return Optional.of(type.cast(t));
             }
         }
-        return false;
+        return Optional.empty();
     }
 
     /** Signals that a response body exceeded the limit. */

@@ -1241,7 +1241,7 @@ changes, and where INUBIT can export the object a backup exists before the chang
   - Failing tests first: `SecretEntryNameTest`; `NodeSecretsEntryTest` (group `test` + node
     `entry-node1` and group `test-entry` + node `node1` never reach a login entry; AWS node; missing
     entry; leak check).
-- [ ] T078 [US6] `adapter/rest/InubitHttpClient.java` PUT, DELETE and multipart (D-8):
+- [X] T078 [US6] `adapter/rest/InubitHttpClient.java` PUT, DELETE and multipart (D-8):
   - `put`, `delete`, `post` with a body; each verb method asserts `endpoint.method()` (T005
     review; the tests that send GET to `RestEndpoint.LOG` use `MODEL_EXPORT`);
   - `adapter/rest/Multipart.java` streams file parts from an open channel and adds field parts; a
