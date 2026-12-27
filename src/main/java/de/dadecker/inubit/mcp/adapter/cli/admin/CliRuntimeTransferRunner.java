@@ -128,7 +128,7 @@ public final class CliRuntimeTransferRunner {
         if (answer.size() == 1 && answer.getFirst().strip().equalsIgnoreCase(confirmation)) {
             return answer.getFirst().strip();
         }
-        throw located(UnknownOutput.of(command.commandLine(), expected, answer));
+        throw located(UnknownOutput.of(commandName(command), expected, answer));
     }
 
     /** As {@link #answer}, for a change (see the class comment). */
@@ -142,8 +142,17 @@ public final class CliRuntimeTransferRunner {
             CliOutput output = classifier.parse(result);
             List<String> printed = Stream.concat(output.outputLines().stream(),
                 output.logLines().stream()).toList();
-            throw located(UnknownOutput.of(command.commandLine(), expected, printed));
+            throw located(UnknownOutput.of(commandName(command), expected, printed));
         }
+    }
+
+    /**
+     * E.g. {@code process export}. The whole command line holds the filter, and a long one would
+     * push INUBIT's excerpt out of the result.
+     */
+    private static String commandName(CliCommand command) {
+        String[] words = command.commandLine().split(" ", 3);
+        return words[0] + " " + words[1];
     }
 
     private static boolean holdsForAChange(ErrorCode code, CliResult result) {

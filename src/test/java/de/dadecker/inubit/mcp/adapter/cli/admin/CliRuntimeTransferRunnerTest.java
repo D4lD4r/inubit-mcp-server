@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 import de.dadecker.inubit.mcp.adapter.CredentialGuard;
 import de.dadecker.inubit.mcp.adapter.TestNodeConfig;
+import de.dadecker.inubit.mcp.adapter.cli.CliCommand;
 import de.dadecker.inubit.mcp.adapter.cli.CliOutputClassifier;
 import de.dadecker.inubit.mcp.adapter.cli.CliResources;
 import de.dadecker.inubit.mcp.adapter.cli.CliRunner;
@@ -42,6 +43,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.stream.IntStream;
 import java.util.regex.Pattern;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
@@ -172,6 +174,24 @@ class CliRuntimeTransferRunnerTest {
         });
     }
 
+    /** A long command line in the message would push INUBIT's excerpt out of the result. */
+    @Test
+    void theErrorOfAnExportWithALongFilterNamesOnlyTheCommand() {
+        ExportFilter longFilter = new ExportFilter(List.of(new ExportCondition("l22Key",
+            Optional.empty(), Optional.of(IntStream.range(0, 50)
+                .mapToObj("value%04d"::formatted).toList()))));
+        ScriptedProcessLauncher cli = answering(CliCommand.processExport("l22a.zip", true,
+            longFilter).commandLine(), "Command not found.\n", 1);
+
+        ToolError error = failureOf(() -> runner(cli).export("l22a.zip", true, longFilter,
+            PERMIT)).error();
+
+        assertThat(error.message())
+            .isEqualTo("StartCLI answered process export in an unknown format");
+        assertThat(error.excerpt())
+            .hasValueSatisfying(excerpt -> assertThat(excerpt).contains("Command not found."));
+    }
+
     @Test
     void aMissingCliRightStaysForbiddenForAChange() {
         ScriptedProcessLauncher cli = answering("process resume " + FIRST,
@@ -199,6 +219,8 @@ class CliRuntimeTransferRunnerTest {
 
         assertThat(error.code()).isEqualTo(ErrorCode.UNEXPECTED_RESPONSE);
         assertThat(error.node()).contains(DEV);
+        assertThat(error.message())
+            .isEqualTo("StartCLI answered process resume in an unknown format");
         TestSecrets.assertNoLeak(error.toString());
     }
 
