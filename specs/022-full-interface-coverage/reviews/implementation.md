@@ -196,3 +196,18 @@ Findings: `verification-IMC-3-r1.md`. Independent review of the fixes, round 1: 
   `reason` is cut but not masked. A password typed there before any credentials were read reaches the
   audit file in clear text; this holds for every change tool and is a candidate for a separate fix.
 - Findings 4 and 5 (minor, documents) are open; both files are outside the touch set.
+
+## Mandate B – uploads, secret entries, REST writes (T075–T078a, 2026-12-27)
+
+- No tool is announced; no PUT or DELETE endpoint is registered. The first upload tool comes with mandate C.
+- The private copy uses the port `PrivateFileSystem` instead of `OwnerOnlyFolders` (D-11), because it is
+  owner-only on Windows as well.
+- `SecretEntryPort` hands no value to the application layer; the value is read in the adapter layer.
+- No real PUT answer is recorded, so the form `ResponseData` expects (JSON object with a text
+  `responsedata`) is an assumption for the mandates that record one.
+- Open before the first upload tool (docs/backlog.md): an upload folder that contains
+  `~/.inubit-mcp`, and a timeout for uploads.
+- Reviews: T078 took two rounds, every other task one; phase review of the whole diff APPROVED, its
+  minor findings fixed or recorded.
+- Full build on macOS after merging main (d4ac465d): 12452 tests, 0 failures, 62 skipped; Python: 441 OK.
+  Not run: Windows and Linux builds, live tests. No server was contacted.

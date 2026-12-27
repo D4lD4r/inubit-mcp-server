@@ -1215,12 +1215,12 @@ changes, and where INUBIT can export the object a backup exists before the chang
 
 ### Mandate B – shared inputs from outside the conversation (no tool)
 
-- [ ] T075 [US6] `config/UploadsConfig.java` on `config/ProfileConfig.java` (D-9,
+- [X] T075 [US6] `config/UploadsConfig.java` on `config/ProfileConfig.java` (D-9,
   `contracts/configuration-delta.md`): `folders` and `maxBytes` with `Defaults`, `ConfigLoader`,
   `ConfigValidator`, `ConfigSummary`.
   - Failing tests first: `UploadsConfigTest`, `ConfigLoaderTest`, `ConfigValidatorTest`,
     `ConfigSummaryTest`.
-- [ ] T076 [US6] `application/UploadFiles.java`, `UploadFile.java`, `UploadType.java`,
+- [X] T076 [US6] `application/UploadFiles.java`, `UploadFile.java`, `UploadType.java`,
   `PrivateUploadCopy.java` (D-11, FR-021):
   - `UploadType` with the eight values and limit keys of data-model.md "UploadType";
   - `open(Path, UploadType)` with the four checks in the order of D-11 and SHA-256 from the same
@@ -1231,7 +1231,7 @@ changes, and where INUBIT can export the object a backup exists before the chang
   - Failing tests first: `UploadFilesTest`: link, linked parent, directory, outside the folder, too
     large (one case per type and limit key), empty folders; a file swapped after `open` never reaches INUBIT (POSIX; skipped on
     Windows with a reason); the copy is deleted after success, failure and exception.
-- [ ] T077 [US6] Named secret entries (D-10):
+- [X] T077 [US6] Named secret entries (D-10):
   - `domain/model/SecretEntryName.java` (reserved names and suffixes refused);
   - `config/CredentialNames.java`: the `ENTRY` namespace and `allLoginCandidates(ProfileConfig)`;
   - `adapter/NodeSecrets.java` `entry(SecretEntryName, Duration)` behind
@@ -1241,7 +1241,7 @@ changes, and where INUBIT can export the object a backup exists before the chang
   - Failing tests first: `SecretEntryNameTest`; `NodeSecretsEntryTest` (group `test` + node
     `entry-node1` and group `test-entry` + node `node1` never reach a login entry; AWS node; missing
     entry; leak check).
-- [ ] T078 [US6] `adapter/rest/InubitHttpClient.java` PUT, DELETE and multipart (D-8):
+- [X] T078 [US6] `adapter/rest/InubitHttpClient.java` PUT, DELETE and multipart (D-8):
   - `put`, `delete`, `post` with a body; each verb method asserts `endpoint.method()` (T005
     review; the tests that send GET to `RestEndpoint.LOG` use `MODEL_EXPORT`);
   - `adapter/rest/Multipart.java` streams file parts from an open channel and adds field parts; a
@@ -1252,7 +1252,7 @@ changes, and where INUBIT can export the object a backup exists before the chang
   - Failing tests first: `ResponseDataTest` (no error text; a listed refusal; an unknown error text; an empty list),
     `InubitHttpClientWriteTest` (WireMock multipart matching; a generated 50 MiB
     file streamed without loading it; 401/403/404/503; secret field not in the log).
-- [ ] T078a [US6] `docs/setup.md` (`uploads`, secret entries, none on AWS nodes), `SECURITY.md`,
+- [X] T078a [US6] `docs/setup.md` (`uploads`, secret entries, none on AWS nodes), `SECURITY.md`,
   `docs/backlog.md` ("Secret entries for nodes with an AWS Parameter Store source"), `CHANGELOG.md`; the
   texts say that the first tool using them comes with the next mandate. Then open the PR.
 

@@ -325,6 +325,22 @@ class ConfigSummaryTest {
                 + "  administration: none\n");
     }
 
+    /** Feature 022 (T075, research D-9): the upload folders and the limit of each file type. */
+    @Test
+    void theSummaryShowsTheUploadFoldersAndTheirLimits() {
+        assertThat(render(CONFIG + "uploads:\n  maxBytes:\n    license: 2048\n"))
+            .as("uploads are off without a folder").doesNotContain("Uploads:");
+
+        String summary = render(CONFIG
+            + "uploads:\n  folders:\n    - /srv/inubit/uploads\n    - ~/inubit-uploads\n"
+            + "  maxBytes:\n    license: 2048\n");
+
+        assertThat(summary).contains("\nUploads: " + Path.of("/srv/inubit/uploads") + ", "
+            + HOME.resolve("inubit-uploads") + " (maxBytes: license 2KiB, keystore 1MiB,"
+            + " userImport 10MiB, ediRules 50MiB, metadataImport 50MiB, isConnectorInput 50MiB,"
+            + " library 200MiB)\n");
+    }
+
     // --- feature 015 T016: archives.productionOptIn (research R-15) -----------------------------
 
     @Test

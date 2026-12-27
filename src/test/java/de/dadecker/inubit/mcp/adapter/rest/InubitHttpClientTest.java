@@ -505,8 +505,8 @@ class InubitHttpClientTest {
         InubitHttpClient client = track(new InubitHttpClient(trusted(wireMock).build(),
             Optional.empty(), Optional.empty(), MaintenanceProbe.NONE, scrubber, 1024));
 
-        ToolError error = errorOf(() -> client.get(RestEndpoint.LOG, List.of("systemLog"),
-            Map.of()));
+        ToolError error = errorOf(() -> client.get(RestEndpoint.MODEL_EXPORT,
+            List.of("systemLog"), Map.of()));
 
         assertThat(error.code()).isEqualTo(ErrorCode.UNEXPECTED_RESPONSE);
         assertThat(error.message()).contains("too large");
@@ -519,7 +519,7 @@ class InubitHttpClientTest {
         InubitHttpClient client = track(new InubitHttpClient(trusted(wireMock).build(),
             Optional.empty(), Optional.empty(), MaintenanceProbe.NONE, scrubber, 1024));
 
-        assertThat(client.get(RestEndpoint.LOG, List.of("systemLog"),
+        assertThat(client.get(RestEndpoint.MODEL_EXPORT, List.of("systemLog"),
             Map.of()).body()).hasSize(1024);
     }
 
@@ -730,8 +730,8 @@ class InubitHttpClientTest {
             + "x".repeat(2000);
         stubStatus(500, "text/html;charset=UTF-8", html);
 
-        ToolError error = errorOf(() -> client().get(RestEndpoint.LOG, List.of("processLog"),
-            Map.of("format", "json")));
+        ToolError error = errorOf(() -> client().get(RestEndpoint.MODEL_EXPORT,
+            List.of("processLog"), Map.of("format", "json")));
 
         assertThat(error.code()).isEqualTo(ErrorCode.UNEXPECTED_RESPONSE);
         assertThat(error.message()).contains("500");

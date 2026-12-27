@@ -115,7 +115,8 @@ public final class ConfigLoader {
             .addModule(new SimpleModule("inubit-mcp-config")
                 .addDeserializer(Path.class, new HomeExpandingPathDeserializer(userHome))
                 .addDeserializer(Duration.class, new IsoDurationDeserializer())
-                .addDeserializer(VersionSetting.class, new VersionSettingDeserializer()))
+                .addDeserializer(VersionSetting.class, new VersionSettingDeserializer())
+                .addDeserializer(UploadsConfig.ByteSize.class, new ByteSizeDeserializer()))
             .build();
     }
 
@@ -818,6 +819,9 @@ public final class ConfigLoader {
         if (type == VersionSetting.class) {
             return "AUTO, V6_1, V7_4, V8_1, V9_0, V9_X or a full version such as \"8.1.17\"";
         }
+        if (type == UploadsConfig.ByteSize.class) {
+            return "a size such as 10MiB or a number of bytes";
+        }
         if (type == MajorMinor.class) {
             return "major.minor, e.g. \"9.0\"";
         }
@@ -906,6 +910,26 @@ public final class ConfigLoader {
             }
             throw MismatchedInputException.from(parser, VersionSetting.class,
                 "expected a versionLine");
+        }
+    }
+
+    /** A size of {@code uploads.maxBytes}, see {@link UploadsConfig.ByteSize#parse}. */
+    private static final class ByteSizeDeserializer
+        extends ValueDeserializer<UploadsConfig.ByteSize> {
+
+        @Override
+        public UploadsConfig.ByteSize deserialize(JsonParser parser,
+            DeserializationContext context) {
+            JsonToken token = parser.currentToken();
+            if (token == JsonToken.VALUE_STRING || token == JsonToken.VALUE_NUMBER_INT) {
+                Optional<UploadsConfig.ByteSize> size =
+                    UploadsConfig.ByteSize.parse(parser.getString().strip());
+                if (size.isPresent()) {
+                    return size.get();
+                }
+            }
+            throw MismatchedInputException.from(parser, UploadsConfig.ByteSize.class,
+                "expected a size");
         }
     }
 

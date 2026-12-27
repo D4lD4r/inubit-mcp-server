@@ -26,8 +26,8 @@ public enum RestEndpoint {
     USERS(Method.GET, "/user/users"),
     NODE_BY_MODEL(Method.GET, "/model/nodeByModel/{model}/{node}");
 
-    /** The HTTP methods of the endpoints. */
-    public enum Method { GET, POST }
+    /** The HTTP methods of the endpoints; no endpoint uses PUT or DELETE yet. */
+    public enum Method { GET, POST, PUT, DELETE }
 
     private static final String ROOT = "/ibis/rest";
     private static final Pattern PARAMETER = Pattern.compile("\\{[^}/]+}");

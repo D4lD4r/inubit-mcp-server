@@ -26,6 +26,7 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
@@ -3527,6 +3528,101 @@ class ConfigValidatorTest {
 
             assertThat(report.errors()).isEmpty();
             assertThat(report.warnings()).isEmpty();
+        }
+    }
+
+    /** Feature 022 (T075, research D-9): the checks of {@code uploads} at start. */
+    @Nested
+    class Uploads {
+
+        @TempDir
+        Path home;
+
+        private ValidationReport validateUploads(String uploads) {
+            LoadedConfig loaded = new ConfigLoader(Map.of(), home, windows)
+                .parse(server("") + uploads, home.resolve("config.yaml"));
+            return new ConfigValidator(existing::contains, env, windows, tempDirectory,
+                source -> List.of(), workspace -> workspaceResult, host)
+                .withServerPaths(home, home.resolve(".config/inubit-mcp"))
+                .validate(loaded);
+        }
+
+        private static String folder(Object path) {
+            return "uploads:\n  folders:\n    - '" + path + "'\n";
+        }
+
+        @Test
+        void anExistingFolderOutsideTheDataDirectoryIsAccepted() throws IOException {
+            Path uploads = Files.createDirectory(home.resolve("uploads"));
+
+            ValidationReport report = validateUploads(folder(uploads));
+
+            assertThat(report.errors()).isEmpty();
+            assertThat(report.warnings()).noneMatch(warning -> warning.contains("uploads"));
+        }
+
+        @Test
+        void aRelativeFolderIsAnError() {
+            assertThat(validateUploads(folder("uploads")).errors()).containsExactly(
+                "uploads.folders: uploads must be absolute after expansion of ~");
+        }
+
+        @Test
+        void aMissingFolderOrAFileIsAnError() throws IOException {
+            Path missing = home.resolve("missing");
+            Path plainFile = Files.createFile(home.resolve("file"));
+
+            assertThat(validateUploads(folder(missing)).errors()).containsExactly(
+                "uploads.folders: " + missing + " is not an existing folder");
+            assertThat(validateUploads(folder(plainFile)).errors()).containsExactly(
+                "uploads.folders: " + plainFile + " is not an existing folder");
+        }
+
+        @Test
+        @DisabledOnOs(OS.WINDOWS)
+        void aSymbolicLinkIsAnError() throws IOException {
+            Path target = Files.createDirectory(home.resolve("target"));
+            Path link = Files.createSymbolicLink(home.resolve("link"), target);
+
+            assertThat(validateUploads(folder(link)).errors()).containsExactly(
+                "uploads.folders: " + link + " is a symbolic link; name the folder itself");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {".inubit-mcp", ".inubit-mcp/acme/workspace"})
+        void aFolderInTheServersDataDirectoryIsAnError(String relative) throws IOException {
+            Path inside = Files.createDirectories(home.resolve(relative));
+
+            assertThat(validateUploads(folder(inside)).errors()).containsExactly(
+                "uploads.folders: " + inside + " lies inside the server data directory"
+                    + " ~/.inubit-mcp");
+        }
+
+        @Test
+        @DisabledOnOs(OS.WINDOWS)
+        void aFolderReachingTheDataDirectoryThroughALinkIsAnError() throws IOException {
+            Files.createDirectories(home.resolve(".inubit-mcp/acme"));
+            Path link = Files.createSymbolicLink(home.resolve("shortcut"),
+                home.resolve(".inubit-mcp"));
+
+            assertThat(validateUploads(folder(link.resolve("acme"))).errors()).containsExactly(
+                "uploads.folders: " + link.resolve("acme")
+                    + " lies inside the server data directory ~/.inubit-mcp");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"license", "keystore", "userImport", "ediRules",
+            "metadataImport", "isConnectorInput", "library"})
+        void aSizeOutsideOneKiBToFourGiBIsAnError(String type) {
+            for (String size : List.of("1023", "4294967297")) {
+                assertThat(validateUploads("uploads:\n  maxBytes:\n    " + type + ": " + size
+                    + "\n").errors()).as(size).containsExactly(
+                        "uploads.maxBytes." + type + " must be from 1KiB to 4GiB");
+            }
+            for (String size : List.of("1KiB", "4GiB")) {
+                assertThat(validateUploads("uploads:\n  maxBytes:\n    " + type + ": " + size
+                    + "\n").errors()).as(size).isEmpty();
+            }
         }
     }
 }

@@ -1,9 +1,11 @@
 package de.dadecker.inubit.mcp.config;
 
 import de.dadecker.inubit.mcp.domain.model.NodeId;
+import de.dadecker.inubit.mcp.domain.model.SecretEntryName;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * The credential store entry names of one node (feature 011, research R-6; until 0.7.0 the names
@@ -11,7 +13,8 @@ import java.util.Objects;
  * {@code <PREFIX>_<GROUP>_<NODE>_<KIND>} (node-specific) and {@code <PREFIX>_<GROUP>_<KIND>}
  * (group-wide), with {@code KIND} one of {@link #USERNAME}, {@link #PASSWORD},
  * {@link #TRUSTSTORE_PASSWORD}. Group and node names are upper-cased and every character other
- * than {@code A-Z0-9} becomes {@code _}.
+ * than {@code A-Z0-9} becomes {@code _}. Named secret entries (feature 022, research D-10) use the
+ * same two forms with {@code KIND} {@code ENTRY_<NAME>}.
  *
  * @param prefix the effective prefix ({@code prefix} of the node's source, else
  *     {@code credentials.prefix}, else {@code INUBIT_<PROFILE>}); not validated here, so that
@@ -29,6 +32,8 @@ public record CredentialNames(String prefix, NodeId node) {
     public static final String E2E_PASSWORD = "E2E_PASSWORD";
     /** The kinds of the end-to-end test credentials. */
     public static final List<String> E2E_KINDS = List.of(E2E_USERNAME, E2E_PASSWORD);
+    /** The namespace of the named secret entries. */
+    public static final String ENTRY = "ENTRY";
 
     public CredentialNames {
         Objects.requireNonNull(prefix, "prefix");
@@ -48,6 +53,16 @@ public record CredentialNames(String prefix, NodeId node) {
     /** Node-specific then group-wide variable; the first non-empty one wins. */
     public List<String> candidates(String kind) {
         return List.of(nodeName(kind), groupName(kind));
+    }
+
+    /** Node-specific then group-wide name of a secret entry. */
+    public List<String> entryCandidates(SecretEntryName name) {
+        return candidates(ENTRY + "_" + name.value());
+    }
+
+    /** Every login entry name of any node of the profile; no secret entry may resolve to one. */
+    public static Set<String> allLoginCandidates(ProfileConfig profile) {
+        return profile.credentialNameSet();
     }
 
     /** Both variables for a message: {@code <node variable> (or <group variable>)}. */

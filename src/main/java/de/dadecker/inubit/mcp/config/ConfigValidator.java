@@ -55,6 +55,10 @@ public final class ConfigValidator {
     static final Pattern CLI_VALUE_PATTERN =
         Pattern.compile("^[A-Za-z0-9_.][A-Za-z0-9_.\\- ]{0,199}$");
 
+    /** The range of every {@code uploads.maxBytes} value (feature 022, research D-9). */
+    private static final long MIN_UPLOAD_BYTES = 1L << 10;
+    private static final long MAX_UPLOAD_BYTES = 4L << 30;
+
     /** Upper bound of {@code confirmationTtl} (Phase 6 review W5). */
     static final Duration MAX_CONFIRMATION_TTL = Duration.ofHours(1);
 
@@ -243,6 +247,7 @@ public final class ConfigValidator {
         List<LoadedConfig> others = otherProfiles.apply(loaded.source());
         checkOtherProfiles(loaded, others, findings);
         checkKnowledge(loaded, others, findings);
+        checkUploads(config.uploads(), findings);
         checkEntryNameCollisions(config, findings);
         // feature 011 (FR-003): variables that earlier versions read are reported, names only
         LeftoverVariables.warning(environment, config).ifPresent(findings::warning);
@@ -446,6 +451,42 @@ public final class ConfigValidator {
                 findings.error(prefix + "contains the " + candidate.what() + " " + otherShown
                     + "; set knowledge.directory to a folder that does not contain it");
             }
+        }
+    }
+
+    /**
+     * Feature 022 (research D-9): each upload folder is absolute, an existing folder, not a
+     * symbolic link and outside {@code ~/.inubit-mcp}; each size limit is in range.
+     */
+    private void checkUploads(UploadsConfig uploads, Findings findings) {
+        uploads.folders().forEach(folder -> checkUploadFolder(folder, findings));
+        UploadsConfig.MaxBytes limits = uploads.maxBytes();
+        checkUploadLimit("license", limits.license(), findings);
+        checkUploadLimit("keystore", limits.keystore(), findings);
+        checkUploadLimit("userImport", limits.userImport(), findings);
+        checkUploadLimit("ediRules", limits.ediRules(), findings);
+        checkUploadLimit("metadataImport", limits.metadataImport(), findings);
+        checkUploadLimit("isConnectorInput", limits.isConnectorInput(), findings);
+        checkUploadLimit("library", limits.library(), findings);
+    }
+
+    private void checkUploadFolder(Path folder, Findings findings) {
+        String prefix = "uploads.folders: " + folder;
+        if (!folder.isAbsolute()) {
+            findings.error(prefix + " must be absolute after expansion of ~");
+        } else if (Files.isSymbolicLink(folder)) {
+            findings.error(prefix + " is a symbolic link; name the folder itself");
+        } else if (!Files.isDirectory(folder)) {
+            findings.error(prefix + " is not an existing folder");
+        } else if (serverPaths.isPresent() && canonical(folder)
+            .startsWith(canonical(serverPaths.get().home().resolve(".inubit-mcp")))) {
+            findings.error(prefix + " lies inside the server data directory ~/.inubit-mcp");
+        }
+    }
+
+    private static void checkUploadLimit(String key, long bytes, Findings findings) {
+        if (bytes < MIN_UPLOAD_BYTES || bytes > MAX_UPLOAD_BYTES) {
+            findings.error("uploads.maxBytes." + key + " must be from 1KiB to 4GiB");
         }
     }
 

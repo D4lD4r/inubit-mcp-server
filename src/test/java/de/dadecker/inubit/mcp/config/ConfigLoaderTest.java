@@ -2176,4 +2176,70 @@ class ConfigLoaderTest {
                 .hasMessageContaining("Unknown key 'administration' at groups[0].nodes[0]");
         }
     }
+
+    /** Feature 022 (T075, research D-9): the profile's {@code uploads} block. */
+    @Nested
+    class Uploads {
+
+        private static final long KIB = 1024;
+        private static final long MIB = 1024 * KIB;
+
+        private UploadsConfig uploadsOf(String uploads) {
+            return loader().parse(MINIMAL + uploads, home.resolve("a.yaml")).config().uploads();
+        }
+
+        @Test
+        void uploadsAreOffWithoutTheBlock() {
+            for (String yaml : List.of("", "uploads:\n", "uploads:\n  folders:\n  maxBytes:\n")) {
+                assertThat(uploadsOf(yaml)).as(yaml).isEqualTo(UploadsConfig.EMPTY);
+            }
+        }
+
+        @Test
+        void theFoldersAreReadAndTheHomeDirectoryIsExpanded() {
+            assertThat(uploadsOf("uploads:\n  folders:\n    - ~/inubit-uploads\n").folders())
+                .containsExactly(home.resolve("inubit-uploads"));
+        }
+
+        @Test
+        void sizesAreReadWithAUnitOrAsBytes() {
+            UploadsConfig.MaxBytes maxBytes = uploadsOf("""
+                uploads:
+                  maxBytes:
+                    license: 2KiB
+                    keystore: 4096
+                    userImport: "5000"
+                    ediRules: 3MiB
+                    metadataImport: 1GiB
+                    library: 4GiB
+                """).maxBytes();
+
+            assertThat(maxBytes).isEqualTo(new UploadsConfig.MaxBytes(2 * KIB, 4096, 5000,
+                3 * MIB, 1024 * MIB, Defaults.BUILTIN_UPLOAD_MAX_BYTES.isConnectorInput(),
+                4096 * MIB));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"10MB", "1.5MiB", "1.5", "-1", "MiB", "1 MiB", "true", "[1]",
+            "99999999999999999999", "9999999999999GiB", TestSecrets.CONFIGURED_PASSWORD})
+        void anythingElseIsRejectedWithoutTheValue(String value) {
+            assertThatThrownBy(() -> uploadsOf("uploads:\n  maxBytes:\n    license: " + value
+                + "\n"))
+                .isInstanceOf(ConfigException.class)
+                .hasMessage("Invalid value at uploads.maxBytes.license in "
+                    + home.resolve("a.yaml")
+                    + ": expected a size such as 10MiB or a number of bytes")
+                .satisfies(e -> TestSecrets.assertNoLeak(e.getMessage()));
+        }
+
+        @Test
+        void anUnknownKeyBelowUploadsIsRejected() {
+            assertThatThrownBy(() -> uploadsOf("uploads:\n  folder: /tmp\n"))
+                .isInstanceOf(ConfigException.class)
+                .hasMessageContaining("Unknown key 'folder' at uploads");
+            assertThatThrownBy(() -> uploadsOf("uploads:\n  maxBytes:\n    runtimeData: 1\n"))
+                .isInstanceOf(ConfigException.class)
+                .hasMessageContaining("Unknown key 'runtimeData' at uploads.maxBytes");
+        }
+    }
 }

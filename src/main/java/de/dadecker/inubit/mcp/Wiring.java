@@ -493,7 +493,8 @@ final class Wiring implements AutoCloseable {
         // set and health port, CLI-only (no REST client); feature 025 (research D-5): after it
         // the 7.4 port set, CLI-only: the 6.1 process query and health ports and query rules
         // with the 7.4 profile (T031, T032, FR-024), every other port refusing
-        Map<NodeId, NodeSecrets> secrets = secrets(servers, credentialStore, scrubber, clock,
+        Map<NodeId, NodeSecrets> secrets = secrets(servers,
+            CredentialNames.allLoginCandidates(config), credentialStore, scrubber, clock,
             parameterStore);
         // one client-option probe for all 6.1 and 7.4 nodes and one concurrency limiter for
         // every node's StartCLI sessions and queue-entry helpers (D-8, D-9; feature 020 research
@@ -814,7 +815,8 @@ final class Wiring implements AutoCloseable {
      * one Parameter Store, which is created only if there is an AWS node.
      */
     private static Map<NodeId, NodeSecrets> secrets(List<EffectiveNodeConfig> servers,
-        CredentialStore credentialStore, SecretScrubber scrubber, ClockProvider clock,
+        Set<String> loginNames, CredentialStore credentialStore, SecretScrubber scrubber,
+        ClockProvider clock,
         Supplier<ParameterStore> parameterStore) {
         ParameterStore store = servers.stream().anyMatch(server -> server.secretPlan().aws())
             ? parameterStore.get() : null;
@@ -822,7 +824,8 @@ final class Wiring implements AutoCloseable {
         for (EffectiveNodeConfig server : servers) {
             secrets.put(server.id(), server.secretPlan().aws()
                 ? NodeSecrets.aws(server.secretPlan(), store, scrubber, clock.clock())
-                : NodeSecrets.credentialStore(server, credentialStore, scrubber, clock.clock()));
+                : NodeSecrets.credentialStore(server, credentialStore, scrubber, clock.clock(),
+                    loginNames));
         }
         return secrets;
     }

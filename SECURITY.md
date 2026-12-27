@@ -121,6 +121,14 @@ Reports are especially welcome for:
   also when model data is to be left out** (seen on 8.1.17), so treat it as confidential. Reports
   are welcome for an action without the opt-in, a change without write access, the confirmation
   or an audit record, and an export without a condition.
+- **Uploads and secret entries**: the server sends a local file only from a folder of
+  `uploads.folders` (none by default), and reads a secret a call needs only from a named secret
+  entry of the credential store, never from a tool argument. No tool uses either yet: uploads come
+  with the next part of feature 022, secret entries later. Reports are
+  welcome for a file sent from outside the folders, through a symbolic link, beyond the size limit of
+  its type or changed after the check; for a private copy of an upload that others can read or that
+  outlives the server; for a secret entry resolving to a login entry; and for an entry value or
+  upload content reaching a tool result, error, log or audit record.
 - **Local knowledge** (`read_knowledge`, `record_knowledge`): the notes are plain Markdown files
   on the local disk, **unencrypted**; what the server creates there (folder, notes, history
   versions, lock file) is owner-only, existing folders keep their permissions (the server warns
