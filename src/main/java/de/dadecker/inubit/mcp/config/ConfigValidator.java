@@ -1234,7 +1234,8 @@ public final class ConfigValidator {
     /**
      * Feature 022 (research D-9): each administration area on a production group is a warning. An
      * area on a group none of whose nodes has {@code write.enabled} is an error, since it would
-     * have no effect; {@code runtimeData} then only warns, because its reads need no write access.
+     * have no effect; {@code runtimeData} then only warns, because its one read, listBlocked,
+     * needs no write access.
      */
     private static void checkAdministrationOptIns(ProfileConfig config, Findings findings) {
         for (GroupConfig group : config.groups()) {

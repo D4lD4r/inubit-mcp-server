@@ -13,9 +13,11 @@ import java.util.Optional;
  * @param fileName    the archive name of the call
  * @param archivePath where INUBIT says it wrote the archive, at most
  *                    {@value #MAX_PATH_LENGTH} characters
+ * @param unreadAnswer INUBIT's answer, masked and bounded, if it names no readable operation id;
+ *                    it goes into the result's answer text and is no part of the reported export
  */
 public record RuntimeExport(Optional<String> operationId, Optional<String> host, String fileName,
-    Optional<String> archivePath) {
+    Optional<String> archivePath, Optional<String> unreadAnswer) {
 
     public static final int MAX_PATH_LENGTH = 500;
 
@@ -24,5 +26,16 @@ public record RuntimeExport(Optional<String> operationId, Optional<String> host,
         Objects.requireNonNull(host, "host");
         Objects.requireNonNull(fileName, "fileName");
         Objects.requireNonNull(archivePath, "archivePath");
+        Objects.requireNonNull(unreadAnswer, "unreadAnswer");
+    }
+
+    /** An export as it is reported: without INUBIT's answer. */
+    public RuntimeExport(Optional<String> operationId, Optional<String> host, String fileName,
+        Optional<String> archivePath) {
+        this(operationId, host, fileName, archivePath, Optional.empty());
+    }
+
+    public RuntimeExport withoutAnswer() {
+        return new RuntimeExport(operationId, host, fileName, archivePath);
     }
 }

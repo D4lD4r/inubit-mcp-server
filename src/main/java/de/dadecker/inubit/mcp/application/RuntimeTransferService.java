@@ -21,8 +21,12 @@ import de.dadecker.inubit.mcp.domain.model.WritePermit;
 import de.dadecker.inubit.mcp.domain.model.WritePolicy;
 import de.dadecker.inubit.mcp.domain.port.GatewayFactory;
 import de.dadecker.inubit.mcp.domain.port.RuntimeTransferPort;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -323,6 +327,7 @@ public final class RuntimeTransferService {
         Objects.requireNonNull(request, "request");
         Map<String, Object> input = new LinkedHashMap<>(request.fields());
         input.put("reason", request.reason());
+        input.computeIfPresent(CONDITIONS, (key, value) -> auditedConditions(value));
         request.confirmationCode()
             .ifPresent(code -> input.put(AuditRecord.CONFIRMATION_CODE, code));
         // these changes always need a server code, so a call without one is a preview
@@ -535,19 +540,22 @@ public final class RuntimeTransferService {
                 : port.deleteBlocked(change.object(), permit);
             return new Sent(ChangeOutcome.EXECUTED, answer, Optional.empty());
         } catch (ToolErrorException e) {
-            return failed(change, e, e.error().code() + ": " + e.error().message());
+            return failed(change, e, e.error().code() + ": " + e.error().message(),
+                e.error().excerpt());
         } catch (RuntimeException e) {
             LOG.error("{} {} on {} failed unexpectedly", TOOL, change.action(), node, e);
             return failed(change, e, ErrorCode.INTERNAL + ": " + change.action()
-                + " failed unexpectedly (" + e.getClass().getSimpleName() + ")");
+                + " failed unexpectedly (" + e.getClass().getSimpleName() + ")",
+                Optional.empty());
         }
     }
 
     private static Sent exported(RuntimeExport export) {
         if (export.operationId().isEmpty()) {
             return new Sent(ChangeOutcome.UNKNOWN,
-                EXPORT_UNCLEAR + " (INUBIT's answer names no readable operation id)",
-                Optional.of(export));
+                EXPORT_UNCLEAR + " (INUBIT's answer names no readable operation id)"
+                    + excerpt(export.unreadAnswer()),
+                Optional.of(export.withoutAnswer()));
         }
         String answer = "INUBIT ran the export: operation id " + export.operationId().get()
             + ", host " + export.host().orElse("not named") + ", archive "
@@ -555,7 +563,9 @@ public final class RuntimeTransferService {
         return new Sent(ChangeOutcome.EXECUTED, answer, Optional.of(export));
     }
 
-    private static Sent failed(Change change, RuntimeException failure, String error) {
+    /** For {@code UNKNOWN}, {@code inubitAnswer} follows the fixed text: that one is never cut. */
+    private static Sent failed(Change change, RuntimeException failure, String error,
+        Optional<String> inubitAnswer) {
         ChangeOutcome outcome = SendFailure.outcome(failure);
         if (outcome != ChangeOutcome.UNKNOWN) {
             return new Sent(outcome, error, Optional.empty());
@@ -563,7 +573,34 @@ public final class RuntimeTransferService {
         String unclear = change.export().isPresent() ? EXPORT_UNCLEAR : CHANGE_UNCLEAR;
         Optional<RuntimeExport> unreported = change.export().map(export -> new RuntimeExport(
             Optional.empty(), Optional.empty(), change.object(), Optional.empty()));
-        return new Sent(outcome, unclear + " (" + error + ")", unreported);
+        return new Sent(outcome, unclear + " (" + error + ")" + excerpt(inubitAnswer),
+            unreported);
+    }
+
+    private static String excerpt(Optional<String> inubitAnswer) {
+        return inubitAnswer.map(text -> " Excerpt: " + text).orElse("");
+    }
+
+    /**
+     * The conditions as audited: if too long for one input, cut with a marker that names the
+     * SHA-256 of the full value, so that nothing is lost without a trace (FR-023).
+     */
+    private static String auditedConditions(Object conditions) {
+        String full = String.valueOf(conditions);
+        if (full.length() <= ChangeAudit.MAX_AUDITED_INPUT) {
+            return full;
+        }
+        String marker = " [cut, sha256 of the full value: " + sha256(full) + "]";
+        return full.substring(0, ChangeAudit.MAX_AUDITED_INPUT - marker.length()) + marker;
+    }
+
+    private static String sha256(String text) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                .digest(text.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is part of every Java runtime", e);
+        }
     }
 
     /** The blocked processes of an operation; none for an unknown id too (AS10). */

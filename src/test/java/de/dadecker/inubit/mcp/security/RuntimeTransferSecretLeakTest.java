@@ -167,6 +167,29 @@ class RuntimeTransferSecretLeakTest {
         assertNoLeak(results);
     }
 
+    /** For UNKNOWN the result also shows what INUBIT printed, masked. */
+    @Test
+    void theAnswersOfUnknownOutcomesAreShownWithoutSecrets() {
+        Reply unknown = Reply.of("Unexpected words " + PLANTED);
+        answers.put("process export", unknown);
+        answers.put("process listBlocked", Reply.of("Processes currently blocked: \n100000001"));
+        answers.put("process resume", unknown);
+        answers.put("process deleteBlocked", unknown);
+
+        List<JsonNode> results = everyAction();
+
+        assertThat(results).extracting(result ->
+            result.path("structuredContent").path("result"))
+            .filteredOn(result -> !result.isMissingNode())
+            .hasSize(3)
+            .allSatisfy(result -> {
+                assertThat(result.path("outcome").asString()).isEqualTo("UNKNOWN");
+                assertThat(result.path("inubitAnswer").asString())
+                    .contains("Excerpt: Unexpected words");
+            });
+        assertNoLeak(results);
+    }
+
     @Test
     void anUnknownListAnswerWithSecretsLeaksNone() {
         answers.put("process listBlocked", Reply.of(PLANTED));

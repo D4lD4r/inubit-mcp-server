@@ -41,12 +41,15 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * T071 (feature 022, US5, research D-4, D-29): each run-time data action is one script-mode run,
@@ -137,6 +140,45 @@ class CliRuntimeTransferRunnerTest {
 
         assertThat(error).isExactlyInstanceOf(ToolErrorException.class);
         assertThat(error.error().code()).isEqualTo(ErrorCode.UNEXPECTED_RESPONSE);
+    }
+
+    /**
+     * Texts the shared classifier knows from other commands were never recorded for a change, so
+     * they say nothing about what INUBIT did (research D-29).
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"No process found with id 100000001",
+        "Path not found //ibis:Root/jdoe", "2-NOK: Workflow group not found: orders",
+        "Invalid filter expression!", "Command not found."})
+    void aTextOfAnotherCommandIsNoRefusalOfAChange(String text) {
+        Map<String, Consumer<ScriptedProcessLauncher>> changes = Map.of(
+            EXPORT, cli -> runner(cli).export("l22a.zip", true, FILTER, PERMIT),
+            "process resume " + FIRST, cli -> runner(cli).resume(FIRST, PERMIT),
+            "process deleteBlocked " + FIRST,
+            cli -> runner(cli).deleteBlocked(FIRST, PERMIT));
+
+        changes.forEach((command, change) -> {
+            ScriptedProcessLauncher cli =
+                answering(command, text + "\n" + TestSecrets.FREE_TEXT_SECRETS + "\n", 1);
+
+            ToolErrorException error = failureOf(() -> change.accept(cli));
+
+            assertThat(error).as(command).isExactlyInstanceOf(ToolErrorException.class);
+            assertThat(error.error().code()).as(command)
+                .isEqualTo(ErrorCode.UNEXPECTED_RESPONSE);
+            assertThat(error.error().node()).contains(DEV);
+            assertThat(error.error().excerpt())
+                .hasValueSatisfying(excerpt -> assertThat(excerpt).contains(text));
+        });
+    }
+
+    @Test
+    void aMissingCliRightStaysForbiddenForAChange() {
+        ScriptedProcessLauncher cli = answering("process resume " + FIRST,
+            "@Start@CLI login access@@@denied@End@\n", 1);
+
+        assertThat(failureOf(() -> runner(cli).resume(FIRST, PERMIT)).error().code())
+            .isEqualTo(ErrorCode.FORBIDDEN);
     }
 
     @Test

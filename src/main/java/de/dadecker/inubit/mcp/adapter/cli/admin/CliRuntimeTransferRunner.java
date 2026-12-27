@@ -25,6 +25,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 /**
  * The StartCLI runs of {@code transfer_runtime_data} on an INUBIT 8.1/9.0 node (feature 022, US5,
@@ -39,6 +40,10 @@ import java.util.Optional;
  * these commands, "no blocked processes" of {@code listBlocked} (T069), is an
  * {@link InubitRefusal}. The answers of {@code resume} and {@code deleteBlocked} are the recorded
  * sentences; any other is {@code UNEXPECTED_RESPONSE} with the masked answer as excerpt.
+ *
+ * <p>A failed run of a change keeps of the shared classifier's findings only those of the login
+ * and the connection. Every other text was never recorded for these commands, so it is
+ * {@code UNEXPECTED_RESPONSE} too and the outcome stays unknown (research D-29).
  */
 public final class CliRuntimeTransferRunner {
 
@@ -70,9 +75,11 @@ public final class CliRuntimeTransferRunner {
      */
     public RuntimeExport export(String fileName, boolean excludeModel, ExportFilter filter,
         WritePermit permit) {
-        CliResult result = run(CliCommand.processExport(fileName, excludeModel, filter),
-            Optional.of(permit), server.cliExportTimeout(), "cliExportTimeout");
-        return RuntimeExportAnswerParser.parse(fileName, answer(result));
+        CliCommand command = CliCommand.processExport(fileName, excludeModel, filter);
+        CliResult result = run(command, Optional.of(permit), server.cliExportTimeout(),
+            "cliExportTimeout");
+        return RuntimeExportAnswerParser.parse(fileName,
+            changeAnswer(command, "the answer of a successful export", result));
     }
 
     /**
@@ -115,13 +122,36 @@ public final class CliRuntimeTransferRunner {
 
     /** A change whose success INUBIT confirms with the one line {@code confirmation}. */
     private String change(CliCommand command, WritePermit permit, String confirmation) {
-        List<String> answer = answer(run(command, Optional.of(permit), server.cliTimeout(),
-            "cliTimeout"));
+        String expected = "the line '" + confirmation + "'";
+        List<String> answer = changeAnswer(command, expected,
+            run(command, Optional.of(permit), server.cliTimeout(), "cliTimeout"));
         if (answer.size() == 1 && answer.getFirst().strip().equalsIgnoreCase(confirmation)) {
             return answer.getFirst().strip();
         }
-        throw located(UnknownOutput.of(command.commandLine(), "the line '" + confirmation + "'",
-            answer));
+        throw located(UnknownOutput.of(command.commandLine(), expected, answer));
+    }
+
+    /** As {@link #answer}, for a change (see the class comment). */
+    private List<String> changeAnswer(CliCommand command, String expected, CliResult result) {
+        try {
+            return answer(result);
+        } catch (ToolErrorException e) {
+            if (holdsForAChange(e.error().code(), result)) {
+                throw e;
+            }
+            CliOutput output = classifier.parse(result);
+            List<String> printed = Stream.concat(output.outputLines().stream(),
+                output.logLines().stream()).toList();
+            throw located(UnknownOutput.of(command.commandLine(), expected, printed));
+        }
+    }
+
+    private static boolean holdsForAChange(ErrorCode code, CliResult result) {
+        return switch (code) {
+            case AUTH_FAILED, UNREACHABLE, TLS_ERROR, UNEXPECTED_RESPONSE -> true;
+            case FORBIDDEN -> CliOutputClassifier.isMissingCliRight(result);
+            default -> false;
+        };
     }
 
     private CliResult run(CliCommand command, Optional<WritePermit> permit, Duration timeout,

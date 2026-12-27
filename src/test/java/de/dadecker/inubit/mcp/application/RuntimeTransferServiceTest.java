@@ -3,6 +3,12 @@ package de.dadecker.inubit.mcp.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
+import de.dadecker.inubit.mcp.adapter.CredentialGuard;
+import de.dadecker.inubit.mcp.adapter.TestNodeConfig;
+import de.dadecker.inubit.mcp.adapter.cli.CliOutputClassifier;
+import de.dadecker.inubit.mcp.adapter.cli.CliResources;
+import de.dadecker.inubit.mcp.adapter.cli.ScriptedProcessLauncher;
+import de.dadecker.inubit.mcp.adapter.cli.admin.CliRuntimeTransferRunner;
 import de.dadecker.inubit.mcp.application.RuntimeTransferService.Request;
 import de.dadecker.inubit.mcp.application.RuntimeTransferService.Response;
 import de.dadecker.inubit.mcp.domain.model.AuditOutcome;
@@ -24,21 +30,38 @@ import de.dadecker.inubit.mcp.domain.model.ToolError;
 import de.dadecker.inubit.mcp.domain.model.ToolErrorException;
 import de.dadecker.inubit.mcp.domain.model.VersionSetting;
 import de.dadecker.inubit.mcp.domain.model.WritePolicy;
+import de.dadecker.inubit.mcp.config.NodeCredentials;
+import de.dadecker.inubit.mcp.config.SourcedValue;
+import de.dadecker.inubit.mcp.infra.Secret;
+import de.dadecker.inubit.mcp.infra.SecretScrubber;
+import de.dadecker.inubit.mcp.testing.FakeStartCli;
 import de.dadecker.inubit.mcp.testing.FakeVersionDetection;
+import de.dadecker.inubit.mcp.testing.MutableClock;
+import de.dadecker.inubit.mcp.testing.Platform;
+import de.dadecker.inubit.mcp.testing.PrivateFiles;
+import de.dadecker.inubit.mcp.testing.TestCliRunners;
 import de.dadecker.inubit.mcp.testing.RecordingAuditPort;
 import de.dadecker.inubit.mcp.testing.TestSecrets;
+import java.io.IOException;
 import java.io.StringReader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -97,6 +120,31 @@ class RuntimeTransferServiceTest {
         return new WritePolicy(node, production, true, false,
             production ? WritePolicy.Confirmation.SERVER : WritePolicy.Confirmation.CLIENT,
             Duration.ofMinutes(5), Optional.of("jdoe"));
+    }
+
+    @TempDir
+    Path cliHome;
+
+    /** A real runner whose one StartCLI run of a change answers {@code answer}. */
+    private CliRuntimeTransferRunner startCli(String answer, int exitCode) throws IOException {
+        FakeStartCli.install(cliHome);
+        ScriptedProcessLauncher cli = new ScriptedProcessLauncher();
+        cli.expect(Pattern.compile("process (export|resume|deleteBlocked) .*"))
+            .replying("JAVA_HOME is set\nPassword: \n" + answer + "\n", "", exitCode);
+        NodeCredentials credentials = new NodeCredentials(DEV,
+            Optional.of(new SourcedValue<>("jdoe", "INUBIT_DEV_USERNAME")),
+            Optional.of(new SourcedValue<>(Secret.of(TestSecrets.CONFIGURED_PASSWORD),
+                "INUBIT_DEV_PASSWORD")),
+            Optional.empty(), Optional.empty());
+        return new CliRuntimeTransferRunner(
+            TestNodeConfig.node().baseUrl("https://inubit-dev-1.example.test:8443")
+                .cliHome(cliHome).cliJavaHome(Path.of("/opt/jdk-17")).build(),
+            credentials, new CredentialGuard(TestNodeConfig.storeLabels("INUBIT", DEV),
+                new MutableClock(Instant.parse("2026-12-27T08:00:00Z"))),
+            TestCliRunners.forHost(cli, Map.of("PATH", Platform.searchPath()),
+                new CliResources("acme", PrivateFiles.forHost())),
+            new CliOutputClassifier(new SecretScrubber(),
+                TestNodeConfig.storeLabels("INUBIT", DEV), false));
     }
 
     private static Map<String, Object> export(boolean excludeModel) {
@@ -599,6 +647,69 @@ class RuntimeTransferServiceTest {
         assertThat(refusal(() -> confirm(preview, export(true))).code())
             .isEqualTo(ErrorCode.INTERNAL);
         assertThat(changesSent()).isEmpty();
+    }
+
+    @Test
+    void aTextOfAnotherCommandWithExitOneLeavesAResumeAndADeletionUnknown() throws IOException {
+        for (String action : List.of("resume", "deleteBlocked")) {
+            blocked(2);
+            server.startCli = startCli("No process found with id 100000001", 1);
+
+            Response.Completed completed = previewAndConfirm(action, operation());
+
+            assertThat(completed.result().outcome()).as(action).isEqualTo(ChangeOutcome.UNKNOWN);
+            assertThat(completed.result().inubitAnswer())
+                .startsWith("The outcome is unknown")
+                .contains("UNEXPECTED_RESPONSE", "Excerpt: No process found with id 100000001");
+            assertThat(records.records.getLast().outcome()).isEqualTo(AuditOutcome.UNKNOWN);
+        }
+    }
+
+    @Test
+    void as13ATextOfAnotherCommandWithExitOneLeavesAnExportUnknown() throws IOException {
+        server.startCli = startCli("No process found with id 100000001", 1);
+
+        Response.Completed completed = previewAndConfirm("export", export(true));
+
+        assertThat(completed.result().outcome()).isEqualTo(ChangeOutcome.UNKNOWN);
+        assertSaysThatTheExportIsUnclear(completed.result().inubitAnswer());
+        assertThat(completed.result().inubitAnswer())
+            .contains("Excerpt: No process found with id 100000001");
+        assertThat(completed.runtimeExport()).contains(new RuntimeExport(Optional.empty(),
+            Optional.empty(), FILE, Optional.empty()));
+        assertSaysThatTheExportIsUnclear(lastAuditText());
+    }
+
+    @Test
+    void anExportAnswerWithoutAnOperationIdIsShownAfterTheFixedText() throws IOException {
+        server.startCli = startCli("Runtime data export was queued as job 17", 0);
+
+        Response.Completed completed = previewAndConfirm("export", export(true));
+
+        assertThat(completed.result().inubitAnswer())
+            .startsWith("Outcome and operation id are unknown")
+            .endsWith("Excerpt: Runtime data export was queued as job 17");
+        assertThat(completed.runtimeExport()).contains(new RuntimeExport(Optional.empty(),
+            Optional.empty(), FILE, Optional.empty()));
+        assertSaysThatTheExportIsUnclear(lastAuditText());
+    }
+
+    @Test
+    void aFilterTooLongForTheAuditIsMarkedAndNamedByItsHash() throws Exception {
+        List<String> values = IntStream.range(0, 50)
+            .mapToObj(i -> "order%010d".formatted(i)).toList();
+        Map<String, Object> fields = export(true);
+        fields.put("conditions", List.of(Map.of("column", "orderKey", "in", values)));
+        String full = String.valueOf(fields.get("conditions"));
+        String sha256 = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+            .digest(full.getBytes(StandardCharsets.UTF_8)));
+
+        previewAndConfirm("export", fields);
+
+        assertThat(records.records).hasSize(3).allSatisfy(record ->
+            assertThat(record.inputs().get("conditions")).hasSize(500)
+                .startsWith(full.substring(0, 100))
+                .endsWith(" [cut, sha256 of the full value: " + sha256 + "]"));
     }
 
     @Test

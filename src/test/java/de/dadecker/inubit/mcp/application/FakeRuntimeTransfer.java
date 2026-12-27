@@ -1,5 +1,6 @@
 package de.dadecker.inubit.mcp.application;
 
+import de.dadecker.inubit.mcp.adapter.cli.admin.CliRuntimeTransferRunner;
 import de.dadecker.inubit.mcp.domain.model.BlockedProcess;
 import de.dadecker.inubit.mcp.domain.model.ErrorCode;
 import de.dadecker.inubit.mcp.domain.model.ExportFilter;
@@ -50,6 +51,10 @@ final class FakeRuntimeTransfer implements GatewayFactory {
      * refused hand-off records the permit but no call.
      */
     volatile WriteLock lock;
+    /**
+     * If set, the changes are run by this StartCLI runner; the blocked processes stay as they are.
+     */
+    volatile CliRuntimeTransferRunner startCli;
     /** Run inside every change of the port, as something that happens while it is sent. */
     volatile Runnable duringChange = () -> { };
 
@@ -86,6 +91,9 @@ final class FakeRuntimeTransfer implements GatewayFactory {
             public RuntimeExport export(String fileName, boolean excludeModel,
                 ExportFilter filter, WritePermit permit) {
                 permits.add(permit);
+                if (startCli != null) {
+                    return startCli.export(fileName, excludeModel, filter, permit);
+                }
                 changing("export " + fileName + (excludeModel ? " --excludeModel " : " ")
                     + filter.render());
                 return new RuntimeExport(exportedId, Optional.of("inubit.example.test"), fileName,
@@ -100,12 +108,14 @@ final class FakeRuntimeTransfer implements GatewayFactory {
 
             @Override
             public String resume(String operationId, WritePermit permit) {
-                return release("resume", operationId, permit);
+                return startCli != null ? startCli.resume(operationId, permit)
+                    : release("resume", operationId, permit);
             }
 
             @Override
             public String deleteBlocked(String operationId, WritePermit permit) {
-                return release("deleteBlocked", operationId, permit);
+                return startCli != null ? startCli.deleteBlocked(operationId, permit)
+                    : release("deleteBlocked", operationId, permit);
             }
 
             private String release(String action, String operationId, WritePermit permit) {

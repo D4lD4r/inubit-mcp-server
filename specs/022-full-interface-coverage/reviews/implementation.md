@@ -174,6 +174,8 @@ later checkpoints and SC-007/SC-009:
   lines (IMC-64).
 - Export without `--excludeModel` was not recorded as a command of its own; it sends the recorded
   `export` and `--filterExpression` forms without the option.
+- The `in (...)` form and several conditions joined with `AND` follow the vendor grammar (research
+  D-5); LS-1 did not record them.
 - New contract test observed failing first: 3 of 7 (rows, exclusions, gate); the 4 replays of the
   recordings passed before the flip.
 - Targeted tests afterwards: 1643 run, 0 failures, 5 skipped. No server was contacted.

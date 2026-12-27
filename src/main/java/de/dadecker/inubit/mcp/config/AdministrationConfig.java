@@ -15,7 +15,7 @@ import java.util.List;
  * @param settings    threads, privileged share, DB tolerance, configuration, license, backup
  *                    start options
  * @param users       users, groups, roles, imports, messages
- * @param runtimeData run-time data export, import, resume, delete, validate, list blocked
+ * @param runtimeData run-time data export, resume, delete, list blocked
  */
 public record AdministrationConfig(boolean objects, boolean libraries, boolean settings,
     boolean users, boolean runtimeData) {

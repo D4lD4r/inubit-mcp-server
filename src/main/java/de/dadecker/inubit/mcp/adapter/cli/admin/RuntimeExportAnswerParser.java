@@ -13,7 +13,8 @@ import java.util.regex.Pattern;
  * <p>Recorded on 8.1.17 (T069, fixtures {@code admin-runtime-export*}): a success sentence, then
  * {@code cluster:}, {@code node:}, {@code file path:} and {@code Operation ID is: <uuid>}, one per
  * line. The export has run when INUBIT answers at all, so an unknown answer is never an error: it
- * gives a {@link RuntimeExport} without the parts that cannot be read.
+ * gives a {@link RuntimeExport} without the parts that cannot be read, and with the answer if the
+ * operation id is one of them.
  */
 public final class RuntimeExportAnswerParser {
 
@@ -31,9 +32,17 @@ public final class RuntimeExportAnswerParser {
      * @param block    the answer's lines after the client's preamble
      */
     public static RuntimeExport parse(String fileName, List<String> block) {
-        return new RuntimeExport(
-            value(block, OPERATION_ID).filter(id -> UUID.matcher(id).matches()),
-            shown(value(block, HOST)), fileName, shown(value(block, PATH)));
+        Optional<String> operationId =
+            value(block, OPERATION_ID).filter(id -> UUID.matcher(id).matches());
+        return new RuntimeExport(operationId, shown(value(block, HOST)), fileName,
+            shown(value(block, PATH)),
+            operationId.isPresent() ? Optional.empty() : excerpt(block));
+    }
+
+    /** Masked and cut like every excerpt of an unknown answer. */
+    private static Optional<String> excerpt(List<String> block) {
+        return UnknownOutput.of("process export", "the answer of a successful export", block)
+            .error().excerpt().filter(text -> !text.isBlank());
     }
 
     /** The value after {@code label}, if exactly one line has it. */

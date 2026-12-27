@@ -7,9 +7,10 @@ Plan and tasks: `specs/022-full-interface-coverage/plan.md`, `tasks.md` T067–T
 
 **Base check (decisions/0029):** neither the mandate nor its Intent IMC-1 has a predecessor (Requires: none). Base: `main` 2a9c3f2b.
 
-**Running step:** fixes from the phase review of mandate A (round 1: 1 major, 4 minors), started 2026-12-27 06:17, expected duration up to 60 minutes; then the full build.
+**Running step:** full build `mvn -o -B clean verify` and Python tests (local, macOS), started 2026-12-27 06:24, expected duration 15 to 25 minutes; then the PR and M4.
 
 ## Done since last handoff
+- Phase review of mandate A (`reviews/mandate-A-phase-r1.md`): 1 major and 4 minors fixed, fixes approved in round 1 (`reviews/A-fixes-r1.md`, 1 minor open).
 - T074 contract test, coverage rows, capability on 8.1, documents, approved in round 1, 3 minors.
 - T073 tool `transfer_runtime_data`, approved in round 1, 3 documentation minors (handed to T074).
 - T072a export, resume and deleteBlocked with preview and confirmation, approved in round 1, 2 minors (case of the id in the lock key, assertion on the new preview; handed to T073).
