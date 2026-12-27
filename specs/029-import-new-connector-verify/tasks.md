@@ -139,7 +139,7 @@ the server are restored (`rollback` `SUCCEEDED`); created ones are in `createdNo
   (`import_artifacts`, "New, but on the node already" `:4202`; verification step 9 `:4035`): contracts §4
   without the sentence on reports. `CHANGELOG.md` `[Unreleased]` Fixed entry. Tool descriptions stay
   unchanged (research D-11).
-- [ ] T010 Mandate A gate: `mvn -B clean verify` and the Python tests green; test count ≥ baseline plus
+- [X] T010 Mandate A gate: `mvn -B clean verify` and the Python tests green; test count ≥ baseline plus
   the new tests; no existing test changed (SC-004); quickstart V-1 … V-7, V-11 (first three statements),
   V-12 run and recorded in `specs/029-import-new-connector-verify/reviews/implementation.md`, with a table
   FR-001 … FR-006, FR-010 … FR-012 → test.

@@ -85,3 +85,55 @@
 Deviation from the wording of T008: the task line expects that `set_active` with O1 or O2 additions in the re-export
 "fails as today". `set_active` sends and compares no module, so such a call ends `EXECUTED`, before and after this
 feature. `setActiveSendsNoModuleWhoseAdditionsItCouldAccept` asserts that. FR-005 (accept no more than before) holds.
+
+## Mandate A gate (T010)
+
+- Commit 9af30c74 (T001 to T009), 2026-12-27. `mvn -B -ntp clean verify` with Temurin 21 on macOS: BUILD SUCCESS, 10:37 min.
+
+| Run | Baseline | Gate | Failures | Errors | Skipped |
+|---|---|---|---|---|---|
+| surefire default-test | 11899 | 11973 | 0 | 0 | 62 |
+| surefire serial-tests | 18 | 18 | 0 | 0 | 0 |
+| failsafe integration-test | 4 | 4 | 0 | 0 | 0 |
+| **Total** | **11921** | **11995** | 0 | 0 | 62 |
+
+- The 74 more tests are the new ones: `ImportNewModuleTest` 56, `NewModuleRewriteTest` 7, `ImportVerifyDocsTest` 6,
+  `V81ImportArchivesTest` 4, `V81ReleaseArchivesTest` 1.
+- Python tests (`python3 -I -m unittest discover -s tools/tests`): 441, OK.
+- No existing test changed (SC-004): `git diff 70fccd39 9af30c74 -- src/test` removes no line of an existing test class; the
+  three removed lines are in the fake `FakeInubit`, whose new behaviour is off by default.
+- Not run here: the Windows job of the CI (CI waived, decisions/0028).
+
+### Quickstart
+
+All rows ran in the build above; class results: `ImportNewModuleTest` 56/56, `NewModuleRewriteTest` 7/7,
+`V81ImportArchivesTest` 25/25, `V81ReleaseArchivesTest` 23/23, `ImportVerifyDocsTest` 6/6.
+
+| # | Tests | Result |
+|---|---|---|
+| V-1 | `NewModuleRewriteTest`, `V81ImportArchivesTest` | pass |
+| V-2 | `aNewModuleThatComesBackWithTheNameOfItsWorkflowIsVerified` (sc. 1); `aNameOfNoWorkflowFails`, `aWorkflowOfTheImportThatDoesNotUseTheModuleFails`, `aWorkflowThatIsNotImportedFails` (sc. 2); `aSentNameThatComesBackDifferentFails`, `aSentNameThatComesBackMissingFails`, `aSentEmptyNameElementThatComesBackFilledFails` (sc. 3); `anExportedModuleThatComesBackWithAnAddedNameFails` (sc. 4) | pass |
+| V-3 | `aNewPasswordThatComesBackEncryptedIsVerified`, `aNewKeystoreThatComesBackAsItsPlaceholderIsVerified`, `aNewConnectorWithAllThreeChangesVerifiesInOneCall`, `afterTheImportTheWorkspaceHoldsTheRenderingOfTheServer` | pass |
+| V-4 | `aRetryWithAnIdenticalWorkflowVerifiesTheNameOfThatWorkflow`, `aRetryThatSendsTheWorkflowAgainVerifiesAllThreeChanges`, `aRetryWithAnIdenticalWorkflowVerifiesAllThreeChanges` | pass |
+| V-5 | `anExportedModuleThatComesBackWithAnAddedNameFails`, `anExportedModuleWhosePasswordComesBackEncryptedFails` | pass |
+| V-6 | `anyOtherDifferenceBesideTheAcceptedChangesFails`, `encryptedAddedToAPasswordThatWasSentEmptyFails`, `aReExportWithoutTheModuleFileOfTheNewModuleFails`, `aReExportWithoutTheIndexEntryOfTheNewModuleFails`, `aRetryWithAFurtherDifferenceRestoresTheModuleThatWasLeftOnTheServer` | pass |
+| V-6a | `V81ReleaseArchivesTest.theAdditionsOfAnImportToANewModuleStayDifferencesOfADeployment` | pass |
+| V-7 | `anUnconfirmedImportWithAcceptedChangesOnlyIsExecutedWithAWarning`, `anUnconfirmedImportWithAFurtherDifferenceFailsAtImport` | pass |
+| V-11 | `ImportVerifyDocsTest`, first three statements of contracts §4 (the one on reports belongs to mandate B) | pass |
+| V-12 | full suite, no existing test changed | pass |
+
+### Requirements
+
+Test methods without a class name are in `ImportNewModuleTest`.
+
+| Requirement | Tests |
+|---|---|
+| FR-001 | V-2 and V-4 rows; `NewModuleRewriteTest.theNameOfAUsingWorkflowIsRemovedFromTheReExport`, `V81ImportArchivesTest.theAddedWorkflowNameOfANewModuleIsAccepted`, `eachNewConnectorIsVerifiedWithTheNameOfItsOwnWorkflow`; negative edge cases: `anAddedNameOfAModuleSentAloneFails`, `newConnectorsNamedAfterEachOthersWorkflowFail` |
+| FR-002 | `aNewPasswordThatComesBackEncryptedIsVerified`, `NewModuleRewriteTest.theAttributeThatEncryptsANewPasswordIsRemovedFromTheReExport`, `NewModuleRewriteTest.theAttributeIsRemovedFromANestedPassword` |
+| FR-003 | `V81ImportArchivesTest.aSentKeyStoreAndItsPlaceholderAreEqualForANewModule` (green before any change), `aNewKeystoreThatComesBackAsItsPlaceholderIsVerified` |
+| FR-004 | V-6 row; `NewModuleRewriteTest.anythingElseComesBackUnchanged`, `NewModuleRewriteTest.anyOtherEncryptedPropertyComesBackUnchanged`, `V81ImportArchivesTest.besideTheAddedWorkflowNameADifferenceStaysOne`; both mutation checks |
+| FR-005 | V-5 and V-6a rows; `setActiveSendsNoModuleWhoseAdditionsItCouldAccept`, `aRestoreWhoseReExportShowsTheAdditionsFails`, `theRollbackCheckCountsAnAddedName`, `aModuleOnTheServerIsIdenticalOnlyWithoutTheAdditions`, `aConfirmationCodeHoldsOnlyWhileTheServerAddsNothing`, `V81ImportArchivesTest.theDefaultForNewModulesAcceptsNothingMoreThanImportedAs`. `check_artifacts` needs no test: `importedNewAs` has one call site (`ImportService.verify`), and only `import_artifacts` fills the map of new modules |
+| FR-006 (US1 to US3) | new on the server: V-2, V-3; left by a failed import: V-4, `aRetryWithAFurtherDifferenceRestoresTheModuleThatWasLeftOnTheServer` |
+| FR-010 (without reports) | `ImportVerifyDocsTest` |
+| FR-011 | values generated in `ImportHarness.writeNewConnector` and in the tests; `NoCustomerIdentifiersTest` |
+| FR-012 | every test of V-2 (sc. 2 to 4), V-5 and V-6; with the code of feature 028: V-7 |

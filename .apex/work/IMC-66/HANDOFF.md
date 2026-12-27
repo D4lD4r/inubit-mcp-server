@@ -1,7 +1,7 @@
-# Handoff — IMC-66 · Executing · 2026-12-27 01:26 · execution run 1
+# Handoff — IMC-66 · Executing · 2026-12-27 01:45 · execution run 1
 
 ## Status
-T001–T009 done and approved. T010 running: `mvn -B -ntp clean verify` and the Python tests, started 01:26, expected duration 15 to 30 minutes.
+T010 done and approved. Last full build: baseline (green, 11921 tests).
 Branch `claude/029-imc-66-mandate-a` (worktree `.claude/worktrees/claude-029-imc-66-mandate-a`). Tasks T001–T010 in
 `specs/029-import-new-connector-verify/tasks.md`, plan in `plan.md` there, spec pin bf83171030665af11f017346071c34763fd6add1.
 Base: no predecessor (Requires: none); `main` at 70fccd39, source unchanged since the spec pin.
@@ -16,9 +16,10 @@ Base: no predecessor (Requires: none); `main` at 70fccd39, source unchanged sinc
 - T007 (1 round): US3 mismatches fail and roll back; mutation check of NewModuleRewrite recorded. 2 minor findings, passed on to T008.
 - T008 (1 round): limits of the rule, deploy_release unchanged, mutation check of the newModules gate. 2 minor findings: the set_active wording is explained in reviews/implementation.md, the other passed on to T009.
 - T009 (2 rounds): docs and changelog for accepted changes of new modules; both rollback cases in ImportNewModuleTest (follow-up of review T008-r1). The keystore statement was corrected in round 2.
+- T010 (1 round): mandate A gate recorded with quickstart and FR table. 2 minor findings settled in the record.
 
 ## Next step
-Read the result of the gate build, record it with quickstart and the FR table in `reviews/implementation.md` (T010), then PR and M4.
+Open the PR and take M4.
 
 ## Open questions
 - None.
