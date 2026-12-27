@@ -435,7 +435,10 @@ class ChangeGuardTest {
             assertThat(record.account()).contains("jdoe"));
     }
 
-    /** Leak check (SC-005): input values other than the action and the code are not audited. */
+    /**
+     * Leak check (SC-005): without the caller's audit, input values other than the action and the
+     * code are not audited.
+     */
     @Test
     void neitherTheRefusalNorItsRecordRepeatAnInputValue() {
         ToolError error = refusal("test/node1", MAINTENANCE,
