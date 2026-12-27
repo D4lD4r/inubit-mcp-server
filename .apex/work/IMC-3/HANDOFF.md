@@ -1,16 +1,19 @@
-# Handoff — IMC-3 · Mandate ready · 2026-12-27 01:32 · amendment review for IMC-69, approved and merged
+# Handoff — IMC-3 · Executing · 2026-12-27 05:15 · execution run from T070
 
 ## Status
-T067 to T069 done, T070 to T074 (incl. T072a) open. The amendments for [IMC-64](https://danieldecker.atlassian.net/browse/IMC-64) (PR #147) and [IMC-69](https://danieldecker.atlassian.net/browse/IMC-69) (PR #148) are merged; the mandate is re-pinned to the merge commit of PR #148.
-Branch `claude/022-imc-3-mandate-a`, base `main` bb921c1f, not yet updated to 2a9c3f2b. Spec `specs/022-full-interface-coverage/spec.md` @ 2a9c3f2be3e4de30c613f329e9780f12b1512431 (on `main`).
-Plan and tasks: `specs/022-full-interface-coverage/plan.md`, `tasks.md` T067–T074 (incl. T072a), current text on `main`.
+T067 to T069 done, T070 to T074 (incl. T072a) open. Execution runs since 2026-12-27 05:13 (M3). Touch set r1 (claimed) is a comment on the card.
+Branch `claude/022-imc-3-mandate-a`, updated from `main` 2a9c3f2b. Spec `specs/022-full-interface-coverage/spec.md` @ 2a9c3f2be3e4de30c613f329e9780f12b1512431.
+Plan and tasks: `specs/022-full-interface-coverage/plan.md`, `tasks.md` T067–T074 (incl. T072a).
+
+**Base check (decisions/0029):** neither the mandate nor its Intent IMC-1 has a predecessor (Requires: none). Base: `main` 2a9c3f2b.
+
+**Running step:** T070, implementer and reviewer loop, started 2026-12-27 05:15, expected duration up to 60 minutes.
 
 ## Done since last handoff
-- Amendment IMC-69: US5 AS1 and AS12, T072, T072a, the `export` preview in the contract, research D-5 and touch set A. Review r1 approved, 0 blocker, 0 major, 8 minor: `reviews/amend-IMC-69-r1.md` on `main`.
-- No code change.
+- Claim, plan comment, M3, touch set r1, merge of `main`.
 
 ## Next step
-Update this branch from `main` (2a9c3f2b), post the claimed touch set (the list on the card), then T070.
+The first open task in `tasks.md` (T070 to T074), through `d4ld4r-speckit-duo:implement`.
 The minor findings of `reviews/amend-IMC-64-r1.md` and `reviews/amend-IMC-69-r1.md` are logged, not decided; they are no part of the mandate's scope.
 
 ## Open questions
@@ -28,7 +31,7 @@ The minor findings of `reviews/amend-IMC-64-r1.md` and `reviews/amend-IMC-69-r1.
 - T067: the implementer did not observe the new tests failing before the code existed.
 - **For T071/T072a:** `SendFailure` turns a plain TIMEOUT, UNREACHABLE or TLS_ERROR into `UNKNOWN`, also when StartCLI was never contacted (`CliConcurrencyLimiter.take`, `CredentialGuard.timedOut`, the pin check, login failures). D-29 row 1 wants `FAILED`. Mark these places with `NotConnectedException`, and keep the type in the runners (T068-r1, minor 1).
 - Open minors: T067-r2 (two layout points); T068-r1 (no test for the connect-timeout branch in `InubitHttpClient.neverOpened`; `NotConnectedException` is not named in D-29).
-- Files changed outside the declared touch set A: `NodeSummary`, `NotConnectedException` (new), `docs/migration-001-to-002.md`, and in the tests `TestNodeConfig`, `CliTraceRunnerTest`, `StartCliPinProbeTest`, `ToolErrorExceptionTest`, `live/LiveTarget`, `live/ServerLogLiveTestSupport`. They are in touch set A since the amendments.
+- Files changed at first outside the declared touch set A: `NodeSummary`, `NotConnectedException` (new), `docs/migration-001-to-002.md`, and in the tests `TestNodeConfig`, `CliTraceRunnerTest`, `StartCliPinProbeTest`, `ToolErrorExceptionTest`, `live/LiveTarget`, `live/ServerLogLiveTestSupport`. They are in touch set A since the amendments.
 - `docs/setup.md` lists the audit outcomes; `unknown` must be added there with the first tool that emits it (T073/T074).
 
 ## Claims for verification
