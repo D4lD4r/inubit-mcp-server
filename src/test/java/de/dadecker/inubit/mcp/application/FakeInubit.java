@@ -53,6 +53,10 @@ public final class FakeInubit {
      * default).
      */
     public volatile boolean completesModulesOnImport;
+    /** The next import leaves this module without its module file. */
+    public volatile String loseModuleFileOfNextImport;
+    /** The next import leaves this module without its file and its index entry. */
+    public volatile String loseModuleOfNextImport;
     /** The next import stores the check-in comments rewritten by this function. */
     public volatile java.util.function.UnaryOperator<String> rewriteNextComments;
     /**
@@ -232,6 +236,10 @@ public final class FakeInubit {
             importedFiles.forEach(file -> entries.put(file, replaced(entries.get(file),
                 moduleTamper)));
         }
+        lose(loseModuleFileOfNextImport, false);
+        lose(loseModuleOfNextImport, true);
+        loseModuleFileOfNextImport = null;
+        loseModuleOfNextImport = null;
         if (extraProtocolRow != null) {
             rows.add(new String[] {"Module [" + extraProtocolRow + "] was modified.",
                 "/" + extraProtocolRow});
@@ -331,6 +339,25 @@ public final class FakeInubit {
                 && entry.child("WorkflowName").isEmpty()
                 ? withValue(entry, "WorkflowName", workflow) : node)
             .toList());
+    }
+
+    /** Removes the file of module {@code name} (null: none), with its index entry if asked. */
+    private void lose(String name, boolean withIndexEntry) {
+        if (name == null) {
+            return;
+        }
+        entries.remove("module/" + name.toLowerCase(Locale.ROOT) + ".xml");
+        if (withIndexEntry) {
+            Element index = root(INDEX);
+            Element modules = index.elements().get(0);
+            entries.put(INDEX, XmlNormalizer.normalize(index.withChildren(List.of(
+                modules.withChildren(modules.elements().stream()
+                    .<Node>map(group -> group.withChildren(group.children().stream()
+                        .filter(node -> !(node instanceof Element entry && entry.child("ModuleName")
+                            .map(Element::text).filter(name::equals).isPresent()))
+                        .toList()))
+                    .toList())))));
+        }
     }
 
     private static String protocol(List<String[]> rows) {

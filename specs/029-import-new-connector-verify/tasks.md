@@ -105,7 +105,7 @@ the server are restored (`rollback` `SUCCEEDED`); created ones are in `createdNo
 
 **Goal**: nothing but O1 to O3 is accepted (FR-004, FR-005, SC-002). **Independent test**: quickstart V-6.
 
-- [ ] T007 [US3] Tests in `application/ImportNewModuleTest.java`: start from the accepted import of US2
+- [X] T007 [US3] Tests in `application/ImportNewModuleTest.java`: start from the accepted import of US2
   sc. 3 and change one thing in the re-export per test; each fails as FR-012. Sc. 1: a sent property is
   missing, a property was added, another plain value. Sc. 2: password missing, password empty, password
   with another `type`, and the same three for the keystore. Sc. 3: added `encrypted` on a plain property,

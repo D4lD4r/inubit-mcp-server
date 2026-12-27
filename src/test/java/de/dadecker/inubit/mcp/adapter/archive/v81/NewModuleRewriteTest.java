@@ -17,6 +17,7 @@ class NewModuleRewriteTest {
 
     private static final String INDEX = "dev/o/modules/AS2 Connector/Module-0100/index.xml";
     private static final String MODULE = "dev/o/modules/AS2 Connector/Module-0100/module.xml";
+    private static final String WORKFLOW = "dev/o/workflows/Group/Workflow-0001.xml";
     private static final Set<String> USING = Set.of("Workflow-0001");
 
     private static final String SENT = "<Module><ModuleName>Module-0100</ModuleName></Module>";
@@ -72,6 +73,8 @@ class NewModuleRewriteTest {
         cases.put("an element below the element", new Files(INDEX, SENT,
             NAMED.replace("</WorkflowName>", "<Other/></WorkflowName>"), USING));
         cases.put("the element in module.xml", new Files(MODULE, SENT, NAMED, USING));
+        cases.put("a password in a workflow file", new Files(WORKFLOW, password(SENT_VALUE),
+            encryptedPlaceholder("Password"), USING));
         cases.put("not a workspace path", new Files("index.xml", SENT, NAMED, USING));
         cases.put("unreadable sent XML", new Files(INDEX, "<Module>", NAMED, USING));
         cases.put("unreadable re-export", new Files(INDEX, SENT, "<Module>", USING));
@@ -157,12 +160,38 @@ class NewModuleRewriteTest {
         cases.put("a namespace declaration", new Files(sent,
             server.replace("<Property ", "<Property xmlns:x=\"urn:x\" ")));
         cases.put("unreadable sent XML", new Files("<Properties>", server));
+        cases.put("another element sent", new Files(sent.replace("<Property ", "<Value ")
+            .replace("</Property>", "</Value>"), server));
+        cases.put("an element that is no property", new Files(
+            sent.replace("<Property ", "<Entry ").replace("</Property>", "</Entry>"),
+            server.replace("<Property ", "<Entry ").replace("</Property>", "</Entry>")));
+        cases.put("a sent element in another namespace", new Files(
+            sent.replace("<Property ", "<Property xmlns=\"urn:x\" "), server));
+        cases.put("a default namespace on the root", new Files(
+            sent.replace("<Properties ", "<Properties xmlns=\"urn:x\" "),
+            server.replace("<Properties ", "<Properties xmlns=\"urn:x\" ")));
+        cases.put("an element below the sent password",
+            new Files(password(SENT_VALUE + "<Other/>"), server));
+        cases.put("an element below the placeholder",
+            new Files(sent, server.replace("</Property>", "<Other/></Property>")));
 
         cases.forEach((name, files) -> {
             byte[] reExport = bytes(files.server());
             assertThat(rewritten(MODULE, files.sent(), reExport, USING)).as(name)
                 .isSameAs(reExport);
-        });    }
+        });
+    }
+
+    @Test
+    void anAttributeNamedEncryptedInAnotherNamespaceStays() {
+        String root = "<Properties xmlns:x=\"urn:x\" ";
+        String sent = password(SENT_VALUE).replace("<Properties ", root);
+        String server = encryptedPlaceholder("Password").replace("<Properties ", root)
+            .replace("encrypted=\"true\"", "encrypted=\"true\" x:encrypted=\"true\"");
+
+        assertThat(rewritten(MODULE, sent, bytes(server), Set.of()))
+            .isEqualTo(normalized(server.replace(" encrypted=\"true\"", "")));
+    }
 
     @Test
     void besideTheRemovedAttributeAFurtherOneStaysADifference() {

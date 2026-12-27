@@ -19,12 +19,18 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.SortedMap;
+import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * Feature 029: imports of new connector modules with new passwords and keystores. The fake
@@ -303,7 +309,7 @@ class ImportNewModuleTest {
     @Test
     void aNewPasswordThatComesBackEncryptedIsVerified() {
         ImportHarness.NewConnector connector = harness.writeNewConnector(MODULE, false);
-        writeModule(connector, urlProperty(), passwordProperty(connector));
+        writeModule(connector, urlProperty(), passwordProperty(connector.password()));
         sendWorkflowName(connector, nameElement("Workflow-0100"));
         addNewWorkflowUsingTheModule();
         harness.exportGroup().importApplied().exportGroup();
@@ -402,10 +408,9 @@ class ImportNewModuleTest {
 
     @Test
     void anExportedModuleWhosePasswordComesBackEncryptedFails() {
-        ImportHarness.NewConnector secrets = harness.writeNewConnector(MODULE, false);
         String directory = harness.moduleDirectory("Module-0003");
         harness.edit(directory + "/module.xml", "</Properties>",
-            passwordProperty(secrets) + "</Properties>");
+            passwordProperty(UUID.randomUUID().toString()) + "</Properties>");
         harness.edit(harness.workflow("Workflow-0001"), "xPos=\"120\"", "xPos=\"140\"");
         harness.exportGroup().importApplied().exportGroup().importApplied().exportGroup();
 
@@ -414,6 +419,127 @@ class ImportNewModuleTest {
         assertVerifyMismatch(outcome, directory + "/module.xml");
         assertThat(outcome.rollback()).contains(WriteOutcome.Rollback.SUCCEEDED);
         assertThat(outcome.createdNotRemoved()).isEmpty();
+    }
+
+    // --- US3: any other difference still fails ------------------------------------------------
+
+    /** One change of the re-export: the text to find and what takes its place. */
+    private interface Difference extends Function<ImportHarness.NewConnector, String[]> {
+    }
+
+    private static Arguments difference(String name, Difference difference) {
+        return Arguments.of(Named.of(name, difference));
+    }
+
+    private static Arguments difference(String name, String find, String replacement) {
+        return difference(name, connector -> new String[] {find, replacement});
+    }
+
+    static Stream<Arguments> differencesOfTheReExport() {
+        String url = "<Property name=\"Url\">https://partner.example.test/api</Property>";
+        String password = "<Property encrypted=\"true\" name=\"Password\" type=\"Password\">";
+        String keystore = "<Property name=\"KeyStore\" type=\"KeyStore\">";
+        return Stream.of(
+            difference("a sent property is missing", url, ""),
+            difference("a property was added", "</Properties>",
+                "<Property name=\"Added\">value</Property></Properties>"),
+            difference("another plain value", "partner.example.test", "other.example.test"),
+            difference("the password is missing", connector -> new String[] {
+                password + connector.password() + "</Property>", ""}),
+            difference("the password is empty", connector -> new String[] {
+                ">" + connector.password() + "<", "><"}),
+            difference("the password has another type", "type=\"Password\"", "type=\"String\""),
+            difference("the keystore is missing", connector -> new String[] {
+                keystore + connector.keystore() + "</Property>", ""}),
+            difference("the keystore is empty", connector -> new String[] {
+                ">" + connector.keystore() + "<", "><"}),
+            difference("the keystore has another type", "type=\"KeyStore\"", "type=\"String\""),
+            difference("encrypted on a plain property", "<Property name=\"Url\"",
+                "<Property encrypted=\"true\" name=\"Url\""),
+            difference("encrypted on the keystore", "<Property name=\"KeyStore\"",
+                "<Property encrypted=\"true\" name=\"KeyStore\""),
+            difference("encrypted with another value", "encrypted=\"true\"", "encrypted=\"false\""),
+            difference("a further added attribute", "encrypted=\"true\"",
+                "encrypted=\"true\" other=\"x\""));
+    }
+
+    @ParameterizedTest
+    @MethodSource("differencesOfTheReExport")
+    void anyOtherDifferenceBesideTheAcceptedChangesFails(Difference difference) {
+        ImportHarness.NewConnector connector = harness.writeNewConnector(MODULE, false);
+        addNewWorkflowUsingTheModule();
+        harness.inubit.tamperNextModuleImport = difference.apply(connector);
+        harness.exportGroup().importApplied().exportGroup();
+
+        assertOnlyNewArtifactsFail(run(harness.group("New connector")), connector.directory()
+            + "/module.xml");
+    }
+
+    @Test
+    void encryptedAddedToAPasswordThatWasSentEmptyFails() {
+        ImportHarness.NewConnector connector = harness.writeNewConnector(MODULE, false);
+        writeModule(connector, urlProperty(), passwordProperty(""),
+            keystoreProperty(connector));
+        addNewWorkflowUsingTheModule();
+        harness.inubit.tamperNextModuleImport = new String[] {
+            "<Property name=\"Password\" type=\"Password\"",
+            "<Property encrypted=\"true\" name=\"Password\" type=\"Password\""};
+        harness.exportGroup().importApplied().exportGroup();
+
+        assertOnlyNewArtifactsFail(run(harness.group("New connector")), connector.directory()
+            + "/module.xml");
+    }
+
+    @Test
+    void aReExportWithoutTheModuleFileOfTheNewModuleFails() {
+        ImportHarness.NewConnector connector = harness.writeNewConnector(MODULE, false);
+        addNewWorkflowUsingTheModule();
+        harness.inubit.loseModuleFileOfNextImport = MODULE;
+        harness.exportGroup().importApplied().exportGroup();
+
+        assertOnlyNewArtifactsFail(run(harness.group("New connector")), connector.directory()
+            + "/module.xml");
+    }
+
+    /** Without its index entry the server has no such module, so both files are missing. */
+    @Test
+    void aReExportWithoutTheIndexEntryOfTheNewModuleFails() {
+        ImportHarness.NewConnector connector = harness.writeNewConnector(MODULE, false);
+        addNewWorkflowUsingTheModule();
+        harness.inubit.loseModuleOfNextImport = MODULE;
+        harness.exportGroup().importApplied().exportGroup();
+
+        WriteOutcome outcome = run(harness.group("New connector"));
+
+        assertThat(outcome.failure().map(WriteOutcome.Failure::code))
+            .contains(ErrorCode.VERIFY_MISMATCH);
+        assertThat(differingFiles(outcome)).containsExactly(
+            "=== " + connector.directory() + "/index.xml",
+            "=== " + connector.directory() + "/module.xml");
+        assertThat(outcome.rollback()).contains(WriteOutcome.Rollback.NOT_NEEDED);
+    }
+
+    @Test
+    void aRetryWithAFurtherDifferenceRestoresTheModuleThatWasLeftOnTheServer() {
+        ImportHarness.NewConnector connector = harness.writeNewConnector(MODULE, false);
+        addNewWorkflowUsingTheModule();
+        tamperTheUrlOfTheNextImport();
+        harness.exportGroup().importApplied().exportGroup();
+        run(harness.group("New connector"));
+        harness.targetModules.add(MODULE);
+        SortedMap<String, byte[]> before = rendered(harness.inubit.exportWorkflowGroup());
+        harness.inubit.tamperNextModuleImport = new String[] {"partner.example.test",
+            "third.example.test"};
+        harness.exportGroup().importApplied().exportGroup().importApplied().exportGroup();
+
+        WriteOutcome outcome = run(harness.group("New connector"));
+
+        assertVerifyMismatch(outcome, connector.directory() + "/module.xml");
+        assertThat(outcome.rollback()).contains(WriteOutcome.Rollback.SUCCEEDED);
+        assertThat(outcome.createdNotRemoved()).isEmpty();
+        SortedMap<String, byte[]> after = rendered(harness.inubit.exportWorkflowGroup());
+        String module = connector.directory() + "/module.xml";
+        assertThat(after.get(module)).isEqualTo(before.get(module));
     }
 
     // --- two new modules of one name ----------------------------------------------------------
@@ -446,8 +572,8 @@ class ImportNewModuleTest {
         return "  <Property name=\"Url\">https://partner.example.test/api</Property>\n";
     }
 
-    private static String passwordProperty(ImportHarness.NewConnector connector) {
-        return "  <Property name=\"Password\" type=\"Password\">" + connector.password()
+    private static String passwordProperty(String password) {
+        return "  <Property name=\"Password\" type=\"Password\">" + password
             + "</Property>\n";
     }
 
@@ -525,8 +651,13 @@ class ImportNewModuleTest {
         WriteOutcome.Failure failure = outcome.failure().orElseThrow();
         assertThat(failure.code()).isEqualTo(ErrorCode.VERIFY_MISMATCH);
         assertThat(failure.step()).isEqualTo("verify");
-        assertThat(harness.read(outcome.reports().get(0)).lines()
-            .filter(line -> line.startsWith("=== "))).containsExactly("=== " + differing);
+        assertThat(differingFiles(outcome)).containsExactly("=== " + differing);
+    }
+
+    /** The file headers of the verify report: the only lines that no secret can be in. */
+    private List<String> differingFiles(WriteOutcome outcome) {
+        return harness.read(outcome.reports().get(0)).lines()
+            .filter(line -> line.startsWith("=== ")).toList();
     }
 
     /** FR-012 for a call that only created artifacts: nothing to restore. */
