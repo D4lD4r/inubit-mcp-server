@@ -1,16 +1,16 @@
-# Handoff — IMC-52 · Verifying · 2026-12-27 · execution run 1
+# Handoff — IMC-52 · Awaiting approval · 2026-12-27 · verification run 1
 
 ## Status
-Execution is finished. PR https://github.com/D4lD4r/inubit-mcp-server/pull/151 is open, not a draft. Risk class high.
+Verification round 1 of 3: APPROVED (0 blocker, 0 major, 3 minor), record `specs/022-full-interface-coverage/reviews/verification-IMC-52-r1.md`. PR https://github.com/D4lD4r/inubit-mcp-server/pull/151 is open. Risk class high: a human decides M8 or M9.
 Branch `claude/022-imc-52-mandate-b`, last code commit 3fb91c07, `main` d4ac465d (IMC-66) merged. Later commits hold only the review log and this handoff.
 Spec pin 4b4b97acc67576e5644ba31b5bc16951fbda72bd: FR-021, FR-022 (inputs only). Tasks T075–T078a in `specs/022-full-interface-coverage/tasks.md` are done; plan in `specs/022-full-interface-coverage/plan.md` ("Mandates").
 Base: predecessor IMC-3 (spec 2a9c3f2be3e4de30c613f329e9780f12b1512431, plan e38bdcb6), merged as 51cc79b1; FR-021 and FR-022 unchanged, no effect on this mandate.
 
 ## Done since last handoff
-- T075 uploads setting, T076 upload files, T077 named secret entries, T078 REST PUT, DELETE and multipart, T078a documentation; fixes of the minor findings; phase review.
+- Own full build, Python tests, 9 probes and 17 mutations at b22f4503; spec, touch set and risk class checked.
 
 ## Next step
-The verification run checks PR 151 against FR-021, FR-022 and the claims below, with the newest touch set on the card.
+Accountable human: accept (M8) or reject with a reason (M9). After M8 the integration run merges PR 151.
 
 ## Open questions
 - None.
@@ -33,6 +33,8 @@ The verification run checks PR 151 against FR-021, FR-022 and the claims below, 
 - Full builds take 10 to 15 minutes; never two at the same time. A hook refuses plain `mvn` in Bash; use `ctx_execute`.
 
 ## Claims for verification
+- All checked in round 1; the number of tests is 12450, not 12452.
+- The CI job `windows` at b22f4503 is red through a flaky test this PR does not touch; it is green at fc62fd09 with the same code.
 - Full offline build at 3fb91c07 on macOS: 12452 tests, 0 failures, 62 skipped. Python tests: 441, OK. Not run: Windows and Linux builds, live tests.
 - The five test classes of the card exist and pass; T078 was sent back once because the streaming test did not detect a buffered file (`reviews/T078-r1.md`, `T078-r2.md`).
 - No new tool, no new endpoint, no new dependency. No secret value in messages, logs or `toString`.
