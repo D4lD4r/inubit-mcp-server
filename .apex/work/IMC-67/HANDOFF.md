@@ -1,7 +1,7 @@
 # Handoff — IMC-67 · Verifying · 2026-12-27 · execution run 1
 
 ## Status
-T011 to T022 done and reviewed, gate green on c0b5b77a (later commits change only review files, tasks.md and this handoff). PR: not opened yet. The card goes to Verifying (M4).
+T011 to T022 done and reviewed, gate green on c0b5b77a (later commits change only review files, tasks.md and this handoff). PR: https://github.com/D4lD4r/inubit-mcp-server/pull/152. The card goes to Verifying (M4).
 Branch `claude/029-imc-67-mandate-b` (worktree `.claude/worktrees/claude-029-imc-67-mandate-b`). Tasks T011–T022 in
 `specs/029-import-new-connector-verify/tasks.md`, plan in `plan.md` there, spec pin bf83171030665af11f017346071c34763fd6add1.
 Base (decisions/0029): requires IMC-66, Released, merged as d4ac465d (spec IDs FR-001 to FR-006 at bf831710, plan at ee912097).
