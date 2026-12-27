@@ -161,7 +161,7 @@ the server are restored (`rollback` `SUCCEEDED`); created ones are in `createdNo
   "marked" is true for each mark of D-7 rule 4 and false for a harmless place, each also with an empty value.
   With the existing constructor the walk gives the same result as before (existing `SecretRedactorTest`,
   `SecretValuesTest` unchanged).
-- [ ] T012 [P] [US4] Tests first in new `adapter/archive/v81/SecretCopiesTest.java`, then
+- [X] T012 [P] [US4] Tests first in new `adapter/archive/v81/SecretCopiesTest.java`, then
   `adapter/archive/v81/SecretCopies.java` per research D-9 and data-model.md `SecretCopies.values`. Cases:
   seven and eight characters; eight only with white space (not counted); escapes that make a short value
   look long; named, decimal and hexadecimal references; double escaping; line breaks and indentation in
