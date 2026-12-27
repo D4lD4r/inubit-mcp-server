@@ -741,11 +741,12 @@ class ImportNewModuleTest {
     // --- the limits of the rule: the other comparisons (FR-005) -------------------------------
 
     /** The module is on the server before the call, without the additions of this call. */
-    @Test
-    void theRollbackCheckCountsAnAddedName() {
+    @ParameterizedTest(name = "the server adds its change: {0}")
+    @ValueSource(booleans = {true, false})
+    void theRollbackCheckCountsAnAddedName(boolean added) {
         ImportHarness.NewConnector connector = writePlainConnector();
         leaveTheModuleOnTheServer(false);
-        harness.inubit.completesModulesOnImport = true;
+        harness.inubit.completesModulesOnImport = added;
         harness.inubit.tamperNextModuleImport = new String[] {"partner.example.test",
             "third.example.test"};
         harness.exportGroup().importApplied().exportGroup().importApplied().exportGroup();
@@ -753,7 +754,8 @@ class ImportNewModuleTest {
         WriteOutcome outcome = run(harness.group("New connector"));
 
         assertVerifyMismatch(outcome, connector.directory() + "/module.xml");
-        assertThat(outcome.rollback()).contains(WriteOutcome.Rollback.FAILED);
+        assertThat(outcome.rollback())
+            .contains(added ? WriteOutcome.Rollback.FAILED : WriteOutcome.Rollback.SUCCEEDED);
     }
 
     @ParameterizedTest(name = "the server added its changes: {0}")

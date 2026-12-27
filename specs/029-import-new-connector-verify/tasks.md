@@ -135,7 +135,7 @@ the server are restored (`rollback` `SUCCEEDED`); created ones are in `createdNo
 
 ## Phase 6: Documentation and gate (mandate A)
 
-- [ ] T009 [P] Tests first in new `mcp/tools/ImportVerifyDocsTest.java`, then `docs/tools.md`
+- [X] T009 [P] Tests first in new `mcp/tools/ImportVerifyDocsTest.java`, then `docs/tools.md`
   (`import_artifacts`, "New, but on the node already" `:4202`; verification step 9 `:4035`): contracts §4
   without the sentence on reports. `CHANGELOG.md` `[Unreleased]` Fixed entry. Tool descriptions stay
   unchanged (research D-11).

@@ -15,6 +15,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   as confirmed (git trailer `Server-State-Confirms`), and they are the base of later imports. A
   colleague's return to the state before the local change, which the old base hid, is now a
   `CONFLICT`. In existing workspaces, export the scope once more.
+- `import_artifacts` no longer answers `VERIFY_MISMATCH` for new modules that INUBIT changes while
+  it imports them: the `<WorkflowName>` it writes into the `index.xml` of a module, and the
+  `encrypted="true"` it adds to a new password property. This also holds for a retry after a failed
+  import, without an export in between. Every other difference fails as before.
 
 ## [0.11.2] - 2026-12-18
 

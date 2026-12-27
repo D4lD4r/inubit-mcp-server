@@ -4036,7 +4036,8 @@ every write; each step that refuses sends nothing to INUBIT:
    028); the scope is exported again and every sent artifact must equal the intended state,
    with exactly the reason in its check-in comment (secrets compared as the re-export renders
    them: a plain value the workspace sends at a secret path, e.g. in a property named like a
-   certificate, equals its placeholder);
+   certificate, equals its placeholder; what INUBIT adds to a new module is accepted
+   ([`import_artifacts`](#import_artifacts)));
 10. success: only the changed files and their `.meta/` records are replaced by the verified
     server state and committed as one history entry
     `<import|restore|activate|deactivate> <node>: … [<auditId>]` with the trailers
@@ -4203,6 +4204,21 @@ and optionally `tag` (only with `diagramGroup`).
   artifact that is new in the workspace and identical on the node is not sent (`identical`); with
   other content it is updated as a new version (`modify` and `existing`). Only a module name the
   owner uses for a module of another plugin type stays a conflict.
+- **What INUBIT adds to a new module** (feature 029): while it imports a module that is new in
+  the workspace (no exported state), INUBIT changes it, and the verification accepts exactly this:
+  - a `<WorkflowName>` in `index.xml`, naming a workflow of the import that uses the module (sent
+    or listed in `identical`), if the file was sent without one;
+  - an added `encrypted="true"` on a `type="Password"` property that was sent with a plain value
+    and without that attribute, and that the re-export shows as its placeholder;
+  - the `${secret:…}` placeholder in place of an embedded `type="KeyStore"` value.
+
+  Every other difference fails the verification as before, and so do the first two changes in a
+  module with an exported state; the keystore placeholder is accepted for every module, as
+  before. The accepted changes also hold for a retry with the same files, without an export in
+  between, when a failed import left the module on the node (`createdNotRemoved`). The
+  verification cannot compare a password or keystore value, because a re-export never shows it: a
+  wrong value on the node goes unnoticed. `set_active` and `restore_backup` accept neither of the
+  first two changes.
 - **Modules the workflows use from outside the group's export**: an unchanged workspace module
   that a changed workflow references but that the diagram group's export lacks (no workflow on the
   node uses it yet, e.g. one exported on its own) is looked up on its own. If it equals its
