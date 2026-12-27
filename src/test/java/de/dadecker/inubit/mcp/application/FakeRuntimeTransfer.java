@@ -18,6 +18,7 @@ import de.dadecker.inubit.mcp.domain.port.MonitoringPort;
 import de.dadecker.inubit.mcp.domain.port.ProcessControlPort;
 import de.dadecker.inubit.mcp.domain.port.ProcessQueryPort;
 import de.dadecker.inubit.mcp.domain.port.RuntimeTransferPort;
+import de.dadecker.inubit.mcp.domain.port.WriteLock;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -44,6 +45,11 @@ final class FakeRuntimeTransfer implements GatewayFactory {
     volatile RuntimeException failure;
     /** Thrown by every change of the port, after its call is recorded, if set. */
     volatile RuntimeException changeFailure;
+    /**
+     * If set, resume and delete are handed off under this lock like the StartCLI adapter does; a
+     * refused hand-off records the permit but no call.
+     */
+    volatile WriteLock lock;
     /** Run inside every change of the port, as something that happens while it is sent. */
     volatile Runnable duringChange = () -> { };
 
@@ -104,6 +110,12 @@ final class FakeRuntimeTransfer implements GatewayFactory {
 
             private String release(String action, String operationId, WritePermit permit) {
                 permits.add(permit);
+                WriteLock current = lock;
+                return current == null ? released(action, operationId)
+                    : current.handOff(permit, version -> released(action, operationId));
+            }
+
+            private String released(String action, String operationId) {
                 changing(action + " " + operationId);
                 known(node, operationId);
                 blocked.remove(operationId);

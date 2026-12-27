@@ -523,6 +523,8 @@ class InterfaceCoverageCheckTest {
                 unsupported:
                   queueEntryRead: true
                   logLevelWrite: true
+                administration:
+                  runtimeData: true
                 cli:
                   home: %1$s/client
                 write:

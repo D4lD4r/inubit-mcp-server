@@ -271,7 +271,7 @@ class ServerLogDocsTest {
     void toolsListsTheToolItsCapabilitiesAndItsAnnouncementRule() throws IOException {
         String tools = folded(Files.readString(TOOLS));
 
-        assertThat(tools).contains("All thirty-two tools",
+        assertThat(tools).contains("All thirty-three tools",
             "`download_server_log` of feature 021 [its delta](../specs/021-server-log-download/"
                 + "contracts/mcp-tools-delta.md)",
             "| [`download_server_log`](#download_server_log) |",

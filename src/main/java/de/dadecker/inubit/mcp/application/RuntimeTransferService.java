@@ -222,8 +222,9 @@ public final class RuntimeTransferService {
             return spec.action();
         }
 
+        /** An operation id is accepted in either case and names one object either way. */
         String lockKey() {
-            return export.isPresent() ? "export:" + object : object;
+            return export.isPresent() ? "export:" + object : object.toLowerCase(Locale.ROOT);
         }
 
         String target() {

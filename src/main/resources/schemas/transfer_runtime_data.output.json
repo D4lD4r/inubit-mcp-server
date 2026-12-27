@@ -1,0 +1,198 @@
+{
+  "type": "object",
+  "description": "The preview of a first call (preview), the result of a confirmed change (result, warnings, for export runtimeExport) or a page of blocked processes (`node`, operationId, page, source, warnings); refusals are tool errors, and a CONFLICT error carries a new preview as error.details.preview",
+  "properties": {
+    "preview": { "$ref": "#/$defs/ChangePreview" },
+    "result": { "$ref": "#/$defs/ChangeResult" },
+    "runtimeExport": { "$ref": "#/$defs/RuntimeExport" },
+    "node": { "type": "string" },
+    "operationId": { "type": "string" },
+    "page": { "$ref": "#/$defs/Page" },
+    "source": { "enum": [ "CLI" ] },
+    "warnings": { "type": "array", "items": { "type": "string" } }
+  },
+  "additionalProperties": false,
+  "oneOf": [
+    {
+      "required": [ "preview" ],
+      "not": {
+        "anyOf": [
+          { "required": [ "result" ] },
+          { "required": [ "runtimeExport" ] },
+          { "required": [ "node" ] },
+          { "required": [ "operationId" ] },
+          { "required": [ "page" ] },
+          { "required": [ "source" ] },
+          { "required": [ "warnings" ] }
+        ]
+      }
+    },
+    {
+      "required": [ "result", "warnings" ],
+      "not": {
+        "anyOf": [
+          { "required": [ "preview" ] },
+          { "required": [ "node" ] },
+          { "required": [ "operationId" ] },
+          { "required": [ "page" ] },
+          { "required": [ "source" ] }
+        ]
+      }
+    },
+    {
+      "required": [ "node", "operationId", "page", "source", "warnings" ],
+      "not": {
+        "anyOf": [
+          { "required": [ "preview" ] },
+          { "required": [ "result" ] },
+          { "required": [ "runtimeExport" ] }
+        ]
+      }
+    }
+  ],
+  "$defs": {
+    "Action": { "enum": [ "export", "resume", "deleteBlocked" ] },
+    "ChangePreview": {
+      "type": "object",
+      "description": "Nothing was changed; with confirmation, call the tool again with the same inputs and confirmation.code before confirmation.expiresAt to execute",
+      "required": [
+        "node",
+        "tool",
+        "action",
+        "area",
+        "target",
+        "before",
+        "requested",
+        "effects",
+        "backup",
+        "warnings",
+        "confirmation"
+      ],
+      "properties": {
+        "node": { "type": "string" },
+        "tool": { "const": "transfer_runtime_data" },
+        "action": { "$ref": "#/$defs/Action" },
+        "area": { "const": "runtime_data" },
+        "target": {
+          "type": "string",
+          "description": "What changes: the run-time data export, or the blocked processes of an operation id"
+        },
+        "before": {
+          "type": "string",
+          "description": "The current state as read, masked: the number of blocked processes; for export INUBIT reports no number"
+        },
+        "requested": { "type": "string", "description": "The requested state, masked" },
+        "affected": {
+          "type": "object",
+          "description": "resume and deleteBlocked: the number of blocked processes and up to 50 of their ids",
+          "required": [ "count", "ids", "truncated" ],
+          "properties": {
+            "count": { "type": "integer", "minimum": 0 },
+            "ids": { "type": "array", "items": { "type": "string" }, "maxItems": 50 },
+            "truncated": { "type": "boolean", "description": "true if ids lists fewer than count" }
+          },
+          "additionalProperties": false
+        },
+        "effects": { "type": "array", "items": { "type": "string" } },
+        "backup": { "type": "string", "description": "What is stored first, or none: <reason>" },
+        "confirmation": {
+          "type": "object",
+          "required": [ "code", "expiresAt" ],
+          "properties": {
+            "code": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{22}$",
+              "description": "One-time code, bound to this {node}, tool and inputs"
+            },
+            "expiresAt": { "type": "string", "description": "ISO-8601 UTC" }
+          },
+          "additionalProperties": false
+        },
+        "warnings": { "type": "array", "items": { "type": "string" } }
+      },
+      "additionalProperties": false
+    },
+    "ChangeResult": {
+      "type": "object",
+      "required": [
+        "node",
+        "tool",
+        "action",
+        "target",
+        "outcome",
+        "before",
+        "inubitAnswer",
+        "restartNeeded",
+        "auditId"
+      ],
+      "properties": {
+        "node": { "type": "string" },
+        "tool": { "const": "transfer_runtime_data" },
+        "action": { "$ref": "#/$defs/Action" },
+        "target": { "type": "string" },
+        "outcome": {
+          "enum": [ "EXECUTED", "NOTHING_TO_DO", "FAILED", "UNKNOWN" ],
+          "description": "UNKNOWN: the answer was lost or unreadable; check before any other call, the change is not sent again"
+        },
+        "before": { "type": "string", "description": "The state before, masked" },
+        "inubitAnswer": { "type": "string", "maxLength": 2000, "description": "INUBIT's answer, masked" },
+        "after": { "type": "string", "description": "The state read again after the change, masked" },
+        "reReadFailed": {
+          "type": "string",
+          "description": "Instead of after: why the state could not be read again"
+        },
+        "restartNeeded": { "enum": [ "TRUE", "FALSE", "UNKNOWN" ] },
+        "auditId": { "type": "string" }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        { "required": [ "after" ], "not": { "required": [ "reReadFailed" ] } },
+        { "required": [ "reReadFailed" ], "not": { "required": [ "after" ] } }
+      ]
+    },
+    "RuntimeExport": {
+      "type": "object",
+      "description": "export, when the outcome is EXECUTED or UNKNOWN",
+      "required": [ "fileName" ],
+      "properties": {
+        "operationId": { "type": "string", "description": "Absent if the outcome is UNKNOWN" },
+        "host": { "type": "string", "description": "The INUBIT host that ran the export" },
+        "fileName": { "type": "string" },
+        "archivePath": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Where INUBIT says it wrote the archive"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Page": {
+      "type": "object",
+      "required": [ "items", "offset", "limit", "totalIsLowerBound", "truncated" ],
+      "properties": {
+        "items": { "type": "array", "maxItems": 100, "items": { "$ref": "#/$defs/BlockedProcess" } },
+        "offset": { "type": "integer", "minimum": 0 },
+        "limit": { "type": "integer", "minimum": 1, "maximum": 100 },
+        "total": { "type": "integer", "minimum": 0, "description": "All blocked processes" },
+        "totalIsLowerBound": { "type": "boolean" },
+        "truncated": { "type": "boolean" },
+        "nextOffset": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Offset of the next page, if there is one"
+        }
+      },
+      "additionalProperties": false
+    },
+    "BlockedProcess": {
+      "type": "object",
+      "required": [ "processId" ],
+      "properties": {
+        "processId": { "type": "string" },
+        "workflow": { "type": "string" },
+        "state": { "type": "string" }
+      },
+      "additionalProperties": false
+    }
+  }
+}

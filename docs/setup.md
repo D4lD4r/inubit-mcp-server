@@ -1190,7 +1190,8 @@ they cannot change anything.
   values are omitted.
 - Outcomes: `CHALLENGE_ISSUED` (preview), `PENDING` (written **before** StartCLI runs; if it
   cannot be written, the action is not executed), then `EXECUTED` or `FAILED` with the same
-  `auditId`; `REFUSED` for every refusal; `PACKAGED` for a node of a package-only deployment
+  `auditId`, or `UNKNOWN` (feature 022, `transfer_runtime_data`) if the answer of a change was lost
+  or names no readable operation id, so INUBIT may or may not have executed it; `REFUSED` for every refusal; `PACKAGED` for a node of a package-only deployment
   target; `PARTIALLY_COMPLETED` for an `export_archives` call whose writing failed (some or no
   archives written, one failed, the rest not attempted). A confirmed restart therefore leaves
   three records: `CHALLENGE_ISSUED`, `PENDING`, `EXECUTED`.

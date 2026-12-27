@@ -1193,7 +1193,7 @@ needs the confirmation (US5 AS1, AS2, AS5–AS13).
   - Failing tests first: `RuntimeTransferServiceTest` (one test per scenario AS1, AS2,
     AS6–AS13; for AS12 the preview texts with and without `excludeModel`; `runtimeExport` for `EXECUTED`, `UNKNOWN` and `FAILED`; changed blocked set → `CONFLICT`; second call on the same key →
     `PRECONDITION_FAILED`).
-- [ ] T073 [US5] Tool `mcp/tools/TransferRuntimeDataTool.java`, tool recipe; announced when some group
+- [X] T073 [US5] Tool `mcp/tools/TransferRuntimeDataTool.java`, tool recipe; announced when some group
   has `administration.runtimeData`. The description names the order of steps, that this server does not
   move, validate or import the archive and the operator does it by hand, the behaviour for an existing archive name and the way to find a lost id.
   - Failing tests first: `TransferRuntimeDataToolTest` (also the output schema: preview, change result with and without

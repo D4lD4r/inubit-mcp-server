@@ -984,4 +984,33 @@ class ToolAnnouncementTest {
             false, matrix)).as("production without write.productionOptIn")
             .doesNotContain("manage_tags");
     }
+
+    // --- feature 022 T073: transfer_runtime_data (contracts/mcp-tools-delta.md "Announcement") -
+
+    private static final String RUNTIME_DATA_OPT_IN =
+        "    administration:\n      runtimeData: true\n";
+
+    @Test
+    void aGroupWithTheRunTimeDataOptInAnnouncesTransferRunTimeData() {
+        // listBlocked is a read (FR-016a): no write access needed; the production matrix keeps
+        // RUNTIME_TRANSFER "not yet verified", so each call is refused by the version gate
+        assertThat(groupTools("V8_1", RUNTIME_DATA_OPT_IN, false, CapabilityMatrix.production()))
+            .as("without write access").contains("transfer_runtime_data")
+            .doesNotContain("manage_tags");
+        List<String> names = groupTools("V8_1", RUNTIME_DATA_OPT_IN + writeEnabled(true), false,
+            CapabilityMatrix.production());
+        assertThat(names.indexOf("transfer_runtime_data")).as("right after manage_tags")
+            .isEqualTo(names.indexOf("manage_tags") + 1);
+    }
+
+    @Test
+    void withoutTheRunTimeDataOptInTransferRunTimeDataIsNotAnnounced() {
+        CapabilityMatrix matrix = TraceMatrix.admittingEightOne();
+        for (String groupLines : List.of(cliHome(), writeEnabled(true) + cliHome(),
+            "    administration:\n      runtimeData: false\n      objects: true\n"
+                + writeEnabled(true))) {
+            assertThat(groupTools("V8_1", groupLines, false, matrix)).as(groupLines)
+                .doesNotContain("transfer_runtime_data");
+        }
+    }
 }

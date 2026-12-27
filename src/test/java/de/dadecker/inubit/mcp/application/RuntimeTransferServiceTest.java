@@ -33,6 +33,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -394,9 +395,14 @@ class RuntimeTransferServiceTest {
         ChangePreview preview = preview("deleteBlocked", operation());
         blocked(3);
 
-        ToolError error = refusal(() -> confirm(preview, operation()));
+        ChangeChallenges.Conflict conflict = catchThrowableOfType(
+            ChangeChallenges.Conflict.class, () -> confirm(preview, operation()));
 
-        assertThat(error.code()).isEqualTo(ErrorCode.CONFLICT);
+        assertThat(conflict).as("the conflict of the new blocked set").isNotNull();
+        assertThat(conflict.error().code()).isEqualTo(ErrorCode.CONFLICT);
+        assertThat(conflict.preview().before()).isEqualTo("3 blocked processes on dev/node1");
+        assertThat(conflict.preview().confirmation()).hasValueSatisfying(fresh ->
+            assertThat(fresh.code()).isNotEqualTo(preview.confirmation().orElseThrow().code()));
         assertThat(changesSent()).isEmpty();
         assertThat(outcomes()).containsExactly(AuditOutcome.CHALLENGE_ISSUED, AuditOutcome.REFUSED);
     }
@@ -447,6 +453,27 @@ class RuntimeTransferServiceTest {
         ChangePreview second = preview("deleteBlocked", operation());
         List<ToolError> refused = new ArrayList<>();
         server.duringChange = () -> refused.add(refusal(() -> confirm(second, operation())));
+
+        confirm(first, operation());
+
+        assertThat(refused).singleElement().extracting(ToolError::code)
+            .isEqualTo(ErrorCode.PRECONDITION_FAILED);
+        assertThat(changesSent()).containsExactly("resume " + ID);
+    }
+
+    @Test
+    void anOperationIdInAnotherCaseIsTheSameObjectForTheLock() {
+        String upperCase = ID.toUpperCase(Locale.ROOT);
+        blocked(1);
+        server.blocked.put(upperCase, processes(1));
+        Map<String, Object> asUpperCase = Map.of("operationId", upperCase);
+        ChangePreview first = preview("resume", operation());
+        ChangePreview second = preview("deleteBlocked", asUpperCase);
+        List<ToolError> refused = new ArrayList<>();
+        server.duringChange = () -> {
+            server.duringChange = () -> { };
+            refused.add(refusal(() -> confirm(second, asUpperCase)));
+        };
 
         confirm(first, operation());
 

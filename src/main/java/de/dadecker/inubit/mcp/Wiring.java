@@ -67,6 +67,8 @@ import de.dadecker.inubit.mcp.application.ModelDetailService;
 import de.dadecker.inubit.mcp.application.NodeDeployer;
 import de.dadecker.inubit.mcp.application.NodeOverview;
 import de.dadecker.inubit.mcp.application.NodeVersions;
+import de.dadecker.inubit.mcp.application.RuntimeReadGuard;
+import de.dadecker.inubit.mcp.application.RuntimeTransferService;
 import de.dadecker.inubit.mcp.application.VersionGate;
 import de.dadecker.inubit.mcp.application.PackageWriter;
 import de.dadecker.inubit.mcp.application.PartnerAudit;
@@ -179,6 +181,7 @@ import de.dadecker.inubit.mcp.mcp.tools.SetActiveTool;
 import de.dadecker.inubit.mcp.mcp.tools.SetTemporaryLogLevelTool;
 import de.dadecker.inubit.mcp.mcp.tools.RunE2eTestTool;
 import de.dadecker.inubit.mcp.mcp.tools.TagArtifactsTool;
+import de.dadecker.inubit.mcp.mcp.tools.TransferRuntimeDataTool;
 import de.dadecker.inubit.mcp.mcp.tools.RestartProcessTool;
 import java.nio.file.Path;
 import java.security.SecureRandom;
@@ -282,6 +285,8 @@ final class Wiring implements AutoCloseable {
     private final OperateServerTool operateServer;
     /** Feature 022 (US4): announced as {@link #operateServer}. */
     private final ManageTagsTool manageTags;
+    /** Feature 022 (US5): announced where some group has {@code administration.runtimeData}. */
+    private final TransferRuntimeDataTool transferRuntimeData;
     /** Feature 020: built for every configuration; announced only under its opt-in. */
     private final ReadQueueEntryTool readQueueEntry;
     private final ClientSelectionPort clientSelection;
@@ -289,7 +294,9 @@ final class Wiring implements AutoCloseable {
     private final ActionCatalog actions = new ActionCatalog(Stream.of(
         Stream.of(ServerSettingsService.SPEC), UserReadService.SPECS.stream(),
         ModelDetailService.SPECS.stream(), ArchiveExportService.SPECS.stream(),
-        ServerOperationService.SPECS.stream(), TagAdministrationService.SPECS.stream())
+        ServerOperationService.SPECS.stream(), TagAdministrationService.SPECS.stream(),
+        Stream.of(RuntimeTransferService.LIST_BLOCKED, RuntimeTransferService.EXPORT_SPEC,
+            RuntimeTransferService.RESUME_SPEC, RuntimeTransferService.DELETE_BLOCKED_SPEC))
         .flatMap(specs -> specs).toList());
     private final ExportArtifactsTool exportArtifacts;
     /** Feature 015: offered under the condition of {@code export_artifacts} (research R-16). */
@@ -438,6 +445,17 @@ final class Wiring implements AutoCloseable {
         Map<String, String> environment, Supplier<ParameterStore> parameterStore,
         ConfigLocation configLocation, Path userHome, ProcessContainment containment,
         PrivateFileSystem privateFiles, CapabilityMatrix matrix) {
+        this(config, credentialStore, scrubber, clock, exists, windows, launcher, environment,
+            parameterStore, configLocation, userHome, containment, privateFiles, matrix,
+            InterfaceCoverage.production());
+    }
+
+    /** As above, with the coverage list the version gate admits calls by (tests, feature 022). */
+    Wiring(ProfileConfig config, CredentialStore credentialStore, SecretScrubber scrubber,
+        ClockProvider clock, Predicate<Path> exists, boolean windows, ProcessLauncher launcher,
+        Map<String, String> environment, Supplier<ParameterStore> parameterStore,
+        ConfigLocation configLocation, Path userHome, ProcessContainment containment,
+        PrivateFileSystem privateFiles, CapabilityMatrix matrix, InterfaceCoverage coverage) {
         Objects.requireNonNull(containment, "containment");
         Objects.requireNonNull(privateFiles, "privateFiles");
         this.configLocation = Objects.requireNonNull(configLocation, "configLocation");
@@ -510,7 +528,7 @@ final class Wiring implements AutoCloseable {
         VersionGate versionGate = new VersionGate(versions, gateways, matrix, clientVersions,
             clientSelection, id -> byId.get(id).cliTimeout(), terms,
             servers.stream().anyMatch(server -> !server.cliSources().clients().isEmpty()),
-            InterfaceCoverage.production());
+            coverage);
         Map<NodeId, Duration> timeouts = new HashMap<>();
         servers.forEach(server -> timeouts.put(server.id(), server.timeout()));
         // feature 011 (research R-8): get_health names the credential store a read waits for
@@ -777,6 +795,14 @@ final class Wiring implements AutoCloseable {
         // the active tag of a user only: tag removal and deletion are excluded (research D-18)
         this.manageTags = new ManageTagsTool(new TagAdministrationService(changeGuard,
             changeLocks, changeChallenges, changeAudit, gateways)::execute);
+        // feature 022 (US5): listing the blocked processes is a read with its own guard
+        RuntimeReadGuard runtimeReads = new RuntimeReadGuard(targets,
+            id -> Optional.ofNullable(policies.apply(id)).flatMap(WritePolicy::account),
+            (id, area) -> byId.get(id).administration().enabled(area), gateways, versionGate);
+        RuntimeTransferService runtimeTransfer = new RuntimeTransferService(runtimeReads,
+            changeGuard, changeLocks, changeChallenges, changeAudit, gateways);
+        this.transferRuntimeData = new TransferRuntimeDataTool(runtimeTransfer::execute,
+            runtimeTransfer::listBlocked);
         // last step (N2): SIGTERM (and System.exit) stop running StartCLI work and delete the
         // export directories
         Runtime.getRuntime().addShutdownHook(cleanupHook);
@@ -889,6 +915,10 @@ final class Wiring implements AutoCloseable {
             handlers.add(new KillProcessTool(processControl));
             handlers.add(operateServer);
             handlers.add(manageTags);
+        }
+        // feature 022 (US5): also without write access, listing the blocked processes is a read
+        if (servers.stream().anyMatch(server -> server.administration().runtimeData())) {
+            handlers.add(transferRuntimeData);
         }
         if (anyLogLevelNode()) {
             handlers.add(new SetTemporaryLogLevelTool(logLevels::set));
