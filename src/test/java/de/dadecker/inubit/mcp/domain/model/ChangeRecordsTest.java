@@ -21,9 +21,9 @@ class ChangeRecordsTest {
     private static final String SECRET_ANSWER = "Done. " + TestSecrets.FREE_TEXT_SECRETS;
 
     @Test
-    void outcomesAreExactlyTheThreeOfTheDataModel() {
+    void outcomesAreExactlyTheFourOfTheDataModel() {
         assertThat(ChangeOutcome.values()).extracting(Enum::name)
-            .containsExactly("EXECUTED", "NOTHING_TO_DO", "FAILED");
+            .containsExactly("EXECUTED", "NOTHING_TO_DO", "FAILED", "UNKNOWN");
     }
 
     @Test

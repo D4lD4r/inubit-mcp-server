@@ -1179,3 +1179,21 @@ INUBIT_MCP_PROFILE=acme INUBIT_LIVE_NODE=test/node1 \
   INUBIT_LIVE_RECORD_DIR=~/inubit-mcp-recordings/022 \
   mvn verify -Plive -Dtest=ManageTagsLiveTest
 ```
+
+### Live set LS-1, run-time data (T069)
+
+`live/RuntimeDataLiveTest` runs **one** `process` command of the set once and records it in
+`<INUBIT_LIVE_RECORD_DIR>/t069-v81/`; a step that has a recording is not run again. The variable
+`INUBIT_LIVE_T069_APPROVED` repeats server and command of the approval line; a difference fails
+before anything is contacted. Only for a non-production INUBIT 8.1 node.
+
+```bash
+INUBIT_MCP_PROFILE=acme INUBIT_LIVE_NODE=test/node1 \
+  INUBIT_LIVE_RECORD_DIR=~/inubit-mcp-recordings/022 INUBIT_LIVE_T069_STEP=4a \
+  INUBIT_LIVE_T069_APPROVED='test/node1 | process validateExport l22a.zip' \
+  mvn test -Plive -Dtest=RuntimeDataLiveTest
+```
+
+`INUBIT_LIVE_T069_ARGUMENT` gives the operation id, the column name or the path where a step needs
+one. An archive of `process export` holds model, user and configuration data even with
+`--excludeModel`: keep it private and delete it after the check.

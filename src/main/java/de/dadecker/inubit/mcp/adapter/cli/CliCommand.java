@@ -2,6 +2,7 @@ package de.dadecker.inubit.mcp.adapter.cli;
 
 import de.dadecker.inubit.mcp.config.CliPaths;
 import de.dadecker.inubit.mcp.domain.model.ErrorCode;
+import de.dadecker.inubit.mcp.domain.model.ExportFilter;
 import de.dadecker.inubit.mcp.domain.model.ToolError;
 import de.dadecker.inubit.mcp.domain.model.ToolErrorException;
 import de.dadecker.inubit.mcp.domain.model.TraceLevel;
@@ -60,7 +61,13 @@ import java.util.regex.Pattern;
  *       ({@link #traceLevel}, a {@link TraceLevel}); {@code triggerMidnightTask};
  *       {@code processdelete error}. {@code OPTIONS} lists them as the coverage list writes them.
  *       Never {@code debug}: {@code debug on|off} is excluded (no observable server effect on
- *       8.1.17, T054).
+ *       8.1.17, T054).</li>
+ *   <li>Feature 022 (research D-4, D-5), the run-time data forms, each only through its own
+ *       method: {@code process export <fileName> [--excludeModel] --filterExpression '<filter>'}
+ *       ({@link #processExport}, the filter only as an {@link ExportFilter}) and
+ *       {@code process listBlocked|resume|deleteBlocked <uuid>} ({@link #processListBlocked},
+ *       {@link #processResume}, {@link #processDeleteBlocked}). Never {@code process import},
+ *       {@code process validateExport}, {@code --filterProcessIds} or {@code inFile}.</li>
  *   <li>Feature 022 (research D-18), the tag forms of {@code manage_tags}, each only through
  *       its own method and never through the {@link Builder}: {@code tag --tagSetActive '<tag>'
  *       --tagUser '<user>'} ({@link #tagSetActive}), {@code tag --tagRemoveActive --tagUser
@@ -95,6 +102,12 @@ public final class CliCommand {
         Pattern.compile("^/Root(/[A-Za-z0-9_.][A-Za-z0-9_.\\- ]{0,199})+$");
 
     private static final Pattern PROCESS_ID = Pattern.compile("^[1-9][0-9]{0,18}$");
+    /** The archive of a run-time data export: a bare name, never a path (research D-4). */
+    private static final Pattern ARCHIVE_NAME =
+        Pattern.compile("^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\\.zip$");
+    /** The operation id of a run-time data export or import. */
+    private static final Pattern OPERATION_ID = Pattern.compile(
+        "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$");
 
     /** Commands and the options each of them accepts. */
     private static final Map<String, Set<String>> OPTIONS = Map.ofEntries(
@@ -127,20 +140,26 @@ public final class CliCommand {
         // feature 022 (research D-22): built through their factory methods only
         Map.entry("maintenance", Set.of("-s", "on|off", "-eq true|false")),
         Map.entry("triggerMidnightTask", Set.of()),
-        Map.entry("processdelete", Set.of("error")));
+        Map.entry("processdelete", Set.of("error")),
+        // feature 022 (research D-4, D-5): built through the process factory methods only;
+        // never import, validateExport, --filterProcessIds or inFile
+        Map.entry("process", Set.of("export", "export --excludeModel",
+            "export --filterExpression", "listBlocked", "resume", "deleteBlocked")));
     /**
-     * The commands of the operation forms (feature 022, research D-22): the {@link Builder}
-     * refuses to build them, so they exist only as their factory methods.
+     * The commands of the operation forms (feature 022, research D-22) and of the run-time data
+     * forms (D-4): the {@link Builder} refuses to build them, so they exist only as their factory
+     * methods.
      */
     private static final Set<String> OPERATION_COMMANDS =
-        Set.of("maintenance", "triggerMidnightTask", "processdelete");
+        Set.of("maintenance", "triggerMidnightTask", "processdelete", "process");
     /**
-     * The entries of {@link #OPTIONS} that name an operation form the way the coverage list
-     * writes it ({@code trace on|off}, {@code maintenance -eq true|false}); they are no options
-     * the {@link Builder} takes.
+     * The entries of {@link #OPTIONS} that name such a form the way the coverage list writes it
+     * ({@code trace on|off}, {@code process export --excludeModel}); they are no options the
+     * {@link Builder} takes.
      */
     private static final Set<String> OPERATION_OPTIONS =
-        Set.of("-s", "on|off", "-eq true|false", "-l", "error");
+        Set.of("-s", "on|off", "-eq true|false", "-l", "error", "export", "export --excludeModel",
+            "export --filterExpression", "listBlocked", "resume", "deleteBlocked");
     /**
      * The options of the tag forms of {@code manage_tags} (feature 022, research D-18): the
      * {@link Builder} refuses them, so they are sent only by {@link #tagSetActive} and
@@ -322,6 +341,54 @@ public final class CliCommand {
     public static CliCommand tagRemoveActive(String user) {
         return new CliCommand(List.of("tag", "--tagRemoveActive", "--tagUser",
             quotedValue("--tagUser", user)));
+    }
+
+    /**
+     * {@code process export <fileName> [--excludeModel] --filterExpression '<filter>'} (feature
+     * 022, research D-4, D-5): the run-time data of the matching processes, which INUBIT blocks,
+     * into an archive on the INUBIT host. There is no form without a filter. The filter's columns
+     * and values hold no quote, so the single quotes enclose the whole expression.
+     */
+    public static CliCommand processExport(String fileName, boolean excludeModel,
+            ExportFilter filter) {
+        if (fileName == null || !ARCHIVE_NAME.matcher(fileName).matches()) {
+            throw invalid("The file name of the export cannot be passed to StartCLI safely",
+                "It must match " + ARCHIVE_NAME.pattern() + " and is never a path");
+        }
+        if (filter == null) {
+            throw invalid("The export filter is missing",
+                "An export without a condition would block every process of the server");
+        }
+        List<String> tokens = new ArrayList<>(List.of("process", "export", fileName));
+        if (excludeModel) {
+            tokens.add("--excludeModel");
+        }
+        tokens.add("--filterExpression");
+        tokens.add("'" + filter.render() + "'");
+        return new CliCommand(tokens);
+    }
+
+    /** {@code process listBlocked <operationId>}: the processes the operation blocks (D-4). */
+    public static CliCommand processListBlocked(String operationId) {
+        return processOperation("listBlocked", operationId);
+    }
+
+    /** {@code process resume <operationId>}: let the blocked processes go on (D-4). */
+    public static CliCommand processResume(String operationId) {
+        return processOperation("resume", operationId);
+    }
+
+    /** {@code process deleteBlocked <operationId>}: delete the blocked processes (D-4). */
+    public static CliCommand processDeleteBlocked(String operationId) {
+        return processOperation("deleteBlocked", operationId);
+    }
+
+    private static CliCommand processOperation(String action, String operationId) {
+        if (operationId == null || !OPERATION_ID.matcher(operationId).matches()) {
+            throw invalid("The operation id is not the id of a run-time data operation",
+                "It must be a UUID, as the export answers it");
+        }
+        return new CliCommand(List.of("process", action, operationId));
     }
 
     /** {@code '<value>'}; the value for {@code option} must match {@link #VALUE}. */
@@ -557,7 +624,7 @@ public final class CliCommand {
             }
             if (OPERATION_COMMANDS.contains(name)) {
                 throw invalid("The StartCLI command " + name + " is built by its own method only",
-                    "Only the operation forms of research D-22 are sent");
+                    "Only the forms of research D-4 and D-22 are sent");
             }
             if (name.equals("trace") && !traceForm()) {
                 throw invalid("The StartCLI command trace takes exactly one of --download,"
@@ -657,7 +724,7 @@ public final class CliCommand {
             if (OPERATION_OPTIONS.contains(option)) {
                 throw invalid("The StartCLI operation form " + name + " " + option
                         + " is not built option by option",
-                    "Use its own method (research D-22)");
+                    "Use its own method (research D-4, D-22)");
             }
             if (TAG_FORM_OPTIONS.contains(option)) {
                 throw invalid("The StartCLI option " + option + " is built by its tag form only",

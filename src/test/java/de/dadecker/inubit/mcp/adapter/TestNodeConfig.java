@@ -1,5 +1,6 @@
 package de.dadecker.inubit.mcp.adapter;
 
+import de.dadecker.inubit.mcp.config.AdministrationConfig;
 import de.dadecker.inubit.mcp.config.CliChoice.HomeSource;
 import de.dadecker.inubit.mcp.config.CliClient;
 import de.dadecker.inubit.mcp.config.ConfirmationMode;
@@ -35,6 +36,7 @@ public final class TestNodeConfig {
     private Duration timeout = Duration.ofSeconds(5);
     private Duration cliTimeout = Duration.ofSeconds(30);
     private Duration cliExportTimeout = Duration.ofSeconds(120);
+    private boolean pinPerServer;
     private String inventoryOwner = "OWNERS";
     private VersionSetting versionLine = VersionSetting.V8_1;
     private boolean production;
@@ -45,6 +47,8 @@ public final class TestNodeConfig {
     private String credentialPrefix = "INUBIT";
     private EffectiveNodeConfig.Development development = EffectiveNodeConfig.NO_DEVELOPMENT;
     private boolean archivesProductionOptIn;
+    private AdministrationConfig administration = new AdministrationConfig(false, false, false,
+        false, false);
     private final Map<MajorMinor, CliClient> cliClients = new LinkedHashMap<>();
     private Optional<Path> defaultCliHome = Optional.empty();
     private Optional<Path> defaultCliJavaHome = Optional.empty();
@@ -101,6 +105,12 @@ public final class TestNodeConfig {
 
     public TestNodeConfig pin(String pinnedSha256) {
         this.pin = Optional.of(pinnedSha256);
+        return this;
+    }
+
+    /** A server of a stage with `tls.pinPerServer`: its StartCLI address is probed first. */
+    public TestNodeConfig pinPerServer() {
+        this.pinPerServer = true;
         return this;
     }
 
@@ -180,6 +190,12 @@ public final class TestNodeConfig {
         return this;
     }
 
+    /** The group's {@code administration} opt-ins of feature 022 (default: none). */
+    public TestNodeConfig administration(AdministrationConfig value) {
+        this.administration = value;
+        return this;
+    }
+
     public TestNodeConfig credentialPrefix(String value) {
         this.credentialPrefix = value;
         return this;
@@ -205,12 +221,15 @@ public final class TestNodeConfig {
             fixed.cliExportTimeout(), fixed.hangingThreshold(), fixed.confirmationTtl(),
             fixed.credentialPrefix(), fixed.development(), fixed.secretPlan(),
             fixed.archivesProductionOptIn(), false, false, false, false,
-            false, false, sources);
+            false, false, fixed.administration(), sources);
         return layered.withCli(layered.cliFor(
             NodeVersionState.initial(versionLine).effectiveVersion()).cli());
     }
 
     private EffectiveNodeConfig buildFixed() {
+        EffectiveNodeConfig.Cli cli = new EffectiveNodeConfig.Cli(
+            cliUrl.orElse(URI.create(baseUrl + EffectiveNodeConfig.DEFAULT_CLI_PATH)),
+            cliHome, cliJavaHome);
         return new EffectiveNodeConfig(
             id,
             production,
@@ -218,10 +237,8 @@ public final class TestNodeConfig {
             allowInsecureHttp,
             versionLine,
             write,
-            new EffectiveNodeConfig.Tls(trustStore, disableHostnameVerification, pin),
-            new EffectiveNodeConfig.Cli(
-                cliUrl.orElse(URI.create(baseUrl + EffectiveNodeConfig.DEFAULT_CLI_PATH)),
-                cliHome, cliJavaHome),
+            new EffectiveNodeConfig.Tls(trustStore, disableHostnameVerification, pin, pinPerServer),
+            cli,
             new EffectiveNodeConfig.Inventory(Optional.ofNullable(inventoryOwner),
                 Duration.ofMinutes(10)),
             timeout,
@@ -234,6 +251,9 @@ public final class TestNodeConfig {
             new SecretPlan(id, new SecretSourceConfig.SystemStore(Optional.empty()),
                 SecretPlan.Origin.DEFAULT,
                 Optional.of(new CredentialNames(credentialPrefix, id)), Optional.empty()),
-            archivesProductionOptIn);
+            archivesProductionOptIn,
+            false, false, false, false, false, false,
+            administration,
+            EffectiveNodeConfig.CliSources.of(baseUrl, cli));
     }
 }

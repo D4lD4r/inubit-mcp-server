@@ -77,6 +77,7 @@ import de.dadecker.inubit.mcp.domain.port.PartnerManagementPort;
 import de.dadecker.inubit.mcp.domain.port.ProcessControlPort;
 import de.dadecker.inubit.mcp.domain.port.ProcessQueryPort;
 import de.dadecker.inubit.mcp.domain.port.QueueEntryContentPort;
+import de.dadecker.inubit.mcp.domain.port.RuntimeTransferPort;
 import de.dadecker.inubit.mcp.domain.port.ServerLogPort;
 import de.dadecker.inubit.mcp.domain.port.ServerOperationPort;
 import de.dadecker.inubit.mcp.domain.port.ServerSettingsPort;
@@ -734,6 +735,34 @@ class AdapterGatewayFactoryTest {
         }
         wireMock.verify(4, postRequestedFor(urlPathEqualTo("/ibis/rest/log/queueLog")));
         assertThat(wireMock.getAllServeEvents()).hasSize(4);
+    }
+
+    @Test
+    void the81And90PortSetsTransferRuntimeData(@TempDir Path root) throws IOException {
+        // feature 022 T071: the run-time transfer adapter of the 8.1 port set, which 9.0
+        // reuses, with and without helper host, behind the stale-reporting decorator
+        EffectiveNodeConfig on81 = server(DEV, VersionSetting.parse("8.1.17").orElseThrow());
+        EffectiveNodeConfig on90 = server(ENT2, VersionSetting.parse("9.0.7").orElseThrow());
+        try (CliResources resources = new CliResources("acme", PrivateFiles.forHost())) {
+            for (PortSetRegistry portSets : List.of(PortSetRegistry.v81Default().withV90(),
+                queueEntryPorts(Files.createDirectories(root.resolve("tmp")), resources))) {
+                try (AdapterGatewayFactory factory = factory(portSets, nodeVersions(on81, on90),
+                    on81, on90)) {
+                    for (NodeId node : List.of(DEV, ENT2)) {
+                        RuntimeTransferPort port = factory.runtimeTransfer(node);
+                        assertThat(port)
+                            .isInstanceOf(StaleReportingPorts.RuntimeTransfer.class)
+                            .isSameAs(factory.forServer(node).runtimeTransfer());
+
+                        assertThat(codeOf(() -> port.listBlocked(
+                            "11111111-2222-4333-8444-555555555501")))
+                            .as("no StartCLI client configured")
+                            .isEqualTo(ErrorCode.CLI_UNAVAILABLE);
+                    }
+                }
+            }
+        }
+        assertThat(wireMock.getAllServeEvents()).isEmpty();
     }
 
     @Test

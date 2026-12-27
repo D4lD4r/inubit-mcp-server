@@ -16,7 +16,8 @@ import java.util.Optional;
  * {@link #artifacts()}, feature 004 {@link #imports()} and {@link #tags()}, feature 018
  * {@link #partners()}, feature 020 {@link #queueEntryContent()}, feature 021
  * {@link #serverLogs()}, feature 022 {@link #serverSettings()}, {@link #userDirectory()},
- * {@link #modelDetails()}, {@link #serverOperation()} and {@link #tagAdministration()}, and
+ * {@link #modelDetails()}, {@link #serverOperation()}, {@link #tagAdministration()} and
+ * {@link #runtimeTransfer()}, and
  * feature 024 {@link #clusterNodes()}, {@link #ioLog()}, {@link #nodeConfig()} and
  * {@link #logLevel()}, implemented by the version-specific adapters.
  * Application services obtain gateways only through {@link GatewayFactory}, so supporting 9.x is an
@@ -205,6 +206,20 @@ public interface Gateway {
         throw new ToolErrorException(ToolError.of(ErrorCode.UNSUPPORTED_VERSION,
             "Tag administration is not available for this INUBIT version on " + node(),
             "This adapter line has no tag administration adapter",
+            "Call list_nodes for what this node supports").withNode(node()));
+    }
+
+    /**
+     * The run-time data transfer of this server, over StartCLI (feature 022, US5). The default is
+     * for gateways without a run-time transfer adapter.
+     *
+     * @throws ToolErrorException {@code UNSUPPORTED_VERSION} with the server id, unless the
+     *     version-specific gateway provides an adapter
+     */
+    default RuntimeTransferPort runtimeTransfer() {
+        throw new ToolErrorException(ToolError.of(ErrorCode.UNSUPPORTED_VERSION,
+            "Run-time data transfer is not available for this INUBIT version on " + node(),
+            "This adapter line has no run-time transfer adapter",
             "Call list_nodes for what this node supports").withNode(node()));
     }
 

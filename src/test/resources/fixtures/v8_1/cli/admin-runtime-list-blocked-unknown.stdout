@@ -1,0 +1,23 @@
+JAVA_HOME is set
+Password: 
+SECURITY WARNING: Hostname verification is disabled. Your connection might not be secured!
+ERROR 18:38:53,195 [main      ] CLI                       ERROR
+com.inubit.ibis.utils.InubitException: Exception from service object: @Start@IError@@@Internal INUBIT error!@End@@Start@RuntimeDataListErrorNoBlockedPIds@@@There are no blocked processes for operation ID 11111111-2222-4333-8444-555555555599.@@@11111111-2222-4333-8444-555555555599@End@
+	at com.inubit.ibis.soap.IBISSoapClient.throwAsInubitExceptionIfSet(IBISSoapClient.java:326) ~[ibis.jar:8.1.17]
+	at com.inubit.ibis.soap.IBISSoapClient.getObjectList(IBISSoapClient.java:1647) ~[ibis.jar:8.1.17]
+	at com.inubit.ibis.client.RuntimeDataSoapClient.listBlockedProcesses(RuntimeDataSoapClient.java:102) ~[ibis.jar:8.1.17]
+	at com.inubit.ibis.cli.cmds.process.ProcessListBlockedOperation.execute(ProcessListBlockedOperation.java:63) ~[ibis.jar:8.1.17]
+	at com.inubit.ibis.cli.cmds.process.ProcessCommand.execute(ProcessCommand.java:71) ~[ibis.jar:8.1.17]
+	at com.inubit.ibis.cli.executors.RawCommandExecutor.processCommand(RawCommandExecutor.java:91) ~[ibis.jar:8.1.17]
+	at com.inubit.ibis.cli.executors.BaseCommandExecutor.processCommandLine(BaseCommandExecutor.java:43) ~[ibis.jar:8.1.17]
+	at com.inubit.ibis.cli.executors.RawCommandExecutor.start(RawCommandExecutor.java:65) ~[ibis.jar:8.1.17]
+	at com.inubit.ibis.cli.executors.ScriptableCommandExecutor.executeRawCommand(ScriptableCommandExecutor.java:351) ~[ibis.jar:8.1.17]
+	at com.inubit.ibis.cli.executors.ScriptableCommandExecutor.processCommand(ScriptableCommandExecutor.java:334) ~[ibis.jar:8.1.17]
+	at com.inubit.ibis.cli.executors.ScriptableCommandExecutor.processLine(ScriptableCommandExecutor.java:160) ~[ibis.jar:8.1.17]
+	at com.inubit.ibis.cli.CLI.execute(CLI.java:247) ~[ibis.jar:8.1.17]
+	at com.inubit.ibis.cli.CLI.main(CLI.java:86) ~[ibis.jar:8.1.17]
+EXECUTION ERROR
+Exception from service object:
+Internal INUBIT error!
+There are no blocked processes for operation ID 11111111-2222-4333-8444-555555555599.
+

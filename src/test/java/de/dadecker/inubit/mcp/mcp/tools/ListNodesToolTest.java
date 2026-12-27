@@ -19,6 +19,7 @@ import de.dadecker.inubit.mcp.adapter.cli.ProcessLauncher;
 import de.dadecker.inubit.mcp.adapter.rest.RestFixtures;
 import de.dadecker.inubit.mcp.adapter.rest.TestCertificates;
 import de.dadecker.inubit.mcp.application.NodeOverview;
+import de.dadecker.inubit.mcp.config.AdministrationConfig;
 import de.dadecker.inubit.mcp.application.NodeVersions;
 import de.dadecker.inubit.mcp.config.ConfigLoader;
 import de.dadecker.inubit.mcp.config.ConfirmationMode;
@@ -107,7 +108,9 @@ class ListNodesToolTest {
             TestNodeConfig.node().id("dev/inubit01")
                 .baseUrl("https://inubit01.dev.example.test:8443")
                 .write(true, false, ConfirmationMode.CLIENT).cliHome(CLI_HOME)
-                .versionLine(VersionSetting.AUTO).build(),
+                .versionLine(VersionSetting.AUTO)
+                .administration(new AdministrationConfig(true, false, false, true, false))
+                .build(),
             TestNodeConfig.node().id("dev/inubit02")
                 .baseUrl("https://inubit02.dev.example.test:8443")
                 .development(new EffectiveNodeConfig.Development(true, ConfirmationMode.SERVER,
@@ -187,6 +190,8 @@ class ListNodesToolTest {
             assertThat(dev1.path("confirmationMode").asString()).isEqualTo("CLIENT");
             assertThat(dev1.path("versionLine").asString()).isEqualTo("AUTO");
             assertThat(dev1.path("cliAvailable").asBoolean()).isTrue();
+            assertThat(dev1.path("administration")).extracting(JsonNode::asString)
+                .containsExactly("objects", "users");
 
             JsonNode dev2 = groups.get(0).path("nodes").get(1);
             assertThat(dev2.path("id").asString()).isEqualTo("dev/inubit02");
@@ -199,6 +204,8 @@ class ListNodesToolTest {
                 .isTrue();
             assertThat(dev1.path("repositoryWrite").asBoolean()).isFalse();
             assertThat(dev2.path("cliAvailable").asBoolean()).as("no CLI home").isFalse();
+            assertThat(dev2.path("administration").isArray()).isTrue();
+            assertThat(dev2.path("administration")).isEmpty();
             assertThat(dev2.path("versionLine").asString()).as("009: the configured pin")
                 .isEqualTo("8.1.17");
 
@@ -253,7 +260,8 @@ class ListNodesToolTest {
                 .path("nodes").path(0);
             assertThat(node.propertyNames()).containsExactly("id", "group", "node",
                 "production", "writeEnabled", "developmentEnabled", "confirmationMode",
-                "repositoryWrite", "versionLine", "cliAvailable", "startCli", "version");
+                "repositoryWrite", "administration", "versionLine", "cliAvailable", "startCli",
+                "version");
         }
     }
 
@@ -1521,6 +1529,49 @@ class ListNodesToolTest {
             assertThat(usable(prod)).as("no write access").doesNotContain(capability);
             assertThat(notUsable(prod)).doesNotContain(capability);
         });
+    }
+
+    // --- feature 022 T071: runtime_transfer (US5) ----------------------------------------------
+
+    @Test
+    void runTimeTransferIsUsableOnOptedInEightOneNodesWithoutWriteAccess() {
+        // the opt-in without write enablement is enough for listBlocked (FR-016a); prod has no
+        // opt-in
+        String baseUrl = "https://localhost:" + wireMock.httpsPort();
+        String yaml = """
+            profile:
+              name: acme
+            auditDirectory: %s
+            workspace: %s
+            groups:
+              - name: test
+                versionLine: V8_1
+                administration:
+                  runtimeData: true
+                cli:
+                  home: %s
+                nodes:
+                  - name: node1
+                    baseUrl: %s
+              - name: prod
+                versionLine: V8_1
+                cli:
+                  home: %s
+                nodes:
+                  - name: node1
+                    baseUrl: %s
+            """.formatted(temp.resolve("audit"), temp.resolve("workspace"), CLI_HOME, baseUrl,
+            CLI_HOME, baseUrl);
+        ProfileConfig config = new ConfigLoader(Map.of(), temp, false)
+            .parse(yaml, temp.resolve("config.yaml")).config();
+
+        Map<String, JsonNode> versions = traceVersions(config, CapabilityMatrix.production());
+
+        JsonNode optedIn = versions.get("test/node1");
+        assertThat(usable(optedIn)).contains("runtime_transfer");
+        JsonNode prod = versions.get("prod/node1");
+        assertThat(usable(prod)).doesNotContain("runtime_transfer");
+        assertThat(notUsable(prod)).doesNotContain("runtime_transfer");
     }
 
     // --- feature 026 T003: module_management usable on 8.1, not yet verified on 9.0 (D-2) -------

@@ -548,6 +548,6 @@ class CliTraceRunnerTest {
             server.credentialPrefix(), server.development(), server.secretPlan(),
             server.archivesProductionOptIn(), server.queueEntryRead(), server.serverLogRead(),
             server.nodeStatusRead(), server.ioLogRead(), server.nodeConfigRead(),
-            server.logLevelWrite(), server.cliSources());
+            server.logLevelWrite(), server.administration(), server.cliSources());
     }
 }

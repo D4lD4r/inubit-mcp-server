@@ -6,6 +6,7 @@ import de.dadecker.inubit.mcp.domain.model.Durations;
 import de.dadecker.inubit.mcp.domain.model.ErrorCode;
 import de.dadecker.inubit.mcp.domain.model.NodeId;
 import de.dadecker.inubit.mcp.domain.model.NodeVersionState;
+import de.dadecker.inubit.mcp.domain.model.NotConnectedException;
 import de.dadecker.inubit.mcp.domain.model.ToolError;
 import de.dadecker.inubit.mcp.domain.model.ToolErrorException;
 import java.time.Duration;
@@ -86,13 +87,13 @@ public final class CliConcurrencyLimiter {
             acquired = semaphore.tryAcquire(wait.toNanos(), TimeUnit.NANOSECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new ToolErrorException(ToolError.of(ErrorCode.TIMEOUT,
+            throw new NotConnectedException(ToolError.of(ErrorCode.TIMEOUT,
                 "The StartCLI call on " + server.id()
                     + " was cancelled while waiting for a free StartCLI slot",
                 "The overall deadline of the request expired", "Retry").withNode(server.id()));
         }
         if (!acquired) {
-            throw new ToolErrorException(ToolError.of(ErrorCode.TIMEOUT,
+            throw new NotConnectedException(ToolError.of(ErrorCode.TIMEOUT,
                 "No StartCLI slot on " + server.id() + " became free within "
                     + Durations.human(wait),
                 PERMITS + " other StartCLI runs on the node are still running (the INUBIT server"

@@ -141,8 +141,10 @@ class ServerLogDocsTest {
 
         assertThat(block(TEXT_BLOCK, check, "serverLogRead: enabled (unsupported)")).isEqualTo(
             "Group test: archives: allowed, serverLogRead: enabled (unsupported)\n"
+                + "  administration: none\n"
                 + "Group prod (production): archives: refused (no archives.productionOptIn),"
-                + " serverLogRead: off\n");
+                + " serverLogRead: off\n"
+                + "  administration: none\n");
         assertThat(folded(check)).contains("`unsupported.serverLogRead is enabled on production"
             + " group prod: the web service log is read through an undocumented INUBIT interface"
             + " without vendor support`");
@@ -269,7 +271,7 @@ class ServerLogDocsTest {
     void toolsListsTheToolItsCapabilitiesAndItsAnnouncementRule() throws IOException {
         String tools = folded(Files.readString(TOOLS));
 
-        assertThat(tools).contains("All thirty-two tools",
+        assertThat(tools).contains("All thirty-three tools",
             "`download_server_log` of feature 021 [its delta](../specs/021-server-log-download/"
                 + "contracts/mcp-tools-delta.md)",
             "| [`download_server_log`](#download_server_log) |",

@@ -17,6 +17,7 @@ import de.dadecker.inubit.mcp.domain.port.PartnerManagementPort;
 import de.dadecker.inubit.mcp.domain.port.ProcessControlPort;
 import de.dadecker.inubit.mcp.domain.port.ProcessQueryPort;
 import de.dadecker.inubit.mcp.domain.port.QueueEntryContentPort;
+import de.dadecker.inubit.mcp.domain.port.RuntimeTransferPort;
 import de.dadecker.inubit.mcp.domain.port.ServerLogPort;
 import de.dadecker.inubit.mcp.domain.port.ServerOperationPort;
 import de.dadecker.inubit.mcp.domain.port.ServerSettingsPort;
@@ -161,6 +162,11 @@ final class V81Gateway implements Gateway {
     @Override
     public TagAdministrationPort tagAdministration() {
         return ports.get().tagAdministration();
+    }
+
+    @Override
+    public RuntimeTransferPort runtimeTransfer() {
+        return ports.get().runtimeTransfer();
     }
 
     @Override

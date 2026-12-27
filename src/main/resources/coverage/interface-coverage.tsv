@@ -1,5 +1,5 @@
 # source: vendor pages "Command Line Interface" (with subpages) and "REST API" (every endpoint page), INUBIT 8.1 and 9.0, retrieved 2026-11-12
-# delivered-stories: US1, US2, US3, US4
+# delivered-stories: US1, US2, US3, US4, US5
 #
 # Feature 022 coverage list (contracts/coverage-list.md, research D-2). One row per entry:
 # CLI: one command with one option or option value set, as the vendor writes it;
@@ -156,16 +156,17 @@ CLI	ps -u	READ	D	US3	covered:find_processes	covered:find_processes	-
 CLI	processErrorStart	WRITE	D	-	reachable:restart_process/default	reachable:restart_process/default	-
 CLI	kill	WRITE	D	-	reachable:kill_process/default	reachable:kill_process/default	-
 CLI	processdelete error	WRITE	D	US4	reachable:operate_server/deleteErrorProcesses	planned	9.0-followup
-CLI	process listBlocked	READ	D	US5	planned	planned	-
-CLI	process validateExport	READ	D	US5	planned	planned	-
-CLI	process export	WRITE	D	US5	planned	planned	-
-CLI	process export --excludeModel	WRITE	D	US5	planned	planned	-
-CLI	process export --filterExpression	WRITE	D	US5	planned	planned	-
+# process listBlocked|export|resume|deleteBlocked: transfer_runtime_data on 8.1 since the recordings T069 (L-9, L-10, L-22, L-23; contract tests T074); 9.0 waits for the US5 9.0 follow-up. process validateExport and process import: excluded, the operator runs them by hand (owner decision IMC-64)
+CLI	process listBlocked	READ	D	US5	reachable:transfer_runtime_data/listBlocked	planned	9.0-followup
+CLI	process validateExport	READ	D	US5	excluded:reads the archive on the StartCLI computer, not on the INUBIT host; run by hand (IMC-64)	excluded:reads the archive on the StartCLI computer, not on the INUBIT host; run by hand (IMC-64)	-
+CLI	process export	WRITE	D	US5	reachable:transfer_runtime_data/export	planned	9.0-followup
+CLI	process export --excludeModel	WRITE	D	US5	reachable:transfer_runtime_data/export	planned	9.0-followup
+CLI	process export --filterExpression	WRITE	D	US5	reachable:transfer_runtime_data/export	planned	9.0-followup
 CLI	process export --filterExpression inFile	WRITE	D	-	excluded:reads a file on the INUBIT host	excluded:reads a file on the INUBIT host	-
 CLI	process export --filterProcessIds	WRITE	D	-	excluded:reads a file on the INUBIT host	excluded:reads a file on the INUBIT host	-
-CLI	process import	WRITE	D	US5	planned	planned	-
-CLI	process resume	WRITE	D	US5	planned	planned	-
-CLI	process deleteBlocked	WRITE	D	US5	planned	planned	-
+CLI	process import	WRITE	D	US5	excluded:not known what else of the archive it writes; run by hand (IMC-64)	excluded:not known what else of the archive it writes; run by hand (IMC-64)	-
+CLI	process resume	WRITE	D	US5	reachable:transfer_runtime_data/resume	planned	9.0-followup
+CLI	process deleteBlocked	WRITE	D	US5	reachable:transfer_runtime_data/deleteBlocked	planned	9.0-followup
 REST	GET /log/{name}	READ	D	-	covered:query_logs	covered:query_logs	-
 REST	GET /log/processLog	READ	D	-	excluded:the log processLog fails on INUBIT 8.1.17 (vendor side)	excluded:the log processLog fails on INUBIT 8.1.17 (vendor side)	-
 REST	POST /log/{name}	READ	D	-	reachable:query_logs/default	reachable:query_logs/default	-

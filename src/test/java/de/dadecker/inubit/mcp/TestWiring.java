@@ -1,12 +1,15 @@
 package de.dadecker.inubit.mcp;
 
 import de.dadecker.inubit.mcp.adapter.cli.ProcessLauncher;
+import de.dadecker.inubit.mcp.adapter.os.NoJob;
+import de.dadecker.inubit.mcp.adapter.os.OsPrivateFileSystem;
 import de.dadecker.inubit.mcp.application.ActionCatalog;
 import de.dadecker.inubit.mcp.config.ConfigLocation;
 import de.dadecker.inubit.mcp.config.CredentialStore;
 import de.dadecker.inubit.mcp.config.ParameterStore;
 import de.dadecker.inubit.mcp.config.ProfileConfig;
 import de.dadecker.inubit.mcp.domain.model.CapabilityMatrix;
+import de.dadecker.inubit.mcp.domain.model.InterfaceCoverage;
 import de.dadecker.inubit.mcp.infra.ClockProvider;
 import de.dadecker.inubit.mcp.infra.SecretScrubber;
 import de.dadecker.inubit.mcp.mcp.McpServerFactory;
@@ -166,6 +169,21 @@ public final class TestWiring implements AutoCloseable {
             ClockProvider.system(), exists, windows, launcher, environment, () -> {
                 throw new IllegalStateException("no Parameter Store in this test");
             }, TEST_CONFIG_LOCATION, home, matrix));
+    }
+
+    /**
+     * As the matrix variant, with a coverage list other than the production one (feature 022: a
+     * tool whose rows are still {@code planned}).
+     */
+    public static TestWiring of(ProfileConfig config, CredentialStore credentials,
+        SecretScrubber scrubber, Predicate<Path> exists, boolean windows,
+        ProcessLauncher launcher, Map<String, String> environment, CapabilityMatrix matrix,
+        InterfaceCoverage coverage) {
+        return withTemporaryHome(home -> new Wiring(config, credentials, scrubber,
+            ClockProvider.system(), exists, windows, launcher, environment, () -> {
+                throw new IllegalStateException("no Parameter Store in this test");
+            }, TEST_CONFIG_LOCATION, home, new NoJob(), OsPrivateFileSystem.forHost(), matrix,
+            coverage));
     }
 
     /** The MCP server the launcher starts, with {@link #toolHandlers()}. */

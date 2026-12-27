@@ -44,6 +44,9 @@ public record Defaults(
     public static final boolean BUILTIN_PRODUCTION_OPT_IN = false;
     /** Feature 015 (research R-15): {@code archives.productionOptIn}, group-level only. */
     public static final boolean BUILTIN_ARCHIVES_PRODUCTION_OPT_IN = false;
+    /** Feature 022 (research D-9): {@code administration}, group-level only; every area off. */
+    public static final AdministrationConfig BUILTIN_ADMINISTRATION =
+        new AdministrationConfig(false, false, false, false, false);
     /** Feature 020 (research D-15): {@code unsupported.queueEntryRead}, group-level only. */
     public static final boolean BUILTIN_QUEUE_ENTRY_READ = false;
     /** Feature 021 (research D-17): {@code unsupported.serverLogRead}, group-level only. */

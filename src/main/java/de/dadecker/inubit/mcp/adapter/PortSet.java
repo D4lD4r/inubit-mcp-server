@@ -1,14 +1,17 @@
 package de.dadecker.inubit.mcp.adapter;
 
+import de.dadecker.inubit.mcp.domain.model.BlockedProcess;
 import de.dadecker.inubit.mcp.domain.model.CliSettingsSnapshot;
 import de.dadecker.inubit.mcp.domain.model.ConfigurationView;
 import de.dadecker.inubit.mcp.domain.model.ErrorCode;
+import de.dadecker.inubit.mcp.domain.model.ExportFilter;
 import de.dadecker.inubit.mcp.domain.model.InubitVersion;
 import de.dadecker.inubit.mcp.domain.model.LibraryEntry;
 import de.dadecker.inubit.mcp.domain.model.LicenseFacts;
 import de.dadecker.inubit.mcp.domain.model.ListedUser;
 import de.dadecker.inubit.mcp.domain.model.LoginEntry;
 import de.dadecker.inubit.mcp.domain.model.ModuleDetail;
+import de.dadecker.inubit.mcp.domain.model.RuntimeExport;
 import de.dadecker.inubit.mcp.domain.model.ToolError;
 import de.dadecker.inubit.mcp.domain.model.ToolErrorException;
 import de.dadecker.inubit.mcp.domain.model.TraceLevel;
@@ -34,6 +37,7 @@ import de.dadecker.inubit.mcp.domain.port.PartnerManagementPort;
 import de.dadecker.inubit.mcp.domain.port.ProcessControlPort;
 import de.dadecker.inubit.mcp.domain.port.ProcessQueryPort;
 import de.dadecker.inubit.mcp.domain.port.QueueEntryContentPort;
+import de.dadecker.inubit.mcp.domain.port.RuntimeTransferPort;
 import de.dadecker.inubit.mcp.domain.port.ServerLogPort;
 import de.dadecker.inubit.mcp.domain.port.ServerOperationPort;
 import de.dadecker.inubit.mcp.domain.port.ServerSettingsPort;
@@ -53,9 +57,9 @@ import java.util.Set;
  * management), feature 020 (queue-entry content over the StartCLI client), feature 021 (server
  * log downloads), feature 022 (server settings, US1, the user directory, US2, the model
  * details, US3, and the server operation, US4, each over REST and StartCLI, and the tag
- * administration, US4, over StartCLI) and feature 024 (the node tools). Built by a
- * {@link PortSetRegistry.Factory} chosen for the node's effective version (feature 009 research
- * D-16); the monitoring port is not part of it.
+ * administration, US4, and the run-time data transfer, US5, over StartCLI) and feature 024 (the
+ * node tools). Built by a {@link PortSetRegistry.Factory} chosen for the node's effective version
+ * (feature 009 research D-16); the monitoring port is not part of it.
  */
 public record PortSet(ProcessQueryPort processes, LogPort logs, InventoryPort inventory,
     ProcessControlPort processControl, ArtifactPort artifacts, ImportPort imports,
@@ -63,7 +67,8 @@ public record PortSet(ProcessQueryPort processes, LogPort logs, InventoryPort in
     ServerLogPort serverLogs, ServerSettingsPort serverSettings,
     UserDirectoryPort userDirectory, ModelDetailPort modelDetails, ClusterNodePort clusterNodes,
     IoLogPort ioLog, NodeConfigPort nodeConfig, LogLevelPort logLevel,
-    ServerOperationPort serverOperation, TagAdministrationPort tagAdministration) {
+    ServerOperationPort serverOperation, TagAdministrationPort tagAdministration,
+    RuntimeTransferPort runtimeTransfer) {
 
     /**
      * The queue-entry port of port sets without a queue-entry adapter (before feature 020): it
@@ -206,6 +211,33 @@ public record PortSet(ProcessQueryPort processes, LogPort logs, InventoryPort in
             }
         };
 
+    /**
+     * The run-time transfer port of port sets without a run-time transfer adapter (before feature
+     * 022, US5).
+     */
+    private static final RuntimeTransferPort NO_RUNTIME_TRANSFER = new RuntimeTransferPort() {
+        @Override
+        public RuntimeExport export(String fileName, boolean excludeModel, ExportFilter filter,
+            WritePermit permit) {
+            throw noRuntimeTransfer();
+        }
+
+        @Override
+        public List<BlockedProcess> listBlocked(String operationId) {
+            throw noRuntimeTransfer();
+        }
+
+        @Override
+        public String resume(String operationId, WritePermit permit) {
+            throw noRuntimeTransfer();
+        }
+
+        @Override
+        public String deleteBlocked(String operationId, WritePermit permit) {
+            throw noRuntimeTransfer();
+        }
+    };
+
     public PortSet {
         Objects.requireNonNull(processes, "processes");
         Objects.requireNonNull(logs, "logs");
@@ -226,6 +258,25 @@ public record PortSet(ProcessQueryPort processes, LogPort logs, InventoryPort in
         Objects.requireNonNull(logLevel, "logLevel");
         Objects.requireNonNull(serverOperation, "serverOperation");
         Objects.requireNonNull(tagAdministration, "tagAdministration");
+        Objects.requireNonNull(runtimeTransfer, "runtimeTransfer");
+    }
+
+    /**
+     * The ports before feature 022, US5: a run-time transfer call fails with
+     * {@code UNSUPPORTED_VERSION}, as the default of {@code Gateway#runtimeTransfer()}. Used by
+     * port sets without a run-time transfer adapter.
+     */
+    public PortSet(ProcessQueryPort processes, LogPort logs, InventoryPort inventory,
+        ProcessControlPort processControl, ArtifactPort artifacts, ImportPort imports,
+        TagPort tags, PartnerManagementPort partners, QueueEntryContentPort queueEntryContent,
+        ServerLogPort serverLogs, ServerSettingsPort serverSettings,
+        UserDirectoryPort userDirectory, ModelDetailPort modelDetails, ClusterNodePort clusterNodes,
+        IoLogPort ioLog, NodeConfigPort nodeConfig, LogLevelPort logLevel,
+        ServerOperationPort serverOperation, TagAdministrationPort tagAdministration) {
+        this(processes, logs, inventory, processControl, artifacts, imports, tags, partners,
+            queueEntryContent, serverLogs, serverSettings, userDirectory, modelDetails,
+            clusterNodes, ioLog, nodeConfig, logLevel, serverOperation, tagAdministration,
+            NO_RUNTIME_TRANSFER);
     }
 
     /**
@@ -362,6 +413,13 @@ public record PortSet(ProcessQueryPort processes, LogPort logs, InventoryPort in
         return new ToolErrorException(ToolError.of(ErrorCode.UNSUPPORTED_VERSION,
             "Server operations are not available on this adapter line",
             "This port set has no server operation adapter",
+            "Call list_nodes for what this node supports"));
+    }
+
+    private static ToolErrorException noRuntimeTransfer() {
+        return new ToolErrorException(ToolError.of(ErrorCode.UNSUPPORTED_VERSION,
+            "Run-time data transfer is not available on this adapter line",
+            "This port set has no run-time transfer adapter",
             "Call list_nodes for what this node supports"));
     }
 

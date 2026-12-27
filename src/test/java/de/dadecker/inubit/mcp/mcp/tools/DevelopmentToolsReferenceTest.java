@@ -34,6 +34,9 @@ import org.junit.jupiter.api.Test;
  * T066 (US4): {@code operate_server} and {@code manage_tags} are the thirty-first and thirty-second
  * tools, quoted as announced, with their actions, fields, errors and state per version as the
  * production matrix declares it; docs/setup.md names their write settings and {@code CLIENT}.
+ * T073 (US5): {@code transfer_runtime_data} is the thirty-third tool, quoted as announced, with
+ * its actions, fields, errors and state per version in the same way; docs/setup.md names the audit
+ * outcome {@code UNKNOWN}.
  * Feature 026 (T021, FR-012): {@code get_inventory_item} is quoted with its new description, and
  * docs/tools.md describes the {@code management} section of a module and the
  * {@code managedModules} of a system diagram field by field, with the capability
@@ -75,7 +78,7 @@ class DevelopmentToolsReferenceTest {
             "| [`restore_backup`](#restore_backup) |", "| [`set_active`](#set_active) |",
             "| [`tag_artifacts`](#tag_artifacts) |", "| [`run_e2e_test`](#run_e2e_test) |",
             "| [`deploy_release`](#deploy_release) |",
-            "All thirty-two tools");
+            "All thirty-three tools");
     }
 
     @Test
@@ -113,8 +116,8 @@ class DevelopmentToolsReferenceTest {
         assertThat(reference).contains(
             "[acme] " + Terminology.DEFAULT.render(GetServerSettingsTool.DESCRIPTION),
             "| [`get_server_settings`](#get_server_settings) |",
-            "`get_server_settings`, `read_users`, `read_model_details`, `operate_server` and"
-                + " `manage_tags` of feature 022 [their delta]("
+            "`get_server_settings`, `read_users`, `read_model_details`, `operate_server`,"
+                + " `manage_tags` and `transfer_runtime_data` of feature 022 [their delta]("
                 + "../specs/022-full-interface-coverage/contracts/mcp-tools-delta.md)",
             "| `get_server_settings` | `server_settings` |", "`reading server settings`",
             "`get_server_settings` is **offered only if**");
@@ -303,6 +306,27 @@ class DevelopmentToolsReferenceTest {
 
         assertThat(folded(SETUP)).contains("`operate_server` and `manage_tags` (feature 022,",
             "with `CLIENT` (non-production only) the first call executes without a preview");
+    }
+
+    @Test
+    void transferRunTimeDataIsQuotedAsRenderedAndDescribed() throws IOException {
+        String reference = folded(TOOLS);
+
+        assertThat(reference).contains(
+            "[acme] " + Terminology.DEFAULT.render(TransferRuntimeDataTool.DESCRIPTION),
+            "| [`transfer_runtime_data`](#transfer_runtime_data) |",
+            "| `transfer_runtime_data` (feature 022) | `runtime_transfer` |");
+        String section = section(reference, "## `transfer_runtime_data`");
+        assertThat(section).contains("`export`", "`listBlocked`", "`resume`", "`deleteBlocked`",
+            "`node`", "`fileName`", "`conditions`", "`column`", "`equals`", "`in`",
+            "`excludeModel`", "`operationId`", "`offset`", "`limit`", "`reason`",
+            "`confirmationCode`", "`preview`", "`result`", "`runtimeExport`", "`warnings`",
+            "`page`", "`processId`", "`host`", "`archivePath`", "`UNKNOWN`", "`NOTHING_TO_DO`",
+            "`administration.runtimeData`", "| `NOT_CONFIGURED` |", "| `CONFLICT` |",
+            "| `PRECONDITION_FAILED` |", "| `UNSUPPORTED_VERSION` |");
+        assertVersionStates(section, Capability.RUNTIME_TRANSFER);
+
+        assertThat(folded(SETUP)).contains("`UNKNOWN` (feature 022,");
     }
 
     /** The state per version follows the production matrix (US4: 8.1 flipped in T066). */
