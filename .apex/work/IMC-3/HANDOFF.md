@@ -10,7 +10,7 @@ Plan and tasks: `specs/022-full-interface-coverage/plan.md`, `tasks.md` T067–T
 
 ## Done since last handoff
 - T070 to T074, each approved in review round 1.
-- Phase review of the whole mandate (`reviews/mandate-A-phase-r1.md`): 1 major and 5 minors. The major and the minors in the touch set are fixed (`reviews/A-fixes-r1.md`, approved in round 1).
+- Phase review of the whole mandate (`reviews/mandate-A-phase-r1.md`): 1 major and 4 minors. The major and the three minors in the touch set are fixed (`reviews/A-fixes-r1.md`, approved in round 1).
 - Full build, Python tests, PR.
 
 ## Next step
