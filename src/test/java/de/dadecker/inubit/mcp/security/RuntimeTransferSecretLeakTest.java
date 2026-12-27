@@ -11,6 +11,7 @@ import ch.qos.logback.core.read.ListAppender;
 import de.dadecker.inubit.mcp.TestWiring;
 import de.dadecker.inubit.mcp.adapter.cli.FakeProcessLauncher;
 import de.dadecker.inubit.mcp.adapter.cli.ProcessLauncher;
+import de.dadecker.inubit.mcp.adapter.cli.ScriptedProcessLauncher;
 import de.dadecker.inubit.mcp.config.ConfigLoader;
 import de.dadecker.inubit.mcp.config.ProfileConfig;
 import de.dadecker.inubit.mcp.domain.model.Capability;
@@ -314,11 +315,10 @@ class RuntimeTransferSecretLeakTest {
     /** A run with a command answers by its prefix; the client version probe is replayed. */
     private ProcessLauncher launcher() {
         return spec -> {
-            int option = spec.command().indexOf("--execCommand");
-            if (option < 0) {
+            if (!spec.startCliArguments().contains("--execCommand")) {
                 return FakeProcessLauncher.replaying("version").launch(spec);
             }
-            String command = spec.command().get(option + 1);
+            String command = ScriptedProcessLauncher.execCommand(spec);
             commands.add(command);
             Reply reply = answers.entrySet().stream()
                 .filter(answer -> command.startsWith(answer.getKey() + " "))
