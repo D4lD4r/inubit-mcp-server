@@ -857,7 +857,7 @@ area is off by default.
 | `administration.libraries` | group | `false` | libraries, plug-ins, EDI rules, module keys |
 | `administration.settings` | group | `false` | threads, privileged share, DB tolerance, configuration, license, backup start options |
 | `administration.users` | group | `false` | users, groups, roles, imports, messages |
-| `administration.runtimeData` | group | `false` | run-time data export, import, resume, delete, validate, list blocked |
+| `administration.runtimeData` | group | `false` | run-time data export, resume, delete, list blocked (no validation, no import: the operator runs both by hand) |
 
 ```yaml
 groups:
@@ -871,8 +871,10 @@ groups:
         baseUrl: https://inubit-test-01.example.test:8443
 ```
 
-**Delivered areas:** none yet. No tool of any of the five areas is delivered, so each setting is
-accepted and has no effect. `operate_server` and `manage_tags` need no area opt-in.
+**Delivered areas:** `runtimeData`, used by
+[`transfer_runtime_data`](tools.md#transfer_runtime_data) (supported on INUBIT 8.1). The settings of
+the other four areas are accepted and have no effect. `operate_server` and `manage_tags` need no
+area opt-in.
 
 - The value must be a YAML boolean, only `true` or `false`; an empty value is the default
   `false`; anything else (also `yes`, `1` or the text `"true"`) is a startup error that does not
@@ -881,7 +883,7 @@ accepted and has no effect. `operate_server` and `manage_tags` need no area opt-
   (unknown key): the opt-in is a decision per group.
 - An enabled area on a group with `production: true` is a warning.
 - An enabled area on a group none of whose nodes has `write.enabled: true` is an error. For
-  `runtimeData` it is only a warning, because its two reads need no write access.
+  `runtimeData` it is only a warning, because its one read, `listBlocked`, needs no write access.
 - `list_nodes` shows the enabled areas of each node, and `--check-config`
   ([section 6](#6-check-the-configuration)) shows them per group.
 
@@ -1148,7 +1150,8 @@ The warnings these settings can cause are listed in
 Every call of `restart_process` or `kill_process` that reaches the tool — refused, previewed,
 executed or failed — is appended to the audit log before the result is returned; so is every
 call of the development tools, of `deploy_release`, of `export_archives`, of `operate_server`,
-of `manage_tags` and of `record_knowledge` ([Development settings](#development-settings),
+of `manage_tags`, of `transfer_runtime_data` (its read `listBlocked` included) and of
+`record_knowledge` ([Development settings](#development-settings),
 [Stage chain and deployments](#stage-chain-and-deployments),
 [Workbench archives](#workbench-archives), [Local knowledge](#local-knowledge)), and every call
 of the read tool `find_partners` (feature 018), because it reads partner data; if one of its
@@ -1174,6 +1177,7 @@ they cannot change anything.
   (`restart_process`, `kill_process`, the development tools `import_artifacts`,
   `restore_backup`, `set_active`, `tag_artifacts`, `run_e2e_test`, `backup_retention` for the
   removal of old backups, `deploy_release`, `export_archives`, `operate_server`, `manage_tags`,
+  `transfer_runtime_data`,
   `find_partners` and
   `record_knowledge` — node `-`, inputs the masked note name, `mode`, `sizeBefore`,
   `sizeAfter`), `step` (`PREVIEW` for the

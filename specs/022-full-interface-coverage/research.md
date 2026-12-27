@@ -154,8 +154,8 @@ archive confidential, with and without the option (IMC-69, option A). Not chosen
   value. LS-1 may show that more characters work (`-`, `_`, `.`); they are added only if recorded.
 - An `in` list holds 1–50 values.
 
-The server builds `'c1=v1 AND c2 in (a, b)'`, single-quoted as the vendor requires, through
-`CliCommand.Builder`. `inFile` and `--filterProcessIds` are not offered (spec, exclusions).
+The server builds `'c1=v1 AND c2 in (a, b)'`, single-quoted as the vendor requires, through the
+factory method `CliCommand.processExport`. `inFile` and `--filterProcessIds` are not offered (spec, exclusions).
 
 **Rationale**: the vendor grammar is `AND` plus `=` and `in`. Structured fields keep free text off the
 command line.
@@ -294,7 +294,7 @@ spread over the adapters.
   booleans, default `false`. `ConfigValidator` gives a warning for every area enabled on a
   production group. When an area is enabled while `write.enabled` is false on every node of the
   group, it gives an error, because the opt-in would have no effect. The exception is
-  `runtimeData`, which gives a warning, because its two reads need no write enablement. Pattern and touched files as for
+  `runtimeData`, which gives a warning, because its one read, `listBlocked`, needs no write enablement (IMC-64 removed the second). Pattern and touched files as for
   `unsupported.serverLogRead` (`Defaults`, `ConfigLoader`, `ConfigValidator`, `ConfigSummary`,
   `EffectiveNodeConfig`, `Wiring`, docs).
 - **Per profile** (`ProfileConfig`): `uploads: {folders: [...], maxBytes: {license, keystore,
@@ -1065,6 +1065,10 @@ returning an `InubitRefusal` (like `ContactedException`), and a runner that catc
 rebuilding the error. Every other
 error text stays a plain `UNEXPECTED_RESPONSE` and gives `UNKNOWN`, because INUBIT may have changed something before it
 failed. No new error code is needed.
+
+A failure before INUBIT was reached is told apart by a type too: a runner throws
+`domain/model/NotConnectedException` (a wait for a login, the pin check, a login that cannot connect),
+and `SendFailure` maps it to `FAILED`, whatever its code.
 
 After `UNKNOWN` the state is read again where a read exists. The result names that read, or says that there
 is none. The server never sends the change again. For a run-time data export the text of US5 AS13

@@ -118,11 +118,11 @@ public final class CapabilityMatrix {
      * yet verified"; the commit that adds the recording of one removes it here. Feature 022 (D-2,
      * D-26): so is managing tags (US4), whose active-tag actions the recordings of T055 did not
      * verify (research D-18); operating the server left the set with its recordings (T054) and
-     * contract tests (T066); so is the run-time data transfer (US5) until its contract tests
-     * (T074).
+     * contract tests (T066); the run-time data transfer (US5) left it with its recordings (T069)
+     * and contract tests (T074).
      */
     private static final Set<Capability> V8_1_NOT_YET_VERIFIED = Set.of(Capability.IO_LOG_READ,
-        Capability.TAG_ADMINISTRATION, Capability.RUNTIME_TRANSFER);
+        Capability.TAG_ADMINISTRATION);
 
     /**
      * Feature 024: the same for 9.0. Feature 026 (research D-2): checking module management until
@@ -140,10 +140,10 @@ public final class CapabilityMatrix {
      * contract tests T046); of the node tools of feature 024 the cluster's node list, the node
      * configuration and the temporary log levels since their recordings (T025, T038, T058), the
      * I/O log not yet verified; operating the server (feature 022, US4) since its recordings
-     * (T054, contract tests T066), managing tags (US4) and the run-time data transfer (US5) not
-     * yet verified; checking module
-     * management (feature 026, research D-2) by owner decision on the recorded 8.1 contracts of
-     * its endpoints.
+     * (T054, contract tests T066), the run-time data transfer (US5) since its recordings (T069,
+     * contract tests T074), managing tags (US4) not yet verified; checking module management
+     * (feature 026, research D-2) by owner decision on the recorded 8.1 contracts of its
+     * endpoints.
      */
     private static final Entry V8_1 = new Entry(new VersionRange(8, 1, 8, 1),
         unsupported(ALL_SUPPORTED, V8_1_NOT_YET_VERIFIED), Map.of(), false,

@@ -111,6 +111,16 @@ Reports are especially welcome for:
   its group's opt-in, a level change without write access, the production opt-in, the
   confirmation or an audit record, a change or reset sent to another node than the one named, a
   configured credential reaching a result unmasked, and a lease store others can read.
+- **Run-time data** (`transfer_runtime_data`): off unless the node's group has
+  `administration.runtimeData`. With it, `listBlocked` reads the ids of blocked processes without
+  write access; `export`, `resume` and `deleteBlocked` also need effective write access, a reason
+  and a server-issued confirmation code, whatever `write.confirmation` says. An export blocks the
+  processes that meet its conditions and writes an archive into the backup folder of the INUBIT
+  host, overwriting a file of the same name. The server does not move, read, validate or import
+  that archive. **It can hold workflows, tags, user and configuration data of the whole user group,
+  also when model data is to be left out** (seen on 8.1.17), so treat it as confidential. Reports
+  are welcome for an action without the opt-in, a change without write access, the confirmation
+  or an audit record, and an export without a condition.
 - **Local knowledge** (`read_knowledge`, `record_knowledge`): the notes are plain Markdown files
   on the local disk, **unencrypted**; what the server creates there (folder, notes, history
   versions, lock file) is owner-only, existing folders keep their permissions (the server warns

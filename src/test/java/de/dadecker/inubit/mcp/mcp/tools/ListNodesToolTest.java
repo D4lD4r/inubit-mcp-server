@@ -1534,8 +1534,9 @@ class ListNodesToolTest {
     // --- feature 022 T071: runtime_transfer (US5) ----------------------------------------------
 
     @Test
-    void runTimeTransferIsListedForOptedInNodesWithAClientAsNotYetVerified() {
-        // the opt-in without write enablement lists it (FR-016a); prod has no opt-in
+    void runTimeTransferIsUsableOnOptedInEightOneNodesWithoutWriteAccess() {
+        // the opt-in without write enablement is enough for listBlocked (FR-016a); prod has no
+        // opt-in
         String baseUrl = "https://localhost:" + wireMock.httpsPort();
         String yaml = """
             profile:
@@ -1567,10 +1568,7 @@ class ListNodesToolTest {
         Map<String, JsonNode> versions = traceVersions(config, CapabilityMatrix.production());
 
         JsonNode optedIn = versions.get("test/node1");
-        assertThat(usable(optedIn)).doesNotContain("runtime_transfer");
-        assertThat(notUsable(optedIn)).contains("runtime_transfer");
-        assertThat(reason(optedIn, "runtime_transfer"))
-            .contains("test/node1: transferring run-time data is not yet verified for INUBIT");
+        assertThat(usable(optedIn)).contains("runtime_transfer");
         JsonNode prod = versions.get("prod/node1");
         assertThat(usable(prod)).doesNotContain("runtime_transfer");
         assertThat(notUsable(prod)).doesNotContain("runtime_transfer");

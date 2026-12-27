@@ -7,9 +7,10 @@ Plan and tasks: `specs/022-full-interface-coverage/plan.md`, `tasks.md` T067–T
 
 **Base check (decisions/0029):** neither the mandate nor its Intent IMC-1 has a predecessor (Requires: none). Base: `main` 2a9c3f2b.
 
-**Running step:** T074, implementer and reviewer loop, started 2026-12-27 06:03, expected duration up to 120 minutes; then the full build.
+**Running step:** full build `mvn -o -B clean verify` (local, macOS), started 2026-12-27 06:14, expected duration 15 to 25 minutes; phase review of the mandate diff in parallel.
 
 ## Done since last handoff
+- T074 contract test, coverage rows, capability on 8.1, documents, approved in round 1, 3 minors.
 - T073 tool `transfer_runtime_data`, approved in round 1, 3 documentation minors (handed to T074).
 - T072a export, resume and deleteBlocked with preview and confirmation, approved in round 1, 2 minors (case of the id in the lock key, assertion on the new preview; handed to T073).
 - T072 read guard and listing of blocked processes, approved in round 1, 4 minors: id form checked only after the PENDING record and fixed area in the guard text (handed to T072a), test with write off and runtimeData on (handed to T073), layout commit (done separately).

@@ -165,3 +165,15 @@ later checkpoints and SC-007/SC-009:
   T038a (docs, CHANGELOG, PR). T026 was started and stopped before any change.
 - Outside this branch: the profile's stage `kon` has the placeholder pin `<fingerprint>`, which
   makes the profile unloadable until the real pin is set.
+
+## T074 – delivery of US5 (2026-12-27)
+
+- `transfer_runtime_data` is supported on INUBIT 8.1: the rows of `process listBlocked`, `export`
+  (with `--filterExpression` and `--excludeModel`), `resume` and `deleteBlocked` are reachable;
+  9.0 waits (`9.0-followup`). `process validateExport` and `process import` are excluded on both
+  lines (IMC-64).
+- Export without `--excludeModel` was not recorded as a command of its own; it sends the recorded
+  `export` and `--filterExpression` forms without the option.
+- New contract test observed failing first: 3 of 7 (rows, exclusions, gate); the 4 replays of the
+  recordings passed before the flip.
+- Targeted tests afterwards: 1643 run, 0 failures, 5 skipped. No server was contacted.

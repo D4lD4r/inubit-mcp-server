@@ -31,11 +31,11 @@ class CapabilityMatrixTest {
      * details (T046); feature 024: the cluster's node list, the node configuration and the
      * temporary log levels since their 8.1 recordings (T025, T038, T058), the I/O log waits for
      * its recording (below); feature 022 US4: operating the server since its recordings (T054,
-     * contract tests T066), managing tags waits for its active-tag check (T055, below).
+     * contract tests T066), managing tags waits for its active-tag check (T055, below); US5:
+     * transferring run-time data since its recordings (T069, contract tests T074).
      */
     @ParameterizedTest
-    @EnumSource(value = Capability.class, names = {"IO_LOG_READ", "TAG_ADMINISTRATION",
-        "RUNTIME_TRANSFER"},
+    @EnumSource(value = Capability.class, names = {"IO_LOG_READ", "TAG_ADMINISTRATION"},
         mode = Mode.EXCLUDE)
     void everyCapabilityIsSupportedOn81(Capability capability) {
         assertThat(production.state(version("8.1.17"), capability))
@@ -479,8 +479,7 @@ class CapabilityMatrixTest {
      * managing tags not before its active-tag check (below).
      */
     @ParameterizedTest
-    @EnumSource(value = Capability.class, names = {"IO_LOG_READ", "TAG_ADMINISTRATION",
-        "RUNTIME_TRANSFER"},
+    @EnumSource(value = Capability.class, names = {"IO_LOG_READ", "TAG_ADMINISTRATION"},
         mode = Mode.EXCLUDE)
     void everyCapabilityIsPossiblySupportedOnTheProductionMatrix(Capability capability) {
         assertThat(production.possiblySupported(capability)).isTrue();
@@ -834,17 +833,17 @@ class CapabilityMatrixTest {
         assertThat(Capability.RUNTIME_TRANSFER.admittedPerChannel()).isFalse();
     }
 
-    /** Its contract tests come with the delivery of US5 (T074). */
+    /** 8.1 since its recordings (T069) and contract tests (T074); 9.0 has no recording. */
     @Test
-    void runtimeTransferIsNotYetVerifiedOn81And90() {
-        for (Optional<InubitVersion> verified : List.of(version("8.1.17"), version("9.0.10"))) {
-            assertThat(production.state(verified, Capability.RUNTIME_TRANSFER))
-                .as("%s", verified).isEqualTo(SupportState.UNSUPPORTED);
-            assertThat(production.note(verified, Capability.RUNTIME_TRANSFER))
-                .as("%s", verified).contains("not yet verified");
-        }
+    void runtimeTransferIsSupportedOn81AndNotYetVerifiedOn90() {
+        assertThat(production.state(version("8.1.17"), Capability.RUNTIME_TRANSFER))
+            .isEqualTo(SupportState.SUPPORTED);
+        assertThat(production.note(version("8.1.17"), Capability.RUNTIME_TRANSFER)).isEmpty();
+        assertThat(production.state(version("9.0.10"), Capability.RUNTIME_TRANSFER))
+            .isEqualTo(SupportState.UNSUPPORTED);
+        assertThat(production.note(version("9.0.10"), Capability.RUNTIME_TRANSFER))
+            .contains("not yet verified");
         assertThat(production.lines(Capability.RUNTIME_TRANSFER)).containsExactly("8.1", "9.0");
-        assertThat(production.possiblySupported(Capability.RUNTIME_TRANSFER)).isFalse();
     }
 
     // --- feature 026 T003: checking module management (research D-2) --------------------------

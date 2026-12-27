@@ -7,6 +7,22 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `transfer_runtime_data` (feature 022) moves the run-time data of running processes and repairs
+  what that leaves blocked, on ONE node: `export` (file name, filter conditions and
+  `excludeModel`) writes an archive into the backup folder of the INUBIT host and blocks the
+  exported processes, `listBlocked` lists them, `resume` and `deleteBlocked` resume or delete
+  them, also after an import run by hand. It does **not** validate or import an archive; the
+  operator runs `process validateExport` and `process import` by hand. The changes need write
+  access and two calls, every action needs the group opt-in `administration.runtimeData`, and
+  every call is audited. The archive can hold workflows, tags, user and configuration data, also
+  with `excludeModel`, and must be treated as confidential. **Supported on INUBIT 8.1**, verified
+  against the recorded, neutralized answers of a non-production 8.1.17 node; "not yet verified" on
+  9.0.
+- The administration opt-ins `administration.*` per group, shown by `list_nodes` and
+  `--check-config`; only `runtimeData` has an effect so far.
+
 ### Fixed
 
 - `import_artifacts` no longer reports a false `CONFLICT` for an artifact whose local change is

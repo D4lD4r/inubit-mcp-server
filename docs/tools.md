@@ -215,7 +215,7 @@ a call, and refuses or warns. How a node's version is configured, detected and p
 | `set_temporary_log_level`, `reset_temporary_log_level` (feature 024) | `log_level_write` | write | StartCLI + helper on the INUBIT client (answering node) | supported (8.1 and 9.0) | refused | refused | refused (not yet verified) |
 | `operate_server` (feature 022) | `server_operation` | write | StartCLI + REST | 8.1: supported; 9.0: refused (not yet verified), see [its section](#operate_server) | refused | refused | refused (not yet verified) |
 | `manage_tags` (feature 022) | `tag_administration` | write | StartCLI | 8.1: refused (not yet verified); 9.0: refused (not yet verified), see [its section](#manage_tags) | refused | refused | refused (not yet verified) |
-| `transfer_runtime_data` (feature 022) | `runtime_transfer` | write; `listBlocked` reads | StartCLI | 8.1: refused (not yet verified); 9.0: refused (not yet verified), see [its section](#transfer_runtime_data) | refused | refused | refused (not yet verified) |
+| `transfer_runtime_data` (feature 022) | `runtime_transfer` | write; `listBlocked` reads | StartCLI | 8.1: supported; 9.0: refused (not yet verified), see [its section](#transfer_runtime_data) | refused | refused | refused (not yet verified) |
 
 A deployment backup restored on a node that is also a development stage is checked as
 `development_writes`; both capabilities have the same states in this version. Refusal and
@@ -225,7 +225,7 @@ warning texts name the capability in words: `monitoring`, `process diagnosis`, `
 log`, `downloading the web service log`, `reading server settings`, `reading users`, `reading
 model details`, `reading the cluster's node list`, `reading module input/output logging`,
 `reading node configuration values`, `changing temporary log levels`, `operating the server`,
-`managing tags`, `checking module management`. The node tools of feature
+`managing tags`, `transferring run-time data`, `checking module management`. The node tools of feature
 024 are "not yet verified" on a line until a recorded, neutralized answer of that line is under
 contract test; until then that line is refused like any other (`… is not yet verified for INUBIT
 9.0; nothing was sent`). Before feature 012, `find_processes` and `query_logs` shared the
@@ -236,8 +236,8 @@ warning; every other capability is refused, on 7.4 as "not yet verified" (see
 [INUBIT 6.1](#inubit-61-feature-012) and [INUBIT 7.4](#inubit-74-feature-025)).
 
 INUBIT 9.0 (feature 017) has the capabilities of 8.1, with the same result shapes and without
-the "not verified" warning — except `server_operation` (feature 022) and `module_management`
-(feature 026), which 9.0 refuses as "not yet verified" until a 9.0 recording exists, and
+the "not verified" warning — except `server_operation`, `runtime_transfer` (both feature 022)
+and `module_management` (feature 026), which 9.0 refuses as "not yet verified" until a 9.0 recording exists, and
 `partner_management` (feature 018): the Partner Management
 export has been checked on INUBIT 8.1 only, so on 9.0 `find_partners` and the partner usage of
 `get_inventory_item` run with the warning `INUBIT 9.0.3 on qa/node1 is not verified for partner
@@ -776,7 +776,7 @@ part of the result.
 | `server` | `{version, source, at?}` with `source` `detected` (an `AUTO` node, detected before a tool call), `observed` (read by `get_health`, also on a pinned node) or `pinned` (the pin, without `at`; `6.1` for `V6_1`, `7.4` for `V7_4`, a concrete pin with all its parts, e.g. `7.4.0.90`, `8.1` for `V8_1`, `9.0` for `V9_0`, `9.x` for `V9_X`); or only `{"state": "not_yet_detected"}` (call `get_health`), or `{"state": "unknown", "reason": "<error code>", "at": …}` after a failed detection. Times are ISO-8601 to the second |
 | `client` | the StartCLI client as in `get_health`: `{version, supportedFrom?, supportedTo?, comparison}` with `comparison` `match`, `mismatch` or `not_comparable` (the server version is unknown or has no patch, e.g. `V8_1`); or only `state`: `not_available` (no StartCLI installation), `not_yet_detected` (not probed yet; after a timed-out probe with `reason` `TIMEOUT` and `at`) or `unknown` (the probe failed: error code in `reason`, `at`) |
 | `status` | `supported` (every capability the configuration allows is supported), `partially_supported` (some are usable, others are unverified or not usable; e.g. an INUBIT 9.0 node, on which `partner_management` is unverified, feature 018, or an INUBIT 6.1 or 7.4 node, feature 025), `unsupported` (none is usable) or `unknown` (an `AUTO` node whose version is not yet detected or unknown) |
-| `capabilities` | `usable`: the capabilities whose tools run on the node now (supported, or unverified for reads, and not refused by the client), out of those its configuration allows (the reads always; `workspace_export` with a StartCLI installation; `development_writes` on a development stage; `deployment` in a group that receives deployments; `e2e_test` where `e2eTests` allows it; `process_control` with write access; `queue_entry_read` only for nodes whose group has `unsupported.queueEntryRead: true`; `trace_log_read` for nodes with an INUBIT client home; `webservice_log_read` only for nodes whose group has `unsupported.serverLogRead: true` and that have an INUBIT client home; feature 024: `cluster_nodes_read` only for nodes whose group has `unsupported.nodeStatusRead: true`, `io_log_read` only for nodes whose group has `unsupported.ioLogRead: true`, `node_config_read` only for nodes whose group has `unsupported.nodeConfigRead: true` and `log_level_write` only for nodes with write access whose group has `unsupported.logLevelWrite: true`, each only with an INUBIT client home). `notUsable`: `[{capability, reason}]` with the reason the call would be refused; `inventory (StartCLI parts)` when `inventory` runs for its REST part but the client refuses its StartCLI parts (module list, version histories) |
+| `capabilities` | `usable`: the capabilities whose tools run on the node now (supported, or unverified for reads, and not refused by the client), out of those its configuration allows (the reads always; `workspace_export` with a StartCLI installation; `development_writes` on a development stage; `deployment` in a group that receives deployments; `e2e_test` where `e2eTests` allows it; `process_control` with write access; `runtime_transfer` only for nodes whose group has `administration.runtimeData`, also without write access because `listBlocked` needs none; `queue_entry_read` only for nodes whose group has `unsupported.queueEntryRead: true`; `trace_log_read` for nodes with an INUBIT client home; `webservice_log_read` only for nodes whose group has `unsupported.serverLogRead: true` and that have an INUBIT client home; feature 024: `cluster_nodes_read` only for nodes whose group has `unsupported.nodeStatusRead: true`, `io_log_read` only for nodes whose group has `unsupported.ioLogRead: true`, `node_config_read` only for nodes whose group has `unsupported.nodeConfigRead: true` and `log_level_write` only for nodes with write access whose group has `unsupported.logLevelWrite: true`, each only with an INUBIT client home). `notUsable`: `[{capability, reason}]` with the reason the call would be refused; `inventory (StartCLI parts)` when `inventory` runs for its REST part but the client refuses its StartCLI parts (module list, version histories) |
 | `warnings` | only when non-empty: a pin contradicted by `get_health`, a client that differs from the server or excludes it (see [the warnings](#inubit-versions-and-capabilities-feature-009)) |
 
 | `startCli` field | Meaning |
@@ -3629,8 +3629,9 @@ is in `tools/list` when a group has `administration.runtimeData`.
 
 **Versions.** The capability `runtime_transfer`:
 
-- INUBIT 8.1: not yet verified, every call is refused `UNSUPPORTED_VERSION`.
-- INUBIT 9.0: not yet verified.
+- INUBIT 8.1: supported, verified against the recorded, neutralized answers of a non-production
+  8.1.17 node.
+- INUBIT 9.0: not yet verified, every call is refused `UNSUPPORTED_VERSION`.
 - INUBIT 6.1, any other line and an unknown version: refused.
 
 **Not offered**: validating and importing an archive. `process validateExport` reads the archive
@@ -3679,15 +3680,19 @@ the run-time data; the operator runs both by hand.
 | `PRODUCTION_PROTECTED`, `WRITE_DISABLED` | a change without the write access it needs; `listBlocked` needs none |
 | `UNSUPPORTED_VERSION` | the capability is not verified for the node's INUBIT version |
 | `CLI_UNAVAILABLE`, `AUTH_FAILED` | no usable StartCLI client or credentials |
+| `UNEXPECTED_RESPONSE`, `TIMEOUT` | the read of the blocked processes (`listBlocked`, also before `resume` or `deleteBlocked`) failed: an unknown answer, or none in time; nothing was changed |
 | `CONFLICT` | the blocked processes changed since the preview; the error carries a new preview |
 | `CONFIRMATION_INVALID` | an unknown, used or expired code, or other inputs |
 | `PRECONDITION_FAILED` | a second change of the same operation id or archive name while one runs |
 | `INTERNAL` | the audit record cannot be written; nothing is sent |
 
+A failure while a confirmed change is sent is not a tool error: the call returns a `result` with
+the outcome `FAILED` (nothing reached INUBIT, or INUBIT refused) or `UNKNOWN` (INUBIT may have
+executed it).
+
 **Example prompt**: "Which processes does the export 7f3a2c10-1111-2222-3333-444455556666 still
 block on dev/node1?" → `transfer_runtime_data(node: "dev/node1", action: "listBlocked",
-operationId: "7f3a2c10-1111-2222-3333-444455556666")`; refused with `UNSUPPORTED_VERSION` until
-the run-time data actions are verified.
+operationId: "7f3a2c10-1111-2222-3333-444455556666")`.
 
 ## The workspace (feature 003)
 

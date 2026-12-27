@@ -15,11 +15,11 @@ Source: vendor pages "Command Line Interface" (with subpages) and "REST API" (ev
 
 | State | 8.1 | 9.0 |
 | --- | ---: | ---: |
-| reachable | 58 | 50 |
+| reachable | 64 | 50 |
 | covered | 40 | 40 |
-| planned | 82 | 89 |
+| planned | 74 | 87 |
 | undocumented | 3 | 1 |
-| excluded | 71 | 74 |
+| excluded | 73 | 76 |
 | all entries | 254 | 254 |
 
 ## A. Server state and settings
@@ -159,16 +159,16 @@ Source: vendor pages "Command Line Interface" (with subpages) and "REST API" (ev
 | CLI `processErrorStart` | WRITE | - | reachable `restart_process/default` | reachable `restart_process/default` |
 | CLI `kill` | WRITE | - | reachable `kill_process/default` | reachable `kill_process/default` |
 | CLI `processdelete error` | WRITE | US4 | reachable `operate_server/deleteErrorProcesses` | planned, waits `9.0-followup` |
-| CLI `process listBlocked` | READ | US5 | planned | planned |
-| CLI `process validateExport` | READ | US5 | planned | planned |
-| CLI `process export` | WRITE | US5 | planned | planned |
-| CLI `process export --excludeModel` | WRITE | US5 | planned | planned |
-| CLI `process export --filterExpression` | WRITE | US5 | planned | planned |
+| CLI `process listBlocked` | READ | US5 | reachable `transfer_runtime_data/listBlocked` | planned, waits `9.0-followup` |
+| CLI `process validateExport` | READ | US5 | excluded: reads the archive on the StartCLI computer, not on the INUBIT host; run by hand (IMC-64) | excluded: reads the archive on the StartCLI computer, not on the INUBIT host; run by hand (IMC-64) |
+| CLI `process export` | WRITE | US5 | reachable `transfer_runtime_data/export` | planned, waits `9.0-followup` |
+| CLI `process export --excludeModel` | WRITE | US5 | reachable `transfer_runtime_data/export` | planned, waits `9.0-followup` |
+| CLI `process export --filterExpression` | WRITE | US5 | reachable `transfer_runtime_data/export` | planned, waits `9.0-followup` |
 | CLI `process export --filterExpression inFile` | WRITE | - | excluded: reads a file on the INUBIT host | excluded: reads a file on the INUBIT host |
 | CLI `process export --filterProcessIds` | WRITE | - | excluded: reads a file on the INUBIT host | excluded: reads a file on the INUBIT host |
-| CLI `process import` | WRITE | US5 | planned | planned |
-| CLI `process resume` | WRITE | US5 | planned | planned |
-| CLI `process deleteBlocked` | WRITE | US5 | planned | planned |
+| CLI `process import` | WRITE | US5 | excluded: not known what else of the archive it writes; run by hand (IMC-64) | excluded: not known what else of the archive it writes; run by hand (IMC-64) |
+| CLI `process resume` | WRITE | US5 | reachable `transfer_runtime_data/resume` | planned, waits `9.0-followup` |
+| CLI `process deleteBlocked` | WRITE | US5 | reachable `transfer_runtime_data/deleteBlocked` | planned, waits `9.0-followup` |
 | REST `GET /log/{name}` | READ | - | covered `query_logs` | covered `query_logs` |
 | REST `GET /log/processLog` | READ | - | excluded: the log processLog fails on INUBIT 8.1.17 (vendor side) | excluded: the log processLog fails on INUBIT 8.1.17 (vendor side) |
 | REST `POST /log/{name}` | READ | - | reachable `query_logs/default` | reachable `query_logs/default` |

@@ -1199,7 +1199,7 @@ needs the confirmation (US5 AS1, AS2, AS5–AS13).
   - Failing tests first: `TransferRuntimeDataToolTest` (also the output schema: preview, change result with and without
     `runtimeExport`, `page`; the actions `validate` and `import` do not exist), the tests of the tool recipe,
     `security/RuntimeTransferSecretLeakTest`.
-- [ ] T074 [US5] Delivery recipe for US5: `adapter/RuntimeTransferV81ContractTest.java`; `docs/setup.md`
+- [X] T074 [US5] Delivery recipe for US5: `adapter/RuntimeTransferV81ContractTest.java`; `docs/setup.md`
   (`administration.runtimeData`: without the import and the validation, one read); the coverage rows
   `process validateExport` and `process import` → `excluded` on 8.1 and 9.0, each with its reason (spec
   Background, IMC-64); `delivered-stories` + US5. Then open the PR.

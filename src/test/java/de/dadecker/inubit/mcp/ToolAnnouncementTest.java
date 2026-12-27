@@ -992,8 +992,7 @@ class ToolAnnouncementTest {
 
     @Test
     void aGroupWithTheRunTimeDataOptInAnnouncesTransferRunTimeData() {
-        // listBlocked is a read (FR-016a): no write access needed; the production matrix keeps
-        // RUNTIME_TRANSFER "not yet verified", so each call is refused by the version gate
+        // listBlocked is a read (FR-016a): no write access needed
         assertThat(groupTools("V8_1", RUNTIME_DATA_OPT_IN, false, CapabilityMatrix.production()))
             .as("without write access").contains("transfer_runtime_data")
             .doesNotContain("manage_tags");
