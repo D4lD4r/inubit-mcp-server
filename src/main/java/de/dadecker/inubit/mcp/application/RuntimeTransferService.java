@@ -51,7 +51,8 @@ import org.slf4j.LoggerFactory;
  *
  * <ol>
  *   <li>the inputs are checked, before anything is read ({@code INVALID_INPUT}; US5 AS11, AS12);
- *   <li>{@link ChangeGuard#admit} with the area {@code RUNTIME_DATA};
+ *   <li>{@link ChangeGuard#admit} with the area {@code RUNTIME_DATA}; a refusal is recorded with
+ *       the inputs, the reason and the MCP client like every other one;
  *   <li>the key {@code node|RUNTIME_DATA|<operationId>} or {@code …|export:<fileName>} is taken
  *       ({@link ChangeLocks}, D-17);
  *   <li>{@code resume} and {@code deleteBlocked} read the blocked processes; none ends the call
@@ -333,18 +334,16 @@ public final class RuntimeTransferService {
         // these changes always need a server code, so a call without one is a preview
         AuditRecord.Step step = request.confirmationCode().isPresent()
             ? AuditRecord.Step.EXECUTE : AuditRecord.Step.PREVIEW;
+        ChangeAudit.Call call = audit.call(TOOL, String.valueOf(request.node()),
+            String.valueOf(request.action()), input, request.mcpClient());
         Change change;
         try {
             change = validate(request);
         } catch (ToolErrorException e) {
-            throw refuse(audit.call(TOOL, String.valueOf(request.node()),
-                String.valueOf(request.action()), input, request.mcpClient()), step, e);
+            throw refuse(call, step, e);
         }
-        WritePolicy policy = guard.admit(TOOL, request.node(), change.spec(), input);
+        WritePolicy policy = guard.admit(call, TOOL, request.node(), change.spec(), input);
         NodeId node = policy.node();
-        ChangeAudit.Call call = audit.call(TOOL, node.value(), change.action(), input,
-            request.mcpClient());
-        call.account(policy.account());
         ChangeLocks.Lock lock;
         try {
             lock = locks.acquire(node, change.spec().area(), change.lockKey());

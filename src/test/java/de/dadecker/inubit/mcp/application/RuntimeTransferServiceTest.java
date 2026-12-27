@@ -259,7 +259,43 @@ class RuntimeTransferServiceTest {
 
         assertThat(error.code()).isEqualTo(ErrorCode.PRODUCTION_PROTECTED);
         assertThat(server.calls).isEmpty();
+        AuditRecord record = onlyRefusal();
+        assertThat(record.step()).isEqualTo(AuditRecord.Step.PREVIEW);
+        assertThat(record.node()).isEqualTo(PROD.value());
+        assertThat(record.inputs()).containsExactly(Map.entry("action", "export"),
+            Map.entry("fileName", FILE), Map.entry("excludeModel", "true"),
+            Map.entry("conditions", String.valueOf(export(true).get("conditions"))),
+            Map.entry("reason", REASON));
+    }
+
+    /** FR-023: a change refused at the admission is audited like every other refusal. */
+    @ParameterizedTest
+    @ValueSource(strings = {"resume", "deleteBlocked"})
+    void aChangeRefusedAtTheAdmissionIsAuditedWithItsInputs(String action) {
+        refusal(() -> call(PROD, action, operation(), Optional.empty()));
+
+        assertThat(onlyRefusal().inputs()).containsExactly(Map.entry("action", action),
+            Map.entry("operationId", ID), Map.entry("reason", REASON));
+    }
+
+    @Test
+    void aRefusedCallWithACodeIsAuditedInTheExecuteStep() {
+        refusal(() -> call(PROD, "resume", operation(), Optional.of("ABC123")));
+
+        AuditRecord record = onlyRefusal();
+        assertThat(record.step()).isEqualTo(AuditRecord.Step.EXECUTE);
+        assertThat(record.inputs())
+            .containsEntry(AuditRecord.CONFIRMATION_CODE, "ABC123")
+            .containsEntry("reason", REASON);
+    }
+
+    /** The one record of a refused call, with the caller's client and the server's account. */
+    private AuditRecord onlyRefusal() {
         assertThat(outcomes()).containsExactly(AuditOutcome.REFUSED);
+        AuditRecord record = records.records.getFirst();
+        assertThat(record.mcpClient()).contains("client/1.0");
+        assertThat(record.account()).contains("jdoe");
+        return record;
     }
 
     @Test

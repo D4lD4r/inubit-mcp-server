@@ -191,6 +191,22 @@ class RuntimeTransferSecretLeakTest {
         assertNoLeak(results);
     }
 
+    /**
+     * The record of a refused change holds the caller's reason. The audit log scrubs the secrets
+     * registered by then: the password is registered once a call has read the credentials.
+     */
+    @Test
+    void aRefusedChangeIsAuditedWithItsReasonWithoutTheConfiguredPassword() {
+        answers.put("process listBlocked", Reply.of("Processes currently blocked: \n100000001"));
+        call("dev/node1", Map.of("action", "listBlocked", "operationId", ID));
+
+        call("dev/node1", Map.of("action", "resume", "operationId", ID, "reason",
+            "migration with " + PASSWORD));
+
+        assertThat(auditText()).contains("REFUSED", "migration with ", ID);
+        TestSecrets.assertNoLeak(auditText());
+    }
+
     @Test
     void anUnknownListAnswerWithSecretsLeaksNone() {
         answers.put("process listBlocked", Reply.of(PLANTED));

@@ -398,6 +398,43 @@ class ChangeGuardTest {
         assertThat(error.message()).contains("WRITE_DISABLED");
     }
 
+    // --- admission with the caller's audit ---------------------------------------------------
+
+    private ChangeAudit.Call callerAudit(String node, Map<String, Object> input) {
+        return new ChangeAudit(audit, Clock.fixed(NOW, ZoneOffset.UTC), "acme", () -> AUDIT_ID)
+            .call(TOOL, node, "maintenance", input, Optional.of("client/1.0"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"test/node1, jdoe", "dev/node9, ", "test, "})
+    void aRefusalIsRecordedOnTheCallersAuditWithItsInputsAndClient(String node, String account) {
+        Map<String, Object> input = Map.of("value", "seen");
+        ChangeAudit.Call call = callerAudit(node, input);
+
+        catchThrowableOfType(ToolErrorException.class,
+            () -> guard().admit(call, TOOL, node, MAINTENANCE, input));
+
+        assertThat(records).singleElement().satisfies(record -> {
+            assertThat(record.outcome()).isEqualTo(AuditOutcome.REFUSED);
+            assertThat(record.node()).isEqualTo(node);
+            assertThat(record.account()).isEqualTo(Optional.ofNullable(account));
+            assertThat(record.inputs()).containsEntry("value", "seen");
+            assertThat(record.mcpClient()).contains("client/1.0");
+        });
+    }
+
+    @Test
+    void anAdmissionSetsTheAccountOnTheCallersAuditAndRecordsNothing() {
+        ChangeAudit.Call call = callerAudit("dev/node1", Map.of());
+
+        guard().admit(call, TOOL, "dev/node1", MAINTENANCE, Map.of());
+
+        assertThat(records).isEmpty();
+        call.pending("about to switch");
+        assertThat(records).singleElement().satisfies(record ->
+            assertThat(record.account()).contains("jdoe"));
+    }
+
     /** Leak check (SC-005): input values other than the action and the code are not audited. */
     @Test
     void neitherTheRefusalNorItsRecordRepeatAnInputValue() {
