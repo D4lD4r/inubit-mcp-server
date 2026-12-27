@@ -400,6 +400,24 @@ class V81ReleaseArchivesTest {
             .isNotSameAs(unreadable);
     }
 
+    /** Feature 029, FR-005: what INUBIT adds to a new module at an import stays a difference. */
+    @Test
+    void theAdditionsOfAnImportToANewModuleStayDifferencesOfADeployment() {
+        String index = "int/o/modules/REST Connector/M/index.xml";
+        String entry = "<Module><ModuleName>M</ModuleName></Module>";
+        String named = entry.replace("</Module>",
+            "<WorkflowName>W</WorkflowName></Module>");
+        assertThat(archives.importedAs(index, entry.getBytes(StandardCharsets.UTF_8),
+            named.getBytes(StandardCharsets.UTF_8))).as("added workflow name").isFalse();
+
+        String module = "int/o/modules/REST Connector/M/module.xml";
+        String plain = "<Properties version=\"4.1\"><Property name=\"Password\""
+            + " type=\"Password\">${secret:Password}</Property></Properties>";
+        String encrypted = plain.replace("<Property name", "<Property encrypted=\"true\" name");
+        assertThat(archives.importedAs(module, plain.getBytes(StandardCharsets.UTF_8),
+            encrypted.getBytes(StandardCharsets.UTF_8))).as("added encryption").isFalse();
+    }
+
     @Test
     void aDeploymentMayTurnThePlainSaxonFactoryIntoASaxonicaFactory() {
         // issue #55; ProfessionalTransformerFactory stands in for the Saxon-EE factory

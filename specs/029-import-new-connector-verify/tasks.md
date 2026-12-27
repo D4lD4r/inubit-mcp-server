@@ -32,12 +32,12 @@ the server are restored (`rollback` `SUCCEEDED`); created ones are in `createdNo
 
 ## Phase 1: Setup (mandate A)
 
-- [ ] T001 Baseline: the build is green on the mandate branch; note commit and test count in
+- [X] T001 Baseline: the build is green on the mandate branch; note commit and test count in
   `specs/029-import-new-connector-verify/reviews/implementation.md` ("Baseline").
 
 ## Phase 2: Foundational test support (mandate A, blocks every story)
 
-- [ ] T002 `application/FakeInubit.java`: on import, in the way the spec's Context observed it, (a) add
+- [X] T002 `application/FakeInubit.java`: on import, in the way the spec's Context observed it, (a) add
   `<WorkflowName>` to the index entry of a connector module that has none, naming the workflow of the
   group that uses it (sent, or on the server already), and (b) add `encrypted="true"` to a
   `type="Password"` property with a value. Both are switched on by a new field and off by default, so
@@ -55,7 +55,7 @@ the server are restored (`rollback` `SUCCEEDED`); created ones are in `createdNo
 
 **Goal**: O1 is accepted for new modules (FR-001). **Independent test**: quickstart V-2.
 
-- [ ] T003 [US1] Tests first in new `adapter/archive/v81/NewModuleRewriteTest.java` and in
+- [X] T003 [US1] Tests first in new `adapter/archive/v81/NewModuleRewriteTest.java` and in
   `adapter/archive/v81/V81ImportArchivesTest.java`, then `adapter/archive/v81/NewModuleRewrite.java` for
   `index.xml` (research D-1) and `domain/port/ImportArchivePort.java` `importedNewAs` with its default,
   overridden in `adapter/archive/v81/V81ImportArchives.java` (data-model.md "`ImportArchivePort`").
@@ -63,7 +63,7 @@ the server are restored (`rollback` `SUCCEEDED`); created ones are in `createdNo
   name, sent name, sent empty element, two elements in the re-export, element in `module.xml`, unreadable
   XML, a file missing on the sent or on the server side (`null`) → today's result; the three-argument
   `importedAs` still says "different" for O1.
-- [ ] T004 [US1] Tests first in `application/ImportNewModuleTest.java`, then
+- [X] T004 [US1] Tests first in `application/ImportNewModuleTest.java`, then
   `application/ImportService.java`: `Plan.newModules` (data-model.md `ImportService.Plan.newModules`),
   filled in `locked()` (`:515`) before sending per research D-3, empty in `activateLocked` and
   `restoreLocked`; `verify()` (`:1874`) uses `importedNewAs` for the files of a module in the map. Module
@@ -82,7 +82,7 @@ the server are restored (`rollback` `SUCCEEDED`); created ones are in `createdNo
 
 **Goal**: O2 is accepted, O3 is proven (FR-002, FR-003). **Independent test**: quickstart V-3, V-4.
 
-- [ ] T005 [US2] FR-003 first: a test in `adapter/archive/v81/V81ImportArchivesTest.java` that a sent
+- [X] T005 [US2] FR-003 first: a test in `adapter/archive/v81/V81ImportArchivesTest.java` that a sent
   `KeyStore` value and its placeholder are equal for `importedNewAs`, run before any other change of this
   task; note the result in `specs/029-import-new-connector-verify/reviews/implementation.md`. Then tests
   first in `adapter/archive/v81/NewModuleRewriteTest.java` and `adapter/archive/v81/NewModuleRewrite.java`
@@ -90,7 +90,7 @@ the server are restored (`rollback` `SUCCEEDED`); created ones are in `createdNo
   placeholder, sent `@file:`, sent `encrypted="false"`, another `type`, `encrypted="false"` or `"TRUE"` in
   the re-export, a further attribute, the placeholder of another property → today's result; a password at
   a shifted position is not accepted; O1 rules do not apply to `module.xml` and the reverse.
-- [ ] T006 [US2] Tests in `application/ImportNewModuleTest.java` for US2, one each: sc. 1; sc. 2; sc. 3
+- [X] T006 [US2] Tests in `application/ImportNewModuleTest.java` for US2, one each: sc. 1; sc. 2; sc. 3
   (O1, O2 and O3 in one call, SC-001); sc. 4 (workspace files hold placeholders, `encrypted="true"` and
   `<WorkflowName>`; the history has no open change); sc. 5 with the workflow sent again and with the
   workflow identical and not sent, each for O1, O2 and O3 and without an export in between (FR-006);
@@ -105,7 +105,7 @@ the server are restored (`rollback` `SUCCEEDED`); created ones are in `createdNo
 
 **Goal**: nothing but O1 to O3 is accepted (FR-004, FR-005, SC-002). **Independent test**: quickstart V-6.
 
-- [ ] T007 [US3] Tests in `application/ImportNewModuleTest.java`: start from the accepted import of US2
+- [X] T007 [US3] Tests in `application/ImportNewModuleTest.java`: start from the accepted import of US2
   sc. 3 and change one thing in the re-export per test; each fails as FR-012. Sc. 1: a sent property is
   missing, a property was added, another plain value. Sc. 2: password missing, password empty, password
   with another `type`, and the same three for the keystore. Sc. 3: added `encrypted` on a plain property,
@@ -115,7 +115,7 @@ the server are restored (`rollback` `SUCCEEDED`); created ones are in `createdNo
   `module.xml` or the `index.xml` of the new module (fails as FR-012, no unexpected failure). Mutation
   check, recorded in `specs/029-import-new-connector-verify/reviews/implementation.md`: with each condition
   of `NewModuleRewrite` removed once, at least one test turns red.
-- [ ] T008 [US3] Tests in `application/ImportNewModuleTest.java` for the limits of the rule: scope
+- [X] T008 [US3] Tests in `application/ImportNewModuleTest.java` for the limits of the rule: scope
   `modules` with a new module (O2 accepted, an added name fails as FR-012, also if a workflow on the server
   uses the module); two new connector modules used by two workflows, each with the name of its own
   workflow (accepted) and with the names swapped (fails); missing protocol (feature 028) and timeout, each
@@ -135,11 +135,11 @@ the server are restored (`rollback` `SUCCEEDED`); created ones are in `createdNo
 
 ## Phase 6: Documentation and gate (mandate A)
 
-- [ ] T009 [P] Tests first in new `mcp/tools/ImportVerifyDocsTest.java`, then `docs/tools.md`
+- [X] T009 [P] Tests first in new `mcp/tools/ImportVerifyDocsTest.java`, then `docs/tools.md`
   (`import_artifacts`, "New, but on the node already" `:4202`; verification step 9 `:4035`): contracts §4
   without the sentence on reports. `CHANGELOG.md` `[Unreleased]` Fixed entry. Tool descriptions stay
   unchanged (research D-11).
-- [ ] T010 Mandate A gate: `mvn -B clean verify` and the Python tests green; test count ≥ baseline plus
+- [X] T010 Mandate A gate: `mvn -B clean verify` and the Python tests green; test count ≥ baseline plus
   the new tests; no existing test changed (SC-004); quickstart V-1 … V-7, V-11 (first three statements),
   V-12 run and recorded in `specs/029-import-new-connector-verify/reviews/implementation.md`, with a table
   FR-001 … FR-006, FR-010 … FR-012 → test.

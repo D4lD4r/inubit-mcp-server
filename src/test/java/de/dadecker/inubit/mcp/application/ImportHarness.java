@@ -55,9 +55,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
@@ -814,6 +816,55 @@ public final class ImportHarness {
     public List<AuditRecord> audit(String capability) {
         return audit.stream().filter(record -> record.capability().equals(capability))
             .toList();
+    }
+
+    // --- feature 029: a new connector module -------------------------------------------------
+
+    /** The plugin type of the module of {@link #writeNewConnector}. */
+    public static final String CONNECTOR_TYPE = "REST Connector";
+
+    /** A connector module written by {@link #writeNewConnector} and its generated secrets. */
+    public record NewConnector(String name, String directory, String password, String keystore) {
+
+        @Override
+        public String toString() {
+            return "NewConnector[" + directory + "]";
+        }
+    }
+
+    /**
+     * Writes a new connector module by hand: an index entry without {@code <WorkflowName>} and a
+     * {@code module.xml} with one plain property, one {@code type="Password"} and one
+     * {@code type="KeyStore"} property with generated values.
+     */
+    public NewConnector writeNewConnector(String name, boolean keystoreWithLineBreaks) {
+        SecureRandom random = new SecureRandom();
+        byte[] passwordBytes = new byte[18];
+        byte[] keystoreBytes = new byte[600];
+        random.nextBytes(passwordBytes);
+        random.nextBytes(keystoreBytes);
+        String password = Base64.getUrlEncoder().encodeToString(passwordBytes);
+        Base64.Encoder encoder = keystoreWithLineBreaks
+            ? Base64.getMimeEncoder(64, "\n".getBytes(StandardCharsets.US_ASCII))
+            : Base64.getEncoder();
+        String keystore = encoder.encodeToString(keystoreBytes);
+        String source = moduleDirectory("Module-0003");
+        String directory = source.replace("/Assign/Module-0003", "/" + CONNECTOR_TYPE + "/" + name);
+        write(directory + "/index.xml", read(source + "/index.xml")
+            .replace("Module-0003", name)
+            .replace("<PluginName>Assign<", "<PluginName>" + CONNECTOR_TYPE + "<"));
+        write(directory + "/module.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+            + "<Properties version=\"4.1\">\n"
+            + "  <Property name=\"Url\">https://partner.example.test/api</Property>\n"
+            + "  <Property name=\"Password\" type=\"Password\">" + password + "</Property>\n"
+            + "  <Property name=\"KeyStore\" type=\"KeyStore\">" + keystore + "</Property>\n"
+            + "</Properties>\n");
+        return new NewConnector(name, directory, password, keystore);
+    }
+
+    /** Lets {@code workflow} use module {@code name} in place of its module {@code replaced}. */
+    public void bind(String workflow, String replaced, String name) {
+        edit(workflow, ">" + replaced + "<", ">" + name + "<");
     }
 
     // --- feature 007: the order of a module's connections ------------------------------------
