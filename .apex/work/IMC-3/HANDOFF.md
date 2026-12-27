@@ -1,19 +1,18 @@
-# Handoff — IMC-3 · Executing · 2026-12-27 · verification run 1
+# Handoff — IMC-3 · Verifying · 2026-12-27 · resume run after verification round 1
 
 ## Status
-Verification round 1: CHANGES_REQUESTED (0 blocker, 2 major, 3 minor), PR https://github.com/D4lD4r/inubit-mcp-server/pull/150 verified at e539880e. The card goes back to Executing (M5). Not blocked, no flag, not merged.
-Record: `specs/022-full-interface-coverage/reviews/verification-IMC-3-r1.md`. The commit after e539880e holds only this handoff and the record.
-Branch `claude/022-imc-3-mandate-a`; last code commit faa6f598. Spec pin 2a9c3f2be3e4de30c613f329e9780f12b1512431. Tasks T067–T074 (incl. T072a) in `specs/022-full-interface-coverage/tasks.md`, plan in `plan.md` there.
+The two majors and minor 3 of verification round 1 are fixed and reviewed (approved, round 1). PR https://github.com/D4lD4r/inubit-mcp-server/pull/150 goes to verification round 2 (M4). Not blocked, no flag, not merged.
+Branch `claude/022-imc-3-mandate-a`; last code commit 9fc0315c, later commits hold only this handoff and the review log. Spec pin 2a9c3f2be3e4de30c613f329e9780f12b1512431. Tasks T067–T074 (incl. T072a) in `specs/022-full-interface-coverage/tasks.md` are done.
 Base: no predecessor (Requires: none); `main` 2a9c3f2b.
 
 ## Done since last handoff
-- Own full build and Python tests (green on macOS), eight own mutations (all red), an own probe for FR-023, touch-set check, reading of the CI log.
+- 2fa0ea48: `RuntimeTransferSecretLeakTest` reads the command from the StartCLI arguments (finding 1).
+- 8fdfa2b1: a change refused at the admission is audited with inputs, reason and client (finding 2, FR-023). New `ChangeGuard.admit` with the caller's `ChangeAudit.Call`; the old forms are unchanged for `operate_server` and `manage_tags`.
+- 17bacca8: INUBIT's excerpt survives a long filter (finding 3). 9fc0315c: test comment and import order.
+- Record: `specs/022-full-interface-coverage/reviews/implementation.md`, last section.
 
 ## Next step
-Update the local worktree of the branch (`git pull --ff-only`), then fix the two majors, each through the implementer and reviewer loop:
-1. `RuntimeTransferSecretLeakTest.launcher()`: read the command with `spec.startCliArguments()` and `ScriptedProcessLauncher.execCommand(spec)`, as `OperationSecretLeakTest` does. Four tests fail on Windows today.
-2. FR-023: the audit record of a refused admission must hold the cleaned inputs, the caller's reason and the client. First post `Touch set r5 (widened)` with `ChangeGuard.java` and `ChangeGuardTest.java`, then change them. Test: AS2 in `RuntimeTransferServiceTest`.
-Then full build, Python tests, push, M4 again. The minors are optional.
+Verification round 2 of at most 3: check the diff c8e115c4..9fc0315c, then the evidence package.
 
 ## Open questions
 - None. IMC-69 and IMC-64 are Applied, IMC-63 is Done.
@@ -24,15 +23,18 @@ Then full build, Python tests, push, M4 again. The minors are optional.
 - CI is waived for the time being (decisions/0028). A check that ran and shows a defect in the code still counts.
 
 ## Assumptions, risks, gotchas
-- The macOS and Linux builds do not show finding 1. On Windows the StartCLI arguments are inside one command line, so a test must use `startCliArguments()`, never `command()`.
-- `ChangeGuardTest.neitherTheRefusalNorItsRecordRepeatAnInputValue` pins today's behaviour for US4. A separate `admit` for US5 leaves it valid.
+- The Windows fix has no local Windows run; the failure was only simulated on macOS by joining the command line.
+- The audited `reason` is cut but not masked: a password typed there before any credentials were read is stored in clear text. The same holds for the other change tools; not fixed here.
+- `operate_server` and `manage_tags` still audit a refused admission without inputs (US4, outside this card).
+- Open minors of round 1: `contracts/configuration-delta.md:29` ("two reads") and `data-model.md` (`unreadAnswer`), both outside the touch set.
 - `in (…)`, several conditions with `AND` and an export without `--excludeModel` were not recorded in LS-1. Smoke step 6 of `quickstart.md` was not run.
 - PR #149 (IMC-66) also changes `CHANGELOG.md` and `docs/tools.md`; the second one to merge has to update its branch.
 - `README.md` does not list the new tool; that is T106 (mandate J).
 - Full builds take 10 to 15 minutes; never two at the same time. An approval counts only when Daniel gives it in the chat.
 
 ## Claims for verification
-- Only the two majors are open for round 2 (of at most 3); everything else of round 1 held at e539880e.
+- Full build at 17bacca8 on macOS: `mvn -o -B clean verify`, 12229 tests (62 skipped), then 18 and 4, no failure. At 9fc0315c: 153 targeted tests and the 441 Python tests, no failure.
+- Every admission refusal of `export`, `resume` and `deleteBlocked` leaves one `REFUSED` record with inputs, reason, client and, for a configured server, the account.
 
 ## Budget
 Not metered in the pilot.
