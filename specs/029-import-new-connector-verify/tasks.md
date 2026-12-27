@@ -203,7 +203,7 @@ the server are restored (`rollback` `SUCCEEDED`); created ones are in `createdNo
   - a plain property that differs only inside a masked copy gives the note "masked copy";
   - `other`: a copy is masked, content without a copy comes back byte for byte, a missing side stays
     missing.
-- [ ] T015 [US4] The note "lines belong to it". Tests first in `adapter/archive/v81/VerifyReportMaskTest.java`,
+- [X] T015 [US4] The note "lines belong to it". Tests first in `adapter/archive/v81/VerifyReportMaskTest.java`,
   then `adapter/archive/v81/VerifyReportMask.java` (research D-8 "Lines belong to it", contracts §3). One test
   each:
   - the name of a differing place does not stand on the lines that differ (plan-r3, major finding): a plain

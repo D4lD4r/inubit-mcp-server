@@ -1,6 +1,7 @@
 package de.dadecker.inubit.mcp.adapter.archive.v81;
 
 import de.dadecker.inubit.mcp.adapter.archive.v81.XmlTree.Element;
+import de.dadecker.inubit.mcp.adapter.archive.v81.XmlTree.Text;
 import de.dadecker.inubit.mcp.domain.model.SecretPlaceholder;
 import de.dadecker.inubit.mcp.domain.model.WorkspacePath;
 import de.dadecker.inubit.mcp.domain.port.ReportMask;
@@ -30,6 +31,7 @@ final class VerifyReportMask implements ReportMask {
 
     private static final String UNREADABLE =
         "the secret positions of this file cannot be determined";
+    private static final String NAMELESS = "?";
 
     private final SortedMap<String, byte[]> sent;
     private final SortedMap<String, byte[]> server;
@@ -96,13 +98,14 @@ final class VerifyReportMask implements ReportMask {
 
     /**
      * Adds the values at the secret places of {@code root}. A place without a name has no
-     * placeholder, so its value is no copy; {@link #file} then leaves out a file that would have to
-     * show one there.
+     * placeholder, so its copies get a neutral one; {@link #file} still leaves out a file that
+     * would have to show a placeholder there.
      */
     private void addCopies(WorkspacePath.Kind kind, Element root, Set<String> secret) {
-        places(kind, root, secret).forEach((place, elements) -> elements.stream()
-            .filter(element -> !place.isBlank() && isMasked(place, element, secret))
-            .forEach(element -> addValues(element, new SecretPlaceholder(place))));
+        places(kind, root, secret).forEach((path, places) -> places.stream()
+            .filter(place -> isMasked(path, place.value(), secret))
+            .forEach(place -> place.copied().ifPresent(element -> addValues(element,
+                new SecretPlaceholder(path.isBlank() ? NAMELESS : path)))));
     }
 
     /** The text of {@code element} and of everything below it. */
@@ -117,12 +120,19 @@ final class VerifyReportMask implements ReportMask {
         Set<String> secret = new HashSet<>();
         sentRoot.ifPresent(root -> secret.addAll(secretPaths(kind, root)));
         serverRoot.ifPresent(root -> secret.addAll(secretPaths(kind, root)));
+        Optional<Element> sentShown = sentRoot.map(root -> hidden(kind, root, secret));
+        Optional<Element> serverShown = serverRoot.map(root -> hidden(kind, root, secret));
         List<String> notes = sentRoot.isPresent() && serverRoot.isPresent()
-            ? notes(kind, sentRoot.get(), serverRoot.get(), secret) : List.of();
-        return new Shown(
-            sentRoot.map(root -> copies.maskXml(rendered(kind, root, secret))),
-            serverRoot.map(root -> copies.maskXml(rendered(kind, root, secret))), notes,
+            ? notes(kind, new Side(sentRoot.get(), sentShown.get()),
+                new Side(serverRoot.get(), serverShown.get()), secret)
+            : List.of();
+        return new Shown(sentShown.map(this::rendered), serverShown.map(this::rendered), notes,
             Optional.empty());
+    }
+
+    /** An element as it is shown. */
+    private byte[] rendered(Element element) {
+        return copies.maskXml(XmlNormalizer.normalize(element));
     }
 
     private static Optional<Element> root(byte[] file) {
@@ -141,37 +151,71 @@ final class VerifyReportMask implements ReportMask {
 
     // --- notes ----------------------------------------------------------------------------------
 
+    /** The tree of one side as it was read and with its secret places replaced. */
+    private record Side(Element read, Element shown) {
+    }
+
     /**
      * What the shown content does not say (contracts/verify-report.md §3): the occurrences of a
      * path are compared in document order.
      */
-    private List<String> notes(WorkspacePath.Kind kind, Element sent, Element server,
+    private List<String> notes(WorkspacePath.Kind kind, Side sent, Side server,
         Set<String> secret) {
-        Map<String, List<Element>> sentPlaces = places(kind, sent, secret);
-        Map<String, List<Element>> serverPlaces = places(kind, server, secret);
-        Map<String, List<Element>> exportedPlaces = places(kind, asExported(kind, sent), secret);
-        Set<String> documents = documentReferences(kind, sent);
+        Map<String, List<Place>> sentPlaces = places(kind, sent.read(), secret);
+        Map<String, List<Place>> serverPlaces = places(kind, server.read(), secret);
+        Map<String, List<Place>> exportedPlaces =
+            places(kind, asExported(kind, sent.read()), secret);
+        Map<String, List<Place>> sentShown = places(kind, sent.shown(), secret);
+        Map<String, List<Place>> serverShown = places(kind, server.shown(), secret);
+        Set<String> documents = documentReferences(kind, sent.read());
         Set<String> paths = new LinkedHashSet<>(sentPlaces.keySet());
         paths.addAll(serverPlaces.keySet());
         Set<String> notes = new LinkedHashSet<>();
         for (String path : paths) {
-            List<Element> before = sentPlaces.getOrDefault(path, List.of());
-            List<Element> after = serverPlaces.getOrDefault(path, List.of());
+            List<Place> before = sentPlaces.getOrDefault(path, List.of());
+            List<Place> after = serverPlaces.getOrDefault(path, List.of());
             for (int i = 0; i < after.size(); i++) {
-                Element old = i < before.size() ? before.get(i) : null;
-                Element now = after.get(i);
+                Element old = i < before.size() ? before.get(i).value() : null;
+                Element now = after.get(i).value();
                 if (isMasked(path, now, secret)
                     || old != null && isMasked(path, old, secret)) {
                     boolean placeholderUnexpected = old != null && !isPlaceholderValue(old)
                         && !documents.contains(old.text())
-                        && !isPlaceholderValue(exportedPlaces.get(path).get(i));
+                        && !isPlaceholderValue(exportedPlaces.get(path).get(i).value());
                     secretNote(path, old, now, placeholderUnexpected).ifPresent(notes::add);
                 } else if (old != null && differsOnlyInCopies(old, now)) {
                     notes.add(path + ": the difference is in a masked copy of a secret");
                 }
             }
+            if (linesNeedTheirName(sentShown.getOrDefault(path, List.of()),
+                serverShown.getOrDefault(path, List.of()))) {
+                notes.add(path + ": some of the lines above belong to it");
+            }
         }
         return List.copyOf(notes);
+    }
+
+    /**
+     * Whether an occurrence, shown differently or on one side only, has differing lines that its
+     * name need not stand on.
+     */
+    private boolean linesNeedTheirName(List<Place> sent, List<Place> server) {
+        for (int i = 0; i < Math.max(sent.size(), server.size()); i++) {
+            Optional<Place> old = i < sent.size() ? Optional.of(sent.get(i)) : Optional.empty();
+            Optional<Place> now =
+                i < server.size() ? Optional.of(server.get(i)) : Optional.empty();
+            boolean nameApart = Stream.concat(old.stream(), now.stream())
+                .anyMatch(Place::nameMayStandApart);
+            if (nameApart && !Arrays.equals(shownLines(old), shownLines(now))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The lines of a place as they are shown; none if it is missing. */
+    private byte[] shownLines(Optional<Place> place) {
+        return place.map(present -> rendered(present.own())).orElse(new byte[0]);
     }
 
     /**
@@ -222,16 +266,62 @@ final class VerifyReportMask implements ReportMask {
 
     // --- places ---------------------------------------------------------------------------------
 
+    private enum PlaceType { PROPERTY, ASSIGNMENT, VARIABLE_DEFAULT }
+
+    /**
+     * One occurrence of a property path.
+     *
+     * @param element the {@code Property}, the {@code from} of an assignment or the
+     *                {@code DefaultValue} of a variable
+     */
+    private record Place(PlaceType type, Element element) {
+
+        /** What holds the value: of an assignment its literal, without one its whole source. */
+        Element value() {
+            return type == PlaceType.ASSIGNMENT ? element.child("literal").orElse(element)
+                : element;
+        }
+
+        /**
+         * What counts for copies if the place is secret: of an assignment only a literal, so
+         * that the harmless text of an expression stays readable.
+         */
+        Optional<Element> copied() {
+            return type == PlaceType.ASSIGNMENT ? element.child("literal") : Optional.of(element);
+        }
+
+        /** The element without the properties directly below it, which are places of their own. */
+        Element own() {
+            if (type != PlaceType.PROPERTY || !element.hasElements()) {
+                return element;
+            }
+            return element.withChildren(element.children().stream()
+                .filter(child -> child instanceof Element below
+                    ? !below.localName().equals("Property")
+                    : !(child instanceof Text text && text.value().isBlank()))
+                .toList());
+        }
+
+        /**
+         * Whether a line of the place can differ without holding its name: always for an
+         * assignment or a variable default, for a property if it is shown on several lines.
+         */
+        boolean nameMayStandApart() {
+            Element own = own();
+            return type != PlaceType.PROPERTY || own.hasElements() || own.text().contains("\n");
+        }
+    }
+
     /**
      * The properties, assignments and variable defaults of a file by property path, built as
      * {@link SecretPaths} builds it, each path with its occurrences in document order. Nothing is
      * listed below a path of {@code secret}, which is hidden as a whole.
      */
-    private static Map<String, List<Element>> places(WorkspacePath.Kind kind, Element root,
+    private static Map<String, List<Place>> places(WorkspacePath.Kind kind, Element root,
         Set<String> secret) {
-        Map<String, List<Element>> places = new LinkedHashMap<>();
-        BiConsumer<String, Element> add = (path, element) -> places
-            .computeIfAbsent(SecretPaths.normalize(path), key -> new ArrayList<>()).add(element);
+        Map<String, List<Place>> places = new LinkedHashMap<>();
+        BiConsumer<String, Place> add = (path, place) -> places
+            .computeIfAbsent(SecretPaths.normalize(path), key -> new ArrayList<>()).add(place);
         switch (kind) {
             case WORKFLOW -> workflowPlaces(root, "", secret, add);
             case MODULE -> propertyPlaces(root, "", secret, add);
@@ -242,7 +332,7 @@ final class VerifyReportMask implements ReportMask {
     }
 
     private static void propertyPlaces(Element element, String prefix, Set<String> secret,
-        BiConsumer<String, Element> add) {
+        BiConsumer<String, Place> add) {
         for (Element child : element.elements()) {
             if (child.localName().equals("Property")) {
                 propertyPlace(child, prefix, secret, add);
@@ -253,16 +343,16 @@ final class VerifyReportMask implements ReportMask {
     }
 
     private static void propertyPlace(Element property, String prefix, Set<String> secret,
-        BiConsumer<String, Element> add) {
+        BiConsumer<String, Place> add) {
         String path = prefix + property.attribute("name").orElse("");
-        add.accept(path, property);
+        add.accept(path, new Place(PlaceType.PROPERTY, property));
         if (!secret.contains(SecretPaths.normalize(path))) {
             propertyPlaces(property, path + "/", secret, add);
         }
     }
 
     private static void workflowPlaces(Element element, String prefix, Set<String> secret,
-        BiConsumer<String, Element> add) {
+        BiConsumer<String, Place> add) {
         String scope = element.localName().equals("WorkflowModule")
             ? "WorkflowModule(" + element.child("ModuleId").map(Element::text).orElse("?").strip()
                 + ")/"
@@ -272,19 +362,19 @@ final class VerifyReportMask implements ReportMask {
                 case "Property" -> propertyPlace(child, scope, secret, add);
                 case "copy" -> assignmentPlace(child, scope, add);
                 case "Variable" -> child.child("DefaultValue").ifPresent(value -> add.accept(
-                    "Variables/" + child.attribute("name").orElse("?"), value));
+                    "Variables/" + child.attribute("name").orElse(NAMELESS),
+                    new Place(PlaceType.VARIABLE_DEFAULT, value)));
                 default -> workflowPlaces(child, scope, secret, add);
             }
         }
     }
 
-    /** An assignment stands for its literal; without one, for its whole source. */
     private static void assignmentPlace(Element copy, String scope,
-        BiConsumer<String, Element> add) {
+        BiConsumer<String, Place> add) {
         String target = copy.child("to").flatMap(to -> to.attribute("variable")
-            .or(() -> to.attribute("moduleProperty"))).orElse("?");
+            .or(() -> to.attribute("moduleProperty"))).orElse(NAMELESS);
         copy.child("from").ifPresent(from -> add.accept(scope + "Assignments/" + target,
-            from.child("literal").orElse(from)));
+            new Place(PlaceType.ASSIGNMENT, from)));
     }
 
     /**
@@ -301,14 +391,14 @@ final class VerifyReportMask implements ReportMask {
     }
 
     /** The file as it may be shown, with the places of {@code secret} replaced. */
-    private static byte[] rendered(WorkspacePath.Kind kind, Element root, Set<String> secret) {
+    private static Element hidden(WorkspacePath.Kind kind, Element root, Set<String> secret) {
         Set<String> documents = documentReferences(kind, root);
         SecretPaths paths = new SecretPaths((artifact, path, secretKind, value) ->
             isPlaceholder(value) || documents.contains(value) ? value
                 : new SecretPlaceholder(path).render(),
             (path, value, marked, holdsProperties) ->
                 isMasked(path, holdsProperties, secret));
-        return XmlNormalizer.normalize(walk(kind, root, paths));
+        return walk(kind, root, paths);
     }
 
     private static Element walk(WorkspacePath.Kind kind, Element root, SecretPaths paths) {

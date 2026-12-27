@@ -623,6 +623,144 @@ class VerifyReportMaskTest {
         assertHidden(mask.file(INDEX), password);
     }
 
+    private static String belongs(String path) {
+        return path + ": some of the lines above belong to it";
+    }
+
+    /** The lines of both sides between the lines they start and end with in common. */
+    private static String differingLines(Shown shown) {
+        List<String> sent = text(shown.sent()).lines().toList();
+        List<String> server = text(shown.server()).lines().toList();
+        int shorter = Math.min(sent.size(), server.size());
+        int start = 0;
+        while (start < shorter && sent.get(start).equals(server.get(start))) {
+            start++;
+        }
+        int end = 0;
+        while (end < shorter - start && sent.get(sent.size() - 1 - end)
+            .equals(server.get(server.size() - 1 - end))) {
+            end++;
+        }
+        return String.join("\n", sent.subList(start, sent.size() - end)) + "\n"
+            + String.join("\n", server.subList(start, server.size() - end));
+    }
+
+    /** Only the note names the place: no line that differs holds its name. */
+    private static void assertNamedByTheNoteOnly(Shown shown, String name, String path) {
+        assertThat(differingLines(shown).isBlank()).as("some lines differ").isFalse();
+        assertThat(differingLines(shown).contains(name)).as("a differing line holds " + name)
+            .isFalse();
+        assertThat(shown.notes()).containsExactly(belongs(path));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aPropertyWhoseLaterLineDiffersIsNamedByANote(boolean withCopy) {
+        String copied = secret();
+        String first = withCopy ? "key=" + copied : "first";
+        String sent = module(property(PASSWORD.replace("\"p\"", "\"pwd\""), copied)
+            + property(HARMLESS, first + "\none"));
+
+        Shown shown = shown(MODULE, sent, sent.replace("\none<", "\ntwo<"));
+
+        assertHidden(shown, copied);
+        assertNamedByTheNoteOnly(shown, "name=\"p\"", "p");
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+        map                         | p
+        map                         | Module-0100(4)@@@DeMuxInput
+        Module-0100(4)@@@DeMuxInput | p
+        """)
+    void aPropertyBelowAnotherOneWhoseLaterLineDiffersIsNamedByANote(String outer,
+        String inner) {
+        String sent = module(property("name=\"" + outer + "\"",
+            property("name=\"" + inner + "\"", "first\none")));
+
+        Shown shown = shown(MODULE, sent, sent.replace("\none<", "\ntwo<"));
+
+        assertNamedByTheNoteOnly(shown, "name=", outer + "/" + inner);
+    }
+
+    @Test
+    void aPropertyWithOtherElementsThanPropertiesInItIsNamedByANote() {
+        String sent = module(property(HARMLESS, "<v>one</v>"));
+
+        Shown shown = shown(MODULE, sent, sent.replace("one", "two"));
+
+        assertNamedByTheNoteOnly(shown, "name=\"p\"", "p");
+    }
+
+    private static String assignment(String from) {
+        return "<Workflow><WorkflowModule><ModuleId>7</ModuleId><copy>" + from
+            + "<to variable=\"target\"/></copy></WorkflowModule></Workflow>";
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "<from><literal>one</literal></from>",
+        "<from><xsl name=\"s\">first\none</xsl></from>",
+        "<from variable=\"one\"/>"})
+    void anAssignmentWhoseSourceDiffersIsNamedByANote(String from) {
+        Shown shown = shown(WORKFLOW, assignment(from), assignment(from.replace("one", "two")));
+
+        assertNamedByTheNoteOnly(shown, "target", "WorkflowModule(7)/Assignments/target");
+    }
+
+    private static String variable(String defaultValue) {
+        return "<Workflow><Variable name=\"v\" type=\"String\"><Comment>c</Comment>" + defaultValue
+            + "</Variable></Workflow>";
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+        <DefaultValue>one</DefaultValue> | <DefaultValue>two</DefaultValue>
+        <DefaultValue>one</DefaultValue> | ''
+        ''                               | <DefaultValue>two</DefaultValue>
+        """)
+    void aVariableDefaultThatDiffersIsNamedByANote(String sent, String server) {
+        Shown shown = shown(WORKFLOW, variable(sent), variable(server));
+
+        assertNamedByTheNoteOnly(shown, "name=\"v\"", "Variables/v");
+    }
+
+    @Test
+    void noNoteForAValueOnOneLineForAnEqualValueOrForAMapWithADifferenceBelowIt() {
+        String sent = module(property(HARMLESS, "one")
+            + property("name=\"lines\"", "first\nsecond")
+            + property("name=\"map\"", property("name=\"key\"", "below-one")));
+
+        Shown shown = shown(MODULE, sent, sent.replace(">one<", ">two<")
+            .replace("below-one", "below-two"));
+
+        assertThat(shown.notes()).isEmpty();
+    }
+
+    @Test
+    void theValueOfAPasswordWithoutANameIsMaskedInAnotherFile() {
+        String password = secret();
+        String nameless = module(property("type=\"Password\"", password));
+
+        assertOnlyTheModuleIsLeftOut(nameless, nameless, password);
+    }
+
+    @Test
+    void anAssignmentAddsOnlyItsLiteralToTheCopies() {
+        String literal = secret();
+        String harmless = secret();
+        SortedMap<String, byte[]> sent = files(WORKFLOW, assignment(
+            "<from><literal isPassword=\"true\">" + literal + "</literal></from>"));
+        SortedMap<String, byte[]> server = files(WORKFLOW, assignment(
+            "<from><expression>" + harmless + "</expression></from>"));
+
+        Shown shown = new V81ImportArchives().reportMask(sent, server)
+            .other(bytes(literal + " " + harmless), null);
+
+        assertThat(text(shown.sent())
+            .equals("${secret:WorkflowModule(7)/Assignments/target} " + harmless)).isTrue();
+    }
+
     @Test
     void theTextOfAMaskAndOfWhatItShowsHoldsNoContent() {
         String value = secret();
