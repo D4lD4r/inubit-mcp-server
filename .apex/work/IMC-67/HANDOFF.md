@@ -50,4 +50,4 @@ Verification run (round 1) on the PR: check the claims below against the spec, o
 - The verdict of the verification is unchanged (FR-004): the mask is built only after the first difference, and a mask that throws only leaves content out.
 - No expected value of an existing test changed. The mutation checks of the leak tests turn red.
 - The leak tests found a leak in T020 (copies of a secret of an exported artifact); fixed in the same task.
-- The actual touch set equals the planned one without `FakeInubit` and `ImportHarness` (18 files), no widening; risk class stays high.
+- The actual touch set equals the planned one without `FakeInubit` and `ImportHarness` (20 files), no widening; risk class stays high.
