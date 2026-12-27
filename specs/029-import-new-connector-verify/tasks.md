@@ -152,7 +152,7 @@ the server are restored (`rollback` `SUCCEEDED`); created ones are in `createdNo
 
 **Goal**: FR-007, FR-008, FR-009, FR-013. **Independent test**: quickstart V-8, V-9.
 
-- [ ] T011 [US4] Tests first in new `adapter/archive/v81/SecretPathsTest.java`, then
+- [X] T011 [US4] Tests first in new `adapter/archive/v81/SecretPathsTest.java`, then
   `adapter/archive/v81/SecretPaths.java` (research D-7): a package-private constructor with a predicate on
   path, value and "marked". The walk asks it before its own rules for every `Property`, literal and variable
   default. Cases: a forced place is passed to the replacer whatever its type, name or length, also a demultiplexer
