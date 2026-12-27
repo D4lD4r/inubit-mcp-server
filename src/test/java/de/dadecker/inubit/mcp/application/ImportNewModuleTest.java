@@ -1,16 +1,21 @@
 package de.dadecker.inubit.mcp.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.dadecker.inubit.mcp.adapter.archive.v81.ArchiveCodec;
 import de.dadecker.inubit.mcp.adapter.archive.v81.ArtifactFixtures;
 import de.dadecker.inubit.mcp.adapter.archive.v81.XmlTree;
+import de.dadecker.inubit.mcp.adapter.cli.ScriptedProcessLauncher;
 import de.dadecker.inubit.mcp.domain.model.ArtifactRef;
 import de.dadecker.inubit.mcp.domain.model.ChangedArtifact;
 import de.dadecker.inubit.mcp.domain.model.ErrorCode;
+import de.dadecker.inubit.mcp.domain.model.ImportPreview;
 import de.dadecker.inubit.mcp.domain.model.ImportScope;
 import de.dadecker.inubit.mcp.domain.model.SecretPlaceholder;
+import de.dadecker.inubit.mcp.domain.model.ToolErrorException;
 import de.dadecker.inubit.mcp.domain.model.WriteOutcome;
+import de.dadecker.inubit.mcp.domain.model.WritePolicy;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -29,8 +34,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Feature 029: imports of new connector modules with new passwords and keystores. The fake
@@ -41,6 +48,9 @@ import org.junit.jupiter.params.provider.MethodSource;
 class ImportNewModuleTest {
 
     private static final String MODULE = "Module-0100";
+    private static final String OTHER_MODULE = "Module-0101";
+    private static final String MODULE_IMPORT =
+        "--importModule --importUser 'jdoe' --returnProtocol";
 
     @TempDir
     Path temp;
@@ -511,12 +521,16 @@ class ImportNewModuleTest {
 
         WriteOutcome outcome = run(harness.group("New connector"));
 
-        assertThat(outcome.failure().map(WriteOutcome.Failure::code))
-            .contains(ErrorCode.VERIFY_MISMATCH);
+        assertThat(outcome.outcome()).isEqualTo(WriteOutcome.Outcome.FAILED);
+        WriteOutcome.Failure failure = outcome.failure().orElseThrow();
+        assertThat(failure.code()).isEqualTo(ErrorCode.VERIFY_MISMATCH);
+        assertThat(failure.step()).isEqualTo("verify");
         assertThat(differingFiles(outcome)).containsExactly(
             "=== " + connector.directory() + "/index.xml",
             "=== " + connector.directory() + "/module.xml");
         assertThat(outcome.rollback()).contains(WriteOutcome.Rollback.NOT_NEEDED);
+        // the lost module is not on the server, so only the workflow is left to list
+        assertThat(outcome.createdNotRemoved()).containsExactly("Workflow-0100");
     }
 
     @Test
@@ -540,6 +554,256 @@ class ImportNewModuleTest {
         SortedMap<String, byte[]> after = rendered(harness.inubit.exportWorkflowGroup());
         String module = connector.directory() + "/module.xml";
         assertThat(after.get(module)).isEqualTo(before.get(module));
+        String index = connector.directory() + "/index.xml";
+        assertThat(workflowNames(root(after, index)))
+            .isEqualTo(workflowNames(root(before, index)))
+            .containsExactly("Workflow-0100");
+    }
+
+    // --- the limits of the rule: scope modules ------------------------------------------------
+
+    @Test
+    void aNewModuleSentAloneMayComeBackWithItsSecretsReplaced() {
+        ImportHarness.NewConnector connector = harness.writeNewConnector(MODULE, false);
+        harness.importApplied(MODULE_IMPORT).exportModule(ImportHarness.CONNECTOR_TYPE, MODULE);
+
+        assertVerified(run(moduleAlone()));
+
+        assertThat(properties(root(rendered(harness.inubit.exportModule(
+            ImportHarness.CONNECTOR_TYPE, MODULE)), connector.directory() + "/module.xml")))
+            .containsEntry("Password", encryptedPassword())
+            .containsEntry("KeyStore", keystorePlaceholder());
+    }
+
+    /** No workflow is part of a call with scope modules, so no name is one of the import. */
+    @ParameterizedTest(name = "a workflow of the server uses the module: {0}")
+    @ValueSource(booleans = {true, false})
+    void anAddedNameOfAModuleSentAloneFails(boolean usedOnTheServer) {
+        ImportHarness.NewConnector connector = writePlainConnector();
+        if (usedOnTheServer) {
+            harness.inubit.changeWorkflows(
+                xml -> xml.replace(">Module-0003<", ">" + MODULE + "<"));
+            harness.bind(harness.workflow("Workflow-0001"), "Module-0003", MODULE);
+        } else {
+            harness.inubit.tamperNextModuleImport = new String[] {"</ModuleName>",
+                "</ModuleName>" + nameElement("Workflow-0001")};
+        }
+        harness.importApplied(MODULE_IMPORT).exportModule(ImportHarness.CONNECTOR_TYPE, MODULE);
+
+        assertOnlyNewArtifactsFail(run(moduleAlone()), connector);
+    }
+
+    // --- the limits of the rule: two new connectors -------------------------------------------
+
+    @Test
+    void eachNewConnectorIsVerifiedWithTheNameOfItsOwnWorkflow() {
+        List<ImportHarness.NewConnector> connectors = writeTwoConnectorsWithTheirWorkflows();
+        harness.exportGroup().importApplied().exportGroup();
+
+        assertVerified(run(harness.group("New connectors")));
+
+        SortedMap<String, byte[]> server = rendered(harness.inubit.exportWorkflowGroup());
+        assertThat(workflowNames(root(server, connectors.get(0).directory() + "/index.xml")))
+            .containsExactly("Workflow-0100");
+        assertThat(workflowNames(root(server, connectors.get(1).directory() + "/index.xml")))
+            .containsExactly("Workflow-0101");
+    }
+
+    @Test
+    void newConnectorsNamedAfterEachOthersWorkflowFail() {
+        List<ImportHarness.NewConnector> connectors = writeTwoConnectorsWithTheirWorkflows();
+        String first = nameElement("Workflow-0100");
+        String second = nameElement("Workflow-0101");
+        harness.inubit.tamperNextModuleImport =
+            new String[] {first, "swapped", second, first, "swapped", second};
+        harness.exportGroup().importApplied().exportGroup();
+
+        WriteOutcome outcome = run(harness.group("New connectors"));
+
+        assertThat(outcome.failure().map(WriteOutcome.Failure::code))
+            .contains(ErrorCode.VERIFY_MISMATCH);
+        assertThat(differingFiles(outcome)).containsExactly(
+            "=== " + connectors.get(0).directory() + "/index.xml",
+            "=== " + connectors.get(1).directory() + "/index.xml");
+        assertThat(outcome.rollback()).contains(WriteOutcome.Rollback.NOT_NEEDED);
+        assertThat(outcome.createdNotRemoved())
+            .contains(MODULE, OTHER_MODULE);
+    }
+
+    // --- the limits of the rule: missing protocol (feature 028) and timeout -------------------
+
+    @ParameterizedTest
+    @EnumSource(Unconfirmed.class)
+    void anUnconfirmedImportWithAcceptedChangesOnlyIsExecutedWithAWarning(Unconfirmed how) {
+        harness.writeNewConnector(MODULE, false);
+        addNewWorkflowUsingTheModule();
+        harness.exportGroup();
+        importUnconfirmed(how);
+        harness.exportGroup();
+
+        WriteOutcome outcome = run(harness.group("New connector"));
+
+        assertVerified(outcome);
+        assertThat(outcome.warnings()).anyMatch(warning -> warning.contains(how.warning));
+    }
+
+    @ParameterizedTest
+    @EnumSource(Unconfirmed.class)
+    void anUnconfirmedImportWithAFurtherDifferenceFailsAtImport(Unconfirmed how) {
+        ImportHarness.NewConnector connector = harness.writeNewConnector(MODULE, false);
+        addNewWorkflowUsingTheModule();
+        tamperTheUrlOfTheNextImport();
+        harness.exportGroup();
+        importUnconfirmed(how);
+        harness.exportGroup();
+
+        WriteOutcome outcome = run(harness.group("New connector"));
+
+        assertThat(outcome.outcome()).isEqualTo(WriteOutcome.Outcome.FAILED);
+        WriteOutcome.Failure failure = outcome.failure().orElseThrow();
+        assertThat(failure.code()).isEqualTo(ErrorCode.IMPORT_FAILED);
+        assertThat(failure.step()).isEqualTo("import");
+        assertThat(failure.message()).startsWith(how.failure);
+        assertThat(outcome.rollback()).contains(WriteOutcome.Rollback.NOT_NEEDED);
+        assertThat(outcome.createdNotRemoved()).contains(MODULE);
+        // a timeout is the failure already, so only the missing protocol writes a report
+        if (how == Unconfirmed.NO_PROTOCOL) {
+            assertThat(differingFiles(outcome))
+                .containsExactly("=== " + connector.directory() + "/module.xml");
+        } else {
+            assertThat(outcome.reports()).isEmpty();
+        }
+    }
+
+    // --- the limits of the rule: set_active and restore_backup --------------------------------
+
+    /** set_active sends no module, so its verification compares and accepts no module file. */
+    @Test
+    void setActiveSendsNoModuleWhoseAdditionsItCouldAccept() {
+        ImportHarness.NewConnector connector = harness.writeNewConnector(MODULE, false);
+        addNewWorkflowUsingTheModule();
+        harness.inubit.completesModulesOnImport = false;
+        harness.exportGroup().importApplied().exportGroup();
+        assertVerified(run(harness.group("New connector")));
+        harness.targetModules.add(MODULE);
+        harness.exportGroup().importApplied("--importWorkflow --importWorkflowActive"
+            + " --importUser 'jdoe' --returnProtocol");
+        harness.cli.then(spec -> harness.inubit.changeModule(MODULE, xml -> xml.replace(
+            "type=\"Password\"", "encrypted=\"true\" type=\"Password\"")));
+        harness.exportGroup();
+
+        ImportService.Response response = harness.service().setActive(
+            new ImportService.ActivationRequest("dev/node1", Optional.empty(), "GRP-01",
+                "Workflow-0100", true, "Switch it", Optional.empty(), Optional.empty()));
+
+        harness.cli.verifyComplete();
+        assertVerified(((ImportService.Response.Completed) response).outcome());
+        assertThat(new String(ArtifactFixtures.entries(harness.inubit.imported.get(1))
+            .get("module/module.xml"), StandardCharsets.UTF_8)).doesNotContain("<Module ");
+        assertThat(properties(root(rendered(harness.inubit.exportWorkflowGroup()),
+            connector.directory() + "/module.xml")))
+            .containsEntry("Password", encryptedPassword());
+    }
+
+    @Test
+    void aRestoreWhoseReExportShowsTheAdditionsFails() {
+        ImportHarness.NewConnector connector = harness.writeNewConnector(MODULE, false);
+        addNewWorkflowUsingTheModule();
+        harness.inubit.completesModulesOnImport = false;
+        harness.exportGroup().importApplied().exportGroup();
+        assertVerified(run(harness.group("New connector")));
+        harness.targetModules.add(MODULE);
+        harness.edit(connector.directory() + "/module.xml", "partner.example.test",
+            "other.example.test");
+        harness.edit(harness.workflow("Workflow-0100"), "xPos=\"120\"", "xPos=\"140\"");
+        harness.exportGroup().importApplied().exportGroup();
+        WriteOutcome changed = run(harness.group("Change connector"));
+        assertVerified(changed);
+        harness.inubit.completesModulesOnImport = true;
+        harness.exportGroup().importRestored().exportGroup().importRestored();
+        harness.cli.then(spec -> harness.inubit.completesModulesOnImport = false);
+        harness.exportGroup();
+
+        ImportService.Response response = harness.service().restore(
+            new ImportService.RestoreRequest("dev/node1", changed.backupRef().orElseThrow(),
+                "Undo the change", Optional.empty(), Optional.empty()));
+
+        harness.cli.verifyComplete();
+        WriteOutcome outcome = ((ImportService.Response.Completed) response).outcome();
+        assertThat(outcome.failure().map(WriteOutcome.Failure::code))
+            .contains(ErrorCode.VERIFY_MISMATCH);
+        assertThat(differingFiles(outcome)).containsExactly(
+            "=== " + connector.directory() + "/index.xml",
+            "=== " + connector.directory() + "/module.xml");
+        assertThat(outcome.rollback()).contains(WriteOutcome.Rollback.SUCCEEDED);
+    }
+
+    // --- the limits of the rule: the other comparisons (FR-005) -------------------------------
+
+    /** The module is on the server before the call, without the additions of this call. */
+    @Test
+    void theRollbackCheckCountsAnAddedName() {
+        ImportHarness.NewConnector connector = writePlainConnector();
+        leaveTheModuleOnTheServer(false);
+        harness.inubit.completesModulesOnImport = true;
+        harness.inubit.tamperNextModuleImport = new String[] {"partner.example.test",
+            "third.example.test"};
+        harness.exportGroup().importApplied().exportGroup().importApplied().exportGroup();
+
+        WriteOutcome outcome = run(harness.group("New connector"));
+
+        assertVerifyMismatch(outcome, connector.directory() + "/module.xml");
+        assertThat(outcome.rollback()).contains(WriteOutcome.Rollback.FAILED);
+    }
+
+    @ParameterizedTest(name = "the server added its changes: {0}")
+    @ValueSource(booleans = {true, false})
+    void aModuleOnTheServerIsIdenticalOnlyWithoutTheAdditions(boolean withAdditions) {
+        // without key material: the server never shows a secret, so it is never identical
+        writePlainConnector();
+        leaveTheModuleOnTheServer(withAdditions);
+        harness.inubit.changeModule(MODULE,
+            xml -> xml.replace("other.example.test", "partner.example.test"));
+        harness.exportGroup();
+        if (withAdditions) {
+            harness.importApplied().exportGroup();
+        }
+
+        WriteOutcome outcome = run(harness.group("New connector"));
+
+        assertVerified(outcome);
+        assertThat(outcome.modified().contains(MODULE)).isEqualTo(withAdditions);
+        assertThat(outcome.identical().orElse(List.of()).contains(MODULE))
+            .isEqualTo(!withAdditions);
+    }
+
+    @ParameterizedTest(name = "the server adds its change after the preview: {0}")
+    @ValueSource(booleans = {true, false})
+    void aConfirmationCodeHoldsOnlyWhileTheServerAddsNothing(boolean addedAfterPreview) {
+        harness.writeNewConnector(MODULE, false);
+        leaveTheModuleOnTheServer(false);
+        harness.confirmation = WritePolicy.Confirmation.SERVER;
+        ImportService service = harness.service();
+        harness.exportGroup();
+        ImportPreview preview = ((ImportService.Response.Challenge) service.importArtifacts(
+            harness.group("New connector"))).preview();
+        assertThat(preview.modify()).contains(MODULE);
+        ImportService.ImportRequest confirmed = ImportHarness.confirmed(
+            harness.group("New connector"), preview.confirmationCode());
+        harness.exportGroup();
+
+        if (addedAfterPreview) {
+            harness.inubit.changeModule(MODULE, xml -> xml.replace("type=\"Password\"",
+                "encrypted=\"true\" type=\"Password\""));
+            assertThatThrownBy(() -> service.importArtifacts(confirmed))
+                .isInstanceOfSatisfying(ToolErrorException.class,
+                    refused -> assertThat(refused.error().code()).isEqualTo(ErrorCode.CONFLICT));
+        } else {
+            harness.importApplied().exportGroup();
+            assertThat(((ImportService.Response.Completed) service.importArtifacts(confirmed))
+                .outcome().outcome()).isEqualTo(WriteOutcome.Outcome.EXECUTED);
+        }
+        harness.cli.verifyComplete();
     }
 
     // --- two new modules of one name ----------------------------------------------------------
@@ -560,6 +824,54 @@ class ImportNewModuleTest {
             Map.of("Workflow-0100", Set.of(MODULE)));
 
         assertThat(newModules).containsOnly(Map.entry(MODULE, Set.of("Workflow-0100")));
+    }
+
+    /** How an import can end without StartCLI confirming it, and what the result then says. */
+    private enum Unconfirmed {
+        NO_PROTOCOL("the import was verified by re-export",
+            "StartCLI printed no readable import protocol"),
+        TIMEOUT("StartCLI timed out, but the re-export shows the import", "TIMEOUT: ");
+
+        private final String warning;
+        private final String failure;
+
+        Unconfirmed(String warning, String failure) {
+            this.warning = warning;
+            this.failure = failure;
+        }
+    }
+
+    /** The next StartCLI call is an import that the fake server applies, but not confirmed. */
+    private void importUnconfirmed(Unconfirmed how) {
+        harness.cli.expect("import ").then(spec -> harness.inubit.importArchive(
+            ImportHarness.read(ScriptedProcessLauncher.importFile(spec))));
+        if (how == Unconfirmed.TIMEOUT) {
+            harness.cli.replying("import_timeout").hanging();
+        } else {
+            harness.cli.replying("import_no_protocol");
+        }
+    }
+
+    /** {@code MODULE} and {@code OTHER_MODULE}, each used by a new workflow of its own. */
+    private List<ImportHarness.NewConnector> writeTwoConnectorsWithTheirWorkflows() {
+        ImportHarness.NewConnector first = harness.writeNewConnector(MODULE, false);
+        ImportHarness.NewConnector second = harness.writeNewConnector(OTHER_MODULE, false);
+        addNewWorkflowUsing("Workflow-0100", MODULE);
+        addNewWorkflowUsing("Workflow-0101", OTHER_MODULE);
+        return List.of(first, second);
+    }
+
+    /**
+     * A failed import of the new workflow and its module leaves both on the server, the module
+     * with another URL than in the workspace and with or without the additions of the server.
+     */
+    private void leaveTheModuleOnTheServer(boolean withAdditions) {
+        addNewWorkflowUsingTheModule();
+        harness.inubit.completesModulesOnImport = withAdditions;
+        tamperTheUrlOfTheNextImport();
+        harness.exportGroup().importApplied().exportGroup();
+        run(harness.group("New connector"));
+        harness.targetModules.add(MODULE);
     }
 
     private void writeModule(ImportHarness.NewConnector connector, String... properties) {
@@ -681,9 +993,13 @@ class ImportNewModuleTest {
     }
 
     private void addNewWorkflowUsingTheModule() {
-        String workflow = harness.workflow("Workflow-0100");
+        addNewWorkflowUsing("Workflow-0100", MODULE);
+    }
+
+    private void addNewWorkflowUsing(String name, String module) {
+        String workflow = harness.workflow(name);
         harness.write(workflow, harness.read(harness.workflow("Workflow-0001"))
-            .replace("Workflow-0001", "Workflow-0100"));
-        harness.bind(workflow, "Module-0003", MODULE);
+            .replace("Workflow-0001", name));
+        harness.bind(workflow, "Module-0003", module);
     }
 }

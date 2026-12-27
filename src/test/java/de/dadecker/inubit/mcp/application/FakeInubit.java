@@ -44,7 +44,10 @@ public final class FakeInubit {
     public volatile String extraProtocolRow;
     /** The next import changes this text of the workflow file after applying it. */
     public volatile String[] tamperNextImport;
-    /** The next import changes this text of its module files and of the module index. */
+    /**
+     * The next import changes this text of its module files and of the module index: find and
+     * replacement, or several such pairs, applied one after the other.
+     */
     public volatile String[] tamperNextModuleImport;
     /**
      * Like INUBIT 8.1.17 (feature 029, O1 and O2): an import names the workflow that uses a
@@ -293,8 +296,11 @@ public final class FakeInubit {
     }
 
     private static byte[] replaced(byte[] content, String[] findAndReplace) {
-        return new String(content, StandardCharsets.UTF_8)
-            .replace(findAndReplace[0], findAndReplace[1]).getBytes(StandardCharsets.UTF_8);
+        String text = new String(content, StandardCharsets.UTF_8);
+        for (int pair = 0; pair < findAndReplace.length; pair += 2) {
+            text = text.replace(findAndReplace[pair], findAndReplace[pair + 1]);
+        }
+        return text.getBytes(StandardCharsets.UTF_8);
     }
 
     private static byte[] encryptedPasswords(byte[] moduleFile) {

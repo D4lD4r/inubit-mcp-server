@@ -1,7 +1,7 @@
-# Handoff — IMC-66 · Executing · 2026-12-27 01:00 · execution run 1
+# Handoff — IMC-66 · Executing · 2026-12-27 01:18 · execution run 1
 
 ## Status
-T007 done and approved. Last full build: baseline (green, 11921 tests).
+T008 done and approved. Last full build: baseline (green, 11921 tests).
 Branch `claude/029-imc-66-mandate-a` (worktree `.claude/worktrees/claude-029-imc-66-mandate-a`). Tasks T001–T010 in
 `specs/029-import-new-connector-verify/tasks.md`, plan in `plan.md` there, spec pin bf83171030665af11f017346071c34763fd6add1.
 Base: no predecessor (Requires: none); `main` at 70fccd39, source unchanged since the spec pin.
@@ -14,9 +14,10 @@ Base: no predecessor (Requires: none); `main` at 70fccd39, source unchanged sinc
 - T005 (1 round): NewModuleRewrite accepts encrypted="true" of new passwords; keystore case holds without a change. 2 minor findings, passed on to T006.
 - T006 (1 round): US2 scenarios; merge function for new modules of one name in ImportService (follow-up of review T004-r1). 3 minor findings, two passed on to T007. The merge function is defensive: an import with two new modules of one name is refused earlier.
 - T007 (1 round): US3 mismatches fail and roll back; mutation check of NewModuleRewrite recorded. 2 minor findings, passed on to T008.
+- T008 (1 round): limits of the rule, deploy_release unchanged, mutation check of the newModules gate. 2 minor findings: the set_active wording is explained in reviews/implementation.md, the other passed on to T009.
 
 ## Next step
-T008: limits of the rule and the mutation check of the newModules gate.
+T009: docs/tools.md, CHANGELOG.md and ImportVerifyDocsTest.
 
 ## Open questions
 - None.

@@ -65,3 +65,23 @@
 
 1. Without the `null` guard, `XmlTree.parse(null)` throws, the `catch` returns `server`, so the result is the same. The guard states the case without an exception.
 2. XML namespaces allow a prefix only with a non-empty namespace URI, so the namespace check refuses every prefixed element as well.
+
+## Mutation check of the newModules gate (T008)
+
+- One mutant of `application/ImportService.java` at a time, then `mvn -B -ntp -q test -Dtest='ImportNewModuleTest,V81ReleaseArchivesTest'` (Temurin 21), then the class restored; `git diff --stat -- src/main` is empty afterwards.
+
+| Mutant | Tests that turned red |
+|---|---|
+| map filled for every module (the `MODIFIED` filter removed) | ImportNewModuleTest.anExportedModuleThatComesBackWithAnAddedNameFails; ImportNewModuleTest.anExportedModuleWhosePasswordComesBackEncryptedFails |
+| `restore_backup`: map filled for every module of its change set | the two tests of the row above; ImportNewModuleTest.aRestoreWhoseReExportShowsTheAdditionsFails |
+| `restore_backup`: `newModules(changes)` passed to the plan | none: equivalent (1) |
+| `set_active`: `newModules(changes)` passed to the plan | none: equivalent (2) |
+| every workflow of the workspace that uses the module | ImportNewModuleTest.aWorkflowThatIsNotImportedFails; ImportNewModuleTest.anAddedNameOfAModuleSentAloneFails (used on the server) |
+| every workflow of the workspace | ImportNewModuleTest.aWorkflowOfTheImportThatDoesNotUseTheModuleFails; ImportNewModuleTest.newConnectorsNamedAfterEachOthersWorkflowFail; ImportNewModuleTest.aWorkflowThatIsNotImportedFails; ImportNewModuleTest.anAddedNameOfAModuleSentAloneFails (both cases) |
+
+1. A restore changes only artifacts that existed before the referenced call, so its change set holds no new module and the map stays empty.
+2. The change set of `set_active` holds one workflow and no module, and the map is read for modules only. No test can turn red for this call, with any content of the map.
+
+Deviation from the wording of T008: the task line expects that `set_active` with O1 or O2 additions in the re-export
+"fails as today". `set_active` sends and compares no module, so such a call ends `EXECUTED`, before and after this
+feature. `setActiveSendsNoModuleWhoseAdditionsItCouldAccept` asserts that. FR-005 (accept no more than before) holds.

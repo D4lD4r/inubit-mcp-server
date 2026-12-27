@@ -115,7 +115,7 @@ the server are restored (`rollback` `SUCCEEDED`); created ones are in `createdNo
   `module.xml` or the `index.xml` of the new module (fails as FR-012, no unexpected failure). Mutation
   check, recorded in `specs/029-import-new-connector-verify/reviews/implementation.md`: with each condition
   of `NewModuleRewrite` removed once, at least one test turns red.
-- [ ] T008 [US3] Tests in `application/ImportNewModuleTest.java` for the limits of the rule: scope
+- [X] T008 [US3] Tests in `application/ImportNewModuleTest.java` for the limits of the rule: scope
   `modules` with a new module (O2 accepted, an added name fails as FR-012, also if a workflow on the server
   uses the module); two new connector modules used by two workflows, each with the name of its own
   workflow (accepted) and with the names swapped (fails); missing protocol (feature 028) and timeout, each
