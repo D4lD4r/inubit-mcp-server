@@ -144,7 +144,10 @@ transfer at all (IMC-64, option C).
 
 **Decision** (revised 2026-12-22): `conditions` is required: a list of 1–10 entries `{column, equals}` or
 `{column, in[]}`. An export without a condition is refused before any call (US5 AS11). `excludeModel` is
-a required boolean without a default (AS12).
+a required boolean without a default (AS12). LS-1 (T069) showed on 8.1.17 that an archive written with
+`--excludeModel` still holds workflows, tags, user and configuration data, so the preview says so and calls the
+archive confidential, with and without the option (IMC-69, option A). Not chosen: no `--excludeModel` at all
+(option B); the old statement that the archive holds no model data (option C).
 
 - `column` must match `^[A-Za-z][A-Za-z0-9_]{0,63}$`.
 - A value must match `^[A-Za-z0-9]{1,200}$`: the vendor allows only letters and digits in a filter

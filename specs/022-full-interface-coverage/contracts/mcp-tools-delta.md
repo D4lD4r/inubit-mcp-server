@@ -211,8 +211,10 @@ each tool's test, as for the existing tools. Types and validation: [data-model.m
   - `listBlocked {operationId, offset, limit}`.
 - **Preview**:
   - `export`: the conditions, the count or "unknown" (L-9), every matching process is blocked until it
-    is resumed or deleted, model data in or out, what happens to an existing archive name (L-23), what a
-    lost answer means (AS13);
+    is resumed or deleted, what happens to an existing archive name (L-23), what a lost answer means (AS13);
+    always: the archive can hold workflows, tags, user and configuration data of the whole user group and must be
+    treated as confidential; with `excludeModel` also: INUBIT is asked to leave out model data, the archive can hold the
+    data named above all the same, and the target needs the matching diagrams and modules (AS12, IMC-69);
   - `resume`: server and number, the processes run twice if they are also resumed on the other system,
     which this server cannot check;
   - `deleteBlocked`: server and number, removed from this server only, no backup, and this server cannot

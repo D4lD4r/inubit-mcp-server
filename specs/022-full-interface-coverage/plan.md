@@ -44,6 +44,10 @@ PR #142). This revision changes the plan for the open work only. What is new:
 - **Amendment IMC-64** (2026-12-26, mandate A only): LS-1 showed that `validateExport` reads the archive on the
   StartCLI computer (L-10). The owner decided that `transfer_runtime_data` offers neither `validate` nor `import`; both
   entries are excluded on 8.1 and 9.0 (D-4). T070 to T074 and touch set A are adapted, T067 to T069 are done.
+- **Amendment IMC-69** (2026-12-27, mandate A only): LS-1 showed that an archive holds workflows, tags, user and
+  configuration data even with `--excludeModel`. The owner decided that the export preview says so and calls the archive
+  confidential, with and without model data (US5 AS1, AS12). T072a and the contract are adapted. Touch set A names its
+  files instead of three globs.
 - Five minor findings of `spec-r6` are planned in their stricter reading (D-14, D-16, D-24); the spec is
   not changed.
 
@@ -336,7 +340,8 @@ page) change in the increment or mandate that changes behaviour (FR-027).
 ## Mandates
 
 Cut as task ranges of tasks.md, pinned to the merged spec `4b4b97acc67576e5644ba31b5bc16951fbda72bd`;
-mandate A from T070 on is pinned to the merge commit of the amendment IMC-64 (named on its card).
+mandate A from T070 on is pinned to the merge commit of the amendment IMC-69 (named on its card), which includes the
+amendment IMC-64.
 Accountable human for all: Daniel Decker (Product Engineer).
 
 | Mandate | Tasks | Spec scope | First step (Owner action) | Requires | Risk |
@@ -380,7 +385,8 @@ architecture or of a tool contract beyond `contracts/` needs a Question card. No
 I is `critical` because it offers the user administration of F and G on 9.0. J has no write path of its own; it is `high` because it decides the final state of every coverage row.
 
 **Known unknowns** are the checks of the live sets, each with its fallback in `live-checks.md`. L-10 (where an
-import reads the archive from) changed the spec and is settled by IMC-64. Two more can change the spec and then lead to a
+import reads the archive from) changed the spec and is settled by IMC-64; what an archive holds with `--excludeModel`,
+also seen in LS-1, is settled by IMC-69. Two more can change the spec and then lead to a
 Question card: L-11 (whether a partial configuration changes other settings) and L-33 (whether a message text can be passed
 unchanged). L-30 to L-32 (whether INUBIT lists groups, roles and additional groups) decide which user
 actions of F and G exist at all (D-32), and L-35 (whether a later StartCLI run still lists a message) decides about the
@@ -458,6 +464,7 @@ rest:
 ```yaml
 A:
   shared: [port, capability, tool, config]
+  without: [T/testing/**, T/application/Fake*.java]   # see "Globs of mandate A"
   modules:
     - M/config/AdministrationConfig.java
     - M/mcp/tools/{ListNodesTool,TransferRuntimeDataTool}.java
@@ -469,12 +476,12 @@ A:
     - M/adapter/rest/InubitHttpClient.java
     - M/adapter/cli/admin/{CliRuntimeTransferRunner,RuntimeExportAnswerParser,BlockedListParser}.java
     - T/domain/model/{ChangeRecordsTest,InterfaceCoverageTest,InubitRefusalTest,ExportFilterTest,ToolErrorExceptionTest}.java
-    - T/application/{ChangeAuditTest,SendFailureTest,RuntimeReadGuardTest,RuntimeTransferReadTest,RuntimeTransferServiceTest}.java
+    - T/application/{ChangeAuditTest,SendFailureTest,RuntimeReadGuardTest,RuntimeTransferReadTest,RuntimeTransferServiceTest,FakeRuntimeTransfer}.java
     - T/adapter/{RuntimeTransferV81ContractTest,TestNodeConfig,CredentialGuardTest}.java
     - T/adapter/cli/{CliConcurrencyLimiterTest,CliTraceRunnerTest,StartCliPinProbeTest,UnlistedRuntimeDataCommand}.java
     - T/live/{LiveTarget,RuntimeDataLiveTest,ServerLogLiveTestSupport}.java
     - T/adapter/rest/InubitHttpClientTest.java
-    - T/adapter/cli/admin/**
+    - T/adapter/cli/admin/{CliRuntimeTransferRunnerTest,RuntimeExportAnswerParserTest,BlockedListParserTest,CliSettingsRunnerTest}.java
     - T/mcp/tools/TransferRuntimeDataToolTest.java
     - T/security/RuntimeTransferSecretLeakTest.java
   contracts: [R/schemas/transfer_runtime_data.input.json, R/schemas/transfer_runtime_data.output.json]
@@ -649,6 +656,17 @@ J:
   other: [README.md, docs/live-tests.md]
   environments: [8.1 and 9.0 test servers (LS-9)]
 ```
+
+**Globs of mandate A** (IMC-69 run, APEX decisions/0031). `without` takes a glob of a shared group out for this mandate only;
+the shared groups stay as they are for B to J.
+
+- `T/testing/**`: dropped. No task T070 to T074 names a file there. US4 (c98bd7e3) used the same recipes for two new
+  capabilities and tools and only moved `RecordingAuditPort` there; it changed no existing helper.
+- `T/application/Fake*.java`: replaced by the one new double, `FakeRuntimeTransfer` (T072).
+- `T/adapter/cli/admin/**`: replaced by the tests of the three new classes of T071 and `CliSettingsRunnerTest`, which
+  T067 changed.
+- `X/fixtures/v8_1/cli/admin-runtime-*` stays a glob: the prefix belongs to this mandate alone (LS-1, one file per stream
+  of each recorded case).
 
 **Across Intents.** IMC-12 changes `CliUserRunner` and `CliSettingsRunner` (T087a, mandate E); whichever comes first
 makes the other's part void. The mandates of IMC-15 and IMC-34 must be compared with these touch sets when
