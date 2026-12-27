@@ -13,7 +13,10 @@ FR-004 (no other verdict). Merge base d4ac465d.
 | `python3 -I -m unittest discover -s tools/tests` | 441, OK |
 | `NoCustomerIdentifiersTest` (runs with the local lists, skipped in the CI) | 20, 0 skipped, OK |
 
-CI is no condition (decisions/0028). On the PR head `build` and CodeQL are green; `windows` was still running when last read.
+CI is no condition (decisions/0028). On 827437cc `build` and CodeQL are green and `windows` is red (run 52106669113): 12687
+tests, 0 failures, 1 error, `WindowsProcessTreeTest.afterAnOrderlyStopNoProcessOfTheTreeIsAliveAndTheExportDirectoryIsGone`. JUnit could not delete
+the temporary directory after the test; no assertion failed. It is no finding on this PR: the PR changes neither the test nor the process
+code, and `windows` was green on da8861da (run 52106610501) and 90ef8cf5 (run 52106623958), which differ from 827437cc only in the handoff.
 
 ## Own mutations
 

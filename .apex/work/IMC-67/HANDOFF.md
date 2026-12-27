@@ -27,6 +27,8 @@ c0b9450d (IMC-52, PR #151), repeats the local checks on the updated commit and m
 - At c0b9450d the merge has no conflict; both sides change `CHANGELOG.md`. The merged state was not built.
 - Minor findings: no test for the re-exports in `ImportService.reportMask`; `data-model.md` and `research.md` show the old signature; two long
   text lines.
+- Windows CI on 827437cc is red because JUnit could not delete a temporary directory (`WindowsProcessTreeTest`); green on the same code in
+  da8861da and 90ef8cf5. Details in the verification record.
 - Limits of the search for copies: `docs/tools.md` and `reviews/implementation.md`, "Mandate B".
 - The conflict report (`.reports/conflict-<auditId>.diff`) still prints workspace files as they are; no spec ID covers it.
 - Repo is public: no customer or artifact names in code, tests, docs or commits.
