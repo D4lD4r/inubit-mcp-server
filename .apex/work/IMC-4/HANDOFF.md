@@ -15,7 +15,8 @@ T081 (implementer and reviewer, targeted tests), started 2026-12-27, expected 2 
 T081 `AdministrationBackups` and the restore of administration backups; it needs no answer of LS-2.
 
 ## Open questions
-- See the cards linked on IMC-4 (is blocked by): the Owner action for the live set LS-2 (T079).
+- [IMC-70](https://danieldecker.atlassian.net/browse/IMC-70) Owner action: approval of the live set LS-2 (T079), due 2027-01-04. Blocks T079, T080, T081a to T081c and the PR.
+- [IMC-71](https://danieldecker.atlassian.net/browse/IMC-71) Question: an upload folder may contain `~/.inubit-mcp`. Options: refuse its files (recommended), refuse the folder, keep it. Blocks `importMetadata` in T081a and T081b.
 
 ## Decisions received
 - CI is waived for the time being (decisions/0028). The checks run locally.
