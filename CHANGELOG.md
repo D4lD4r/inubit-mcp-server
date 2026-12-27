@@ -7,6 +7,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-27
+
+New connector modules with new passwords and keystores can be imported with `import_artifacts`,
+its verify reports show placeholders instead of secrets, and `transfer_runtime_data` exports
+run-time data and repairs blocked processes.
+
 ### Added
 
 - `transfer_runtime_data` (feature 022) moves the run-time data of running processes and repairs
@@ -43,9 +49,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   import, without an export in between. Every other difference fails as before.
 - The verify reports of `import_artifacts`, `set_active` and `restore_backup`
   (`.reports/verify-<auditId>.diff`) show placeholders instead of secrets, also for copies of a
-  secret of eight or more characters elsewhere and in repository files. Content whose secret positions cannot be determined is left out, and notes name
-  the properties whose difference the shown lines do not show. Reports written by older versions
-  keep their content, which can include secrets: delete those you do not need.
+  secret of eight or more characters elsewhere and in repository files. Content whose secret
+  positions cannot be determined is left out, and notes name the properties whose difference the
+  shown lines do not show. Reports written by older versions keep their content, which can include
+  secrets: delete those you do not need.
 
 ## [0.11.2] - 2026-12-18
 
@@ -1681,7 +1688,8 @@ First public release.
 - Version-specific REST and StartCLI adapters; an offline test suite with recorded fixtures.
 - Migration guide for configuration files of the earlier `stages`/`servers` format.
 
-[Unreleased]: https://github.com/D4lD4r/inubit-mcp-server/compare/v0.11.2...HEAD
+[Unreleased]: https://github.com/D4lD4r/inubit-mcp-server/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/D4lD4r/inubit-mcp-server/compare/v0.11.2...v0.12.0
 [0.11.2]: https://github.com/D4lD4r/inubit-mcp-server/compare/v0.11.1...v0.11.2
 [0.11.1]: https://github.com/D4lD4r/inubit-mcp-server/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/D4lD4r/inubit-mcp-server/compare/v0.10.2...v0.11.0
