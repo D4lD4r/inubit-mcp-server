@@ -214,7 +214,7 @@ the server are restored (`rollback` `SUCCEEDED`); created ones are in `createdNo
     belong to it" with the path, and each asserts that no line that differs holds the name;
   - no such note: a value on one line that differs, a value of several lines that is equal, and a map of
     which only a property below it differs (that property is named, the map is not).
-- [ ] T016 [US4] Tests first in `adapter/archive/v81/VerifyReportMaskTest.java`, then
+- [X] T016 [US4] Tests first in `adapter/archive/v81/VerifyReportMaskTest.java`, then
   `adapter/archive/v81/VerifyReportMask.java` for documents behind `@file:` (US4 sc. 10, research D-8,
   contracts §3): content left out on both sides with the document's file named; a reference that came back
   as placeholder gives its note (spec-r3, finding 1); a document behind a harmless property stays

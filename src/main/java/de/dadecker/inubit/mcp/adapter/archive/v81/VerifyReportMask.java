@@ -5,9 +5,12 @@ import de.dadecker.inubit.mcp.adapter.archive.v81.XmlTree.Text;
 import de.dadecker.inubit.mcp.domain.model.SecretPlaceholder;
 import de.dadecker.inubit.mcp.domain.model.WorkspacePath;
 import de.dadecker.inubit.mcp.domain.port.ReportMask;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Base64;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -16,6 +19,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.SortedMap;
+import java.util.TreeMap;
 import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -24,14 +28,16 @@ import java.util.stream.Stream;
  * The 8.1 {@link ReportMask} (feature 029, research D-6 to D-9): a workflow or module file is
  * shown with a placeholder at every place that is secret on either side and at every copy of a
  * secret, with notes on what the shown content does not say. Which places are secret is decided by
- * {@link SecretPaths}, the walk of the export. A document, and a file whose secret places cannot
- * be determined, is left out.
+ * {@link SecretPaths}, the walk of the export; a document behind {@code @file:} counts as if it
+ * stood in its property. A document is shown only if a property refers to it and none that does is
+ * secret; it and a file whose secret places cannot be determined are left out.
  */
 final class VerifyReportMask implements ReportMask {
 
     private static final String UNREADABLE =
         "the secret positions of this file cannot be determined";
     private static final String NAMELESS = "?";
+    private static final String MODULE_FILE = "module.xml";
 
     private final SortedMap<String, byte[]> sent;
     private final SortedMap<String, byte[]> server;
@@ -50,14 +56,21 @@ final class VerifyReportMask implements ReportMask {
         try {
             WorkspacePath.Kind kind = kind(path);
             return switch (kind) {
-                case WORKFLOW, MODULE, MODULE_INDEX -> masked(kind, sent.get(path),
-                    server.get(path));
-                case EMBEDDED, REPOSITORY -> Shown.withheld(NOT_SUPPORTED);
+                case WORKFLOW, MODULE, MODULE_INDEX -> masked(kind, path);
+                case EMBEDDED -> document(path);
+                case REPOSITORY -> Shown.withheld(NOT_SUPPORTED);
             };
         } catch (RuntimeException e) {
             // unknown path or unreadable XML; the message may quote content, so it is dropped
             return Shown.withheld(UNREADABLE);
         }
+    }
+
+    @Override
+    public SortedMap<String, String> secretDocuments() {
+        SortedMap<String, String> documents = new TreeMap<>();
+        sent.keySet().forEach(path -> addSecretDocuments(path, documents));
+        return Collections.unmodifiableSortedMap(documents);
     }
 
     @Override
@@ -82,18 +95,24 @@ final class VerifyReportMask implements ReportMask {
     private void collectSecrets(String path) {
         List<Element> roots = new ArrayList<>();
         Set<String> secret = new HashSet<>();
-        for (byte[] file : Arrays.asList(sent.get(path), server.get(path))) {
+        for (SortedMap<String, byte[]> files : List.of(sent, server)) {
             try {
                 WorkspacePath.Kind kind = kind(path);
-                root(file).ifPresent(root -> {
-                    secret.addAll(secretPaths(kind, root));
+                root(files.get(path)).ifPresent(root -> {
+                    secret.addAll(secretPaths(kind, root, path, files));
                     roots.add(root);
                 });
             } catch (RuntimeException e) {
                 // the accepted residual risk of research D-9
             }
         }
-        roots.forEach(root -> addCopies(kind(path), root, secret));
+        if (roots.isEmpty()) {
+            return;
+        }
+        WorkspacePath.Kind kind = kind(path);
+        secret.addAll(secretDocumentPaths(kind, roots, path));
+        roots.forEach(root -> addCopies(kind, root, secret));
+        addDocumentCopies(kind, roots, secret, path);
     }
 
     /**
@@ -104,8 +123,38 @@ final class VerifyReportMask implements ReportMask {
     private void addCopies(WorkspacePath.Kind kind, Element root, Set<String> secret) {
         places(kind, root, secret).forEach((path, places) -> places.stream()
             .filter(place -> isMasked(path, place.value(), secret))
-            .forEach(place -> place.copied().ifPresent(element -> addValues(element,
-                new SecretPlaceholder(path.isBlank() ? NAMELESS : path)))));
+            .forEach(place -> place.copied()
+                .ifPresent(element -> addValues(element, copyPlaceholder(path)))));
+    }
+
+    /**
+     * Adds the documents that a secret property refers to, as each side holds them: both as they
+     * would stand in the property and as their files hold them.
+     */
+    private void addDocumentCopies(WorkspacePath.Kind kind, List<Element> roots,
+        Set<String> secret, String module) {
+        for (Element root : roots) {
+            for (Reference reference : references(kind, root)) {
+                if (isMasked(reference.path(), false, secret)) {
+                    addDocumentCopies(reference, sibling(module, reference.file()));
+                }
+            }
+        }
+    }
+
+    private void addDocumentCopies(Reference reference, String document) {
+        SecretPlaceholder placeholder = copyPlaceholder(reference.path());
+        for (SortedMap<String, byte[]> files : List.of(sent, server)) {
+            byte[] content = files.get(document);
+            if (content != null) {
+                copies.add(embeddedText(reference.property(), content), placeholder);
+                copies.add(new String(content, StandardCharsets.UTF_8), placeholder);
+            }
+        }
+    }
+
+    private static SecretPlaceholder copyPlaceholder(String path) {
+        return new SecretPlaceholder(path.isBlank() ? NAMELESS : path);
     }
 
     /** The text of {@code element} and of everything below it. */
@@ -114,21 +163,133 @@ final class VerifyReportMask implements ReportMask {
         element.elements().forEach(child -> addValues(child, placeholder));
     }
 
-    private Shown masked(WorkspacePath.Kind kind, byte[] sent, byte[] server) {
-        Optional<Element> sentRoot = root(sent);
-        Optional<Element> serverRoot = root(server);
-        Set<String> secret = new HashSet<>();
-        sentRoot.ifPresent(root -> secret.addAll(secretPaths(kind, root)));
-        serverRoot.ifPresent(root -> secret.addAll(secretPaths(kind, root)));
+    private Shown masked(WorkspacePath.Kind kind, String path) {
+        Optional<Element> sentRoot = root(sent.get(path));
+        Optional<Element> serverRoot = root(server.get(path));
+        Set<String> secret = secretPathsOfBothSides(kind, path);
         Optional<Element> sentShown = sentRoot.map(root -> hidden(kind, root, secret));
         Optional<Element> serverShown = serverRoot.map(root -> hidden(kind, root, secret));
         List<String> notes = sentRoot.isPresent() && serverRoot.isPresent()
-            ? notes(kind, new Side(sentRoot.get(), sentShown.get()),
+            ? notes(kind, path, new Side(sentRoot.get(), sentShown.get()),
                 new Side(serverRoot.get(), serverShown.get()), secret)
             : List.of();
         return new Shown(sentShown.map(this::rendered), serverShown.map(this::rendered), notes,
             Optional.empty());
     }
+
+    // --- documents ------------------------------------------------------------------------------
+
+    /**
+     * A document is shown, with copies masked, only if the module file next to it can be read, a
+     * property of it refers to the document and none that does is secret.
+     */
+    private Shown document(String path) {
+        String module = sibling(path, MODULE_FILE);
+        if (file(module).leftOut().isPresent()) {
+            return Shown.withheld("the secret positions of " + module + " cannot be determined");
+        }
+        String name = path.substring(path.lastIndexOf('/') + 1);
+        List<Reference> referring = Stream.of(sent, server)
+            .flatMap(files -> root(files.get(module)).stream())
+            .flatMap(root -> references(WorkspacePath.Kind.MODULE, root).stream())
+            .filter(reference -> reference.file().equals(name))
+            .toList();
+        if (referring.isEmpty()) {
+            return Shown.withheld("no property of " + module + " refers to it");
+        }
+        Set<String> secret = secretPathsOfBothSides(WorkspacePath.Kind.MODULE, module);
+        return referring.stream()
+            .filter(reference -> isMasked(reference.path(), false, secret))
+            .findFirst()
+            .map(reference -> Shown.withheld(secretReason(reference, module)))
+            .orElseGet(() -> other(sent.get(path), server.get(path)));
+    }
+
+    /** Adds the documents that the sent file {@code path} refers to from a secret property. */
+    private void addSecretDocuments(String path, Map<String, String> documents) {
+        if (file(path).leftOut().isPresent()) {
+            return; // which of its documents are secret is not known
+        }
+        WorkspacePath.Kind kind = kind(path);
+        if (kind != WorkspacePath.Kind.MODULE) {
+            return;
+        }
+        Set<String> secret = secretPathsOfBothSides(kind, path);
+        root(sent.get(path)).ifPresent(root -> references(kind, root).stream()
+            .filter(reference -> isMasked(reference.path(), false, secret))
+            .forEach(reference -> documents.putIfAbsent(sibling(path, reference.file()),
+                secretReason(reference, path))));
+    }
+
+    private static String secretReason(Reference reference, String module) {
+        return reference.path() + " of " + module + " refers to it and is secret";
+    }
+
+    /** The path of the file {@code name} in the folder of {@code path}. */
+    private static String sibling(String path, String name) {
+        return path.substring(0, path.lastIndexOf('/') + 1) + name;
+    }
+
+    /**
+     * A property that refers to a document.
+     *
+     * @param path its property path
+     * @param file the file name of the document
+     */
+    private record Reference(String path, String file, Element property) {
+    }
+
+    /**
+     * The document references the import resolves: the text of a property without child elements
+     * directly below the root of a module file ({@link ImportAssembler}). Anywhere else such a text
+     * is an ordinary value.
+     */
+    private static List<Reference> references(WorkspacePath.Kind kind, Element root) {
+        if (kind != WorkspacePath.Kind.MODULE) {
+            return List.of();
+        }
+        return root.elements().stream()
+            .filter(VerifyReportMask::isDocumentReference)
+            .map(property -> new Reference(
+                SecretPaths.normalize(property.attribute("name").orElse("")),
+                property.text().substring(EmbeddedDocuments.FILE_REFERENCE.length()), property))
+            .toList();
+    }
+
+    private static boolean isDocumentReference(Element element) {
+        return element.localName().equals("Property") && !element.hasElements()
+            && element.text().startsWith(EmbeddedDocuments.FILE_REFERENCE);
+    }
+
+    /**
+     * The module file as the export walks it: each document that {@code files} holds stands in the
+     * property that refers to it. A reference to a missing document stays, which marks its place as
+     * secret.
+     */
+    private static Element withDocuments(WorkspacePath.Kind kind, Element root, String module,
+        SortedMap<String, byte[]> files) {
+        if (kind != WorkspacePath.Kind.MODULE) {
+            return root;
+        }
+        return root.withChildren(root.children().stream().map(child -> {
+            if (child instanceof Element property && isDocumentReference(property)) {
+                byte[] content = files.get(sibling(module,
+                    property.text().substring(EmbeddedDocuments.FILE_REFERENCE.length())));
+                return content == null ? child
+                    : property.withText(embeddedText(property, content));
+            }
+            return child;
+        }).toList());
+    }
+
+    /** A document as its property holds it ({@link EmbeddedDocuments#embed}). */
+    private static String embeddedText(Element property, byte[] content) {
+        return property.attribute("type").filter("InternalDocument"::equals).isPresent()
+            ? Base64.getEncoder().encodeToString(content)
+            : new String(content, StandardCharsets.UTF_8).stripTrailing();
+    }
+
+    // --- rendering ------------------------------------------------------------------------------
 
     /** An element as it is shown. */
     private byte[] rendered(Element element) {
@@ -159,7 +320,7 @@ final class VerifyReportMask implements ReportMask {
      * What the shown content does not say (contracts/verify-report.md §3): the occurrences of a
      * path are compared in document order.
      */
-    private List<String> notes(WorkspacePath.Kind kind, Side sent, Side server,
+    private List<String> notes(WorkspacePath.Kind kind, String file, Side sent, Side server,
         Set<String> secret) {
         Map<String, List<Place>> sentPlaces = places(kind, sent.read(), secret);
         Map<String, List<Place>> serverPlaces = places(kind, server.read(), secret);
@@ -167,7 +328,7 @@ final class VerifyReportMask implements ReportMask {
             places(kind, asExported(kind, sent.read()), secret);
         Map<String, List<Place>> sentShown = places(kind, sent.shown(), secret);
         Map<String, List<Place>> serverShown = places(kind, server.shown(), secret);
-        Set<String> documents = documentReferences(kind, sent.read());
+        List<Reference> references = references(kind, sent.read());
         Set<String> paths = new LinkedHashSet<>(sentPlaces.keySet());
         paths.addAll(serverPlaces.keySet());
         Set<String> notes = new LinkedHashSet<>();
@@ -179,8 +340,16 @@ final class VerifyReportMask implements ReportMask {
                 Element now = after.get(i).value();
                 if (isMasked(path, now, secret)
                     || old != null && isMasked(path, old, secret)) {
+                    Optional<Reference> reference = references.stream()
+                        .filter(sentReference -> sentReference.property() == old)
+                        .findFirst();
+                    if (reference.isPresent() && isPlaceholderValue(now)) {
+                        notes.add(path + ": sent as a reference to "
+                            + sibling(file, reference.get().file())
+                            + ", the server shows a placeholder");
+                        continue;
+                    }
                     boolean placeholderUnexpected = old != null && !isPlaceholderValue(old)
-                        && !documents.contains(old.text())
                         && !isPlaceholderValue(exportedPlaces.get(path).get(i).value());
                     secretNote(path, old, now, placeholderUnexpected).ifPresent(notes::add);
                 } else if (old != null && differsOnlyInCopies(old, now)) {
@@ -308,7 +477,9 @@ final class VerifyReportMask implements ReportMask {
          */
         boolean nameMayStandApart() {
             Element own = own();
-            return type != PlaceType.PROPERTY || own.hasElements() || own.text().contains("\n");
+            // any node that is no text is shown on a line of its own
+            return type != PlaceType.PROPERTY || own.text().contains("\n")
+                || !own.children().stream().allMatch(Text.class::isInstance);
         }
     }
 
@@ -377,22 +548,60 @@ final class VerifyReportMask implements ReportMask {
             new Place(PlaceType.ASSIGNMENT, from)));
     }
 
-    /**
-     * The paths that are secret on this side: what an export replaces, a placeholder, a document
-     * reference, and a place that is marked as secret.
-     */
-    private static Set<String> secretPaths(WorkspacePath.Kind kind, Element root) {
+    private Set<String> secretPathsOfBothSides(WorkspacePath.Kind kind, String path) {
         Set<String> secret = new HashSet<>();
-        walk(kind, root, new SecretPaths((artifact, path, secretKind, value) -> {
-            secret.add(path);
+        List<Element> roots = new ArrayList<>();
+        for (SortedMap<String, byte[]> files : List.of(sent, server)) {
+            root(files.get(path)).ifPresent(root -> {
+                secret.addAll(secretPaths(kind, root, path, files));
+                roots.add(root);
+            });
+        }
+        secret.addAll(secretDocumentPaths(kind, roots, path));
+        return secret;
+    }
+
+    /**
+     * The paths that are secret because of what a document holds: each referring property of
+     * either side is walked with the document of each side that has it, also of a side whose
+     * module does not refer to it.
+     */
+    private Set<String> secretDocumentPaths(WorkspacePath.Kind kind, List<Element> roots,
+        String module) {
+        Set<String> secret = new HashSet<>();
+        for (Element root : roots) {
+            for (Reference reference : references(kind, root)) {
+                Element referring = root.withChildren(List.of(reference.property()));
+                Stream.of(sent, server)
+                    .filter(files -> files.containsKey(sibling(module, reference.file())))
+                    .forEach(files ->
+                        secret.addAll(secretPaths(kind, referring, module, files)));
+            }
+        }
+        return secret;
+    }
+
+    /**
+     * The paths that are secret on this side: what an export replaces, a placeholder, an
+     * {@code @file:} text that stands for no document at hand, and a place that is marked as
+     * secret.
+     */
+    private static Set<String> secretPaths(WorkspacePath.Kind kind, Element root, String path,
+        SortedMap<String, byte[]> files) {
+        Set<String> secret = new HashSet<>();
+        SecretPaths collector = new SecretPaths((artifact, place, secretKind, value) -> {
+            secret.add(place);
             return value;
-        }, (path, value, marked, holdsProperties) -> marked || isReference(value)));
+        }, (place, value, marked, holdsProperties) -> marked || isReference(value));
+        walk(kind, withDocuments(kind, root, path, files), collector);
         return secret;
     }
 
     /** The file as it may be shown, with the places of {@code secret} replaced. */
     private static Element hidden(WorkspacePath.Kind kind, Element root, Set<String> secret) {
-        Set<String> documents = documentReferences(kind, root);
+        Set<String> documents = references(kind, root).stream()
+            .map(reference -> reference.property().text())
+            .collect(Collectors.toSet());
         SecretPaths paths = new SecretPaths((artifact, path, secretKind, value) ->
             isPlaceholder(value) || documents.contains(value) ? value
                 : new SecretPlaceholder(path).render(),
@@ -419,21 +628,6 @@ final class VerifyReportMask implements ReportMask {
 
     private static boolean isPlaceholder(String value) {
         return SecretPlaceholder.isPlaceholder(value.strip());
-    }
-
-    /**
-     * The document references the import resolves: the text of a property directly below the root
-     * of a module file ({@link ImportAssembler}). Anywhere else such a text is an ordinary value.
-     */
-    private static Set<String> documentReferences(WorkspacePath.Kind kind, Element root) {
-        if (kind != WorkspacePath.Kind.MODULE) {
-            return Set.of();
-        }
-        return root.elements().stream()
-            .filter(child -> child.localName().equals("Property") && !child.hasElements())
-            .map(Element::text)
-            .filter(text -> text.startsWith(EmbeddedDocuments.FILE_REFERENCE))
-            .collect(Collectors.toSet());
     }
 
     private static boolean holdsProperties(Element element) {

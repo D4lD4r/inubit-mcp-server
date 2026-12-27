@@ -1,13 +1,21 @@
 package de.dadecker.inubit.mcp.adapter.archive.v81;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.entry;
 
 import de.dadecker.inubit.mcp.domain.port.ReportMask;
 import de.dadecker.inubit.mcp.domain.port.ReportMask.Shown;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.KeyPairGenerator;
+import java.security.KeyStore;
+import java.security.NoSuchAlgorithmException;
 import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.UUID;
@@ -17,9 +25,9 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * T013 and T014 (feature 029, research D-6 to D-9): what a verify report may show of a workflow
- * or module file, and what its notes say. The secrets are generated, and every check for one
- * is a boolean, so that no failure prints it.
+ * T013 to T016 (feature 029, research D-6 to D-9): what a verify report may show of a workflow,
+ * module or document file, and what its notes say. The secrets are generated, and every check
+ * for one is a boolean, so that no failure prints it.
  */
 class VerifyReportMaskTest {
 
@@ -28,7 +36,6 @@ class VerifyReportMaskTest {
     private static final String WORKFLOW = "dev/o/workflows/GRP-02/Workflow-0001.xml";
     private static final String UNREADABLE =
         "the secret positions of this file cannot be determined";
-    private static final String UNSUPPORTED = "masking is not supported for this file";
     private static final String TYPES = SecretPaths.VARIABLE_TYPES;
 
     private static final String HARMLESS = "name=\"p\" type=\"String\"";
@@ -357,13 +364,6 @@ class VerifyReportMaskTest {
         assertThat(missing.server()).isEmpty();
         assertThat(text(unsent.server()).contains(password)).isFalse();
         assertThat(text(missing.sent()).contains(password)).isFalse();
-    }
-
-    @Test
-    void documentsAreLeftOut() {
-        String content = secret();
-        assertLeftOut(shown("dev/o/modules/AS2 Connector/Module-0100/store.bin", content, content),
-            UNSUPPORTED);
     }
 
     @ParameterizedTest
@@ -759,6 +759,296 @@ class VerifyReportMaskTest {
 
         assertThat(text(shown.sent())
             .equals("${secret:WorkflowModule(7)/Assignments/target} " + harmless)).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"<!--one-->", "<?one?>",
+        "<Property name=\"key\">k</Property><!--one-->"})
+    void aCommentOrInstructionInAPropertyThatDiffersIsNamedByANote(String content) {
+        String sent = module(property(HARMLESS, content));
+
+        Shown shown = shown(MODULE, sent, sent.replace("one", "two"));
+
+        assertNamedByTheNoteOnly(shown, "name=\"p\"", "p");
+    }
+
+    // --- documents behind @file: (T016) ---------------------------------------------------------
+
+    private static final String FOLDER = MODULE.substring(0, MODULE.lastIndexOf('/') + 1);
+    private static final String DOCUMENT = FOLDER + "p.xml";
+    private static final String OTHER_DOCUMENT = FOLDER + "q.xml";
+    private static final String XML_DOCUMENT = "name=\"p\" type=\"XmlDocument\"";
+
+    private static String secretReason(String path) {
+        return path + " of " + MODULE + " refers to it and is secret";
+    }
+
+    private static String unreferred() {
+        return "no property of " + MODULE + " refers to it";
+    }
+
+    private static String cameBack(String path, String document) {
+        return path + ": sent as a reference to " + document + ", the server shows a placeholder";
+    }
+
+    /** A freshly generated PEM private key. */
+    private static String pem() {
+        try {
+            KeyPairGenerator generator = KeyPairGenerator.getInstance("EC");
+            byte[] key = generator.generateKeyPair().getPrivate().getEncoded();
+            return "-----BEGIN PRIVATE KEY-----\n" + Base64.getMimeEncoder().encodeToString(key)
+                + "\n-----END PRIVATE KEY-----";
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** A freshly generated, empty PKCS#12 keystore. */
+    private static byte[] keyStore() {
+        try {
+            KeyStore store = KeyStore.getInstance("PKCS12");
+            store.load(null, null);
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            store.store(bytes, secret().toCharArray());
+            return bytes.toByteArray();
+        } catch (GeneralSecurityException | IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static String document(String content) {
+        return "<doc>" + content + "</doc>";
+    }
+
+    /** The module with {@code properties} and, if given, its document {@code p.xml}. */
+    private static SortedMap<String, byte[]> side(String properties, String document) {
+        SortedMap<String, byte[]> side = files(MODULE, module(properties));
+        side.putAll(files(DOCUMENT, document));
+        return side;
+    }
+
+    private static ReportMask mask(SortedMap<String, byte[]> sent,
+        SortedMap<String, byte[]> server) {
+        return new V81ImportArchives().reportMask(sent, server);
+    }
+
+    @Test
+    void aDocumentBehindAHarmlessPropertyStaysReadable() {
+        String reference = property(XML_DOCUMENT, "@file:p.xml");
+
+        ReportMask mask = mask(side(reference, document("one")), side(reference, document("two")));
+
+        assertContains(mask.file(DOCUMENT).sent(), "<doc>one</doc>");
+        assertContains(mask.file(DOCUMENT).server(), "<doc>two</doc>");
+        assertThat(mask.file(DOCUMENT).notes()).isEmpty();
+        assertContains(mask.file(MODULE).sent(), "@file:p.xml");
+        assertThat(mask.secretDocuments()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aDocumentWithAPrivateKeyIsLeftOutWhateverTheReExportShows(boolean lacksTheProperty) {
+        String server = lacksTheProperty ? ""
+            : property(XML_DOCUMENT, "${secret:p}");
+
+        ReportMask mask = mask(side(property(XML_DOCUMENT, "@file:p.xml"), document(pem())),
+            side(server, null));
+
+        assertLeftOut(mask.file(DOCUMENT), secretReason("p"));
+        assertThat(mask.secretDocuments()).containsExactly(entry(DOCUMENT, secretReason("p")));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void anInternalDocumentWithAKeyStoreIsLeftOutWhateverTheReExportShows(
+        boolean lacksTheProperty) {
+        String attributes = "name=\"p\" type=\"InternalDocument\" documentName=\"a.bin\"";
+        SortedMap<String, byte[]> sent = side(property(attributes, "@file:p.bin"), null);
+        sent.put(FOLDER + "p.bin", keyStore());
+        String server = lacksTheProperty ? "" : property(attributes, "${secret:p}");
+
+        ReportMask mask = mask(sent, side(server, null));
+
+        assertLeftOut(mask.file(FOLDER + "p.bin"), secretReason("p"));
+        assertThat(mask.secretDocuments()).containsOnlyKeys(FOLDER + "p.bin");
+    }
+
+    @Test
+    void aDocumentThatNoModuleRefersToIsLeftOut() {
+        String nested = property("name=\"map\"", property("name=\"p\"", "@file:p.xml"));
+        String content = document("one");
+
+        ReportMask mask = mask(side(nested, content), side(nested, content));
+
+        assertLeftOut(mask.file(DOCUMENT), unreferred());
+        assertThat(mask.secretDocuments()).isEmpty();
+        assertLeftOut(mask(files(DOCUMENT, content), files(DOCUMENT, null)).file(DOCUMENT),
+            unreferred());
+    }
+
+    @Test
+    void allDocumentsOfAModuleThatCannotBeReadAreLeftOut() {
+        SortedMap<String, byte[]> sent =
+            side(property(XML_DOCUMENT, "@file:p.xml"), document("one"));
+        sent.put(OTHER_DOCUMENT, bytes(document("two")));
+        SortedMap<String, byte[]> server = files(MODULE, "<Properties");
+        String reason = "the secret positions of " + MODULE + " cannot be determined";
+
+        ReportMask mask = mask(sent, server);
+
+        assertLeftOut(mask.file(DOCUMENT), reason);
+        assertLeftOut(mask.file(OTHER_DOCUMENT), reason);
+        assertThat(mask.secretDocuments()).isEmpty();
+    }
+
+    @Test
+    void eachDocumentBehindASecretPositionIsNamedAlsoIfItIsEqual() {
+        String properties = property(PASSWORD.replace("\"p\"", "\"pwd\""), "@file:q.xml")
+            + property(XML_DOCUMENT, "@file:p.xml")
+            + property("name=\"harmless\"", "@file:r.xml");
+        SortedMap<String, byte[]> sent = side(properties, document(pem()));
+        sent.put(OTHER_DOCUMENT, bytes(document("two")));
+        sent.put(FOLDER + "r.xml", bytes(document("three")));
+
+        ReportMask mask = mask(sent, new TreeMap<>(sent));
+
+        assertThat(mask.secretDocuments()).containsExactly(entry(DOCUMENT, secretReason("p")),
+            entry(OTHER_DOCUMENT, secretReason("pwd")));
+        assertLeftOut(mask.file(DOCUMENT), secretReason("p"));
+        assertContains(mask.file(FOLDER + "r.xml").sent(), "three");
+    }
+
+    @Test
+    void aDocumentThatIsMissingOnTheSideThatRefersToItIsTakenAsSecret() {
+        String reference = property(XML_DOCUMENT, "@file:p.xml");
+        String plain = secret();
+
+        ReportMask mask = mask(side(reference, null),
+            side(property(XML_DOCUMENT, plain), null));
+
+        assertHidden(mask.file(MODULE), plain);
+    }
+
+    @Test
+    void theContentOfASecretDocumentIsMaskedWhereItIsCopied() {
+        String content = secret();
+        SortedMap<String, byte[]> sent = side(property(
+            PASSWORD.replace("\"p\"", "\"pwd\""), "@file:p.xml"), content);
+        byte[] binary = bytes(secret());
+        sent.put(MODULE, bytes(module(property(PASSWORD, "@file:p.xml") + property(
+            "name=\"q\" type=\"InternalDocument\" encrypted=\"true\"", "@file:q.bin"))));
+        sent.put(FOLDER + "q.bin", binary);
+        String encoded = Base64.getEncoder().encodeToString(binary);
+
+        Shown shown = mask(sent, files(MODULE, null))
+            .other(bytes(content + " " + encoded), null);
+
+        assertThat(text(shown.sent()).equals("${secret:p} ${secret:q}")).isTrue();
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+        type="Password"
+        name="" type="Password"
+        name=" " type="Password"
+        type="XmlDocument"
+        """)
+    void aSecretDocumentPropertyWithoutANameStillGivesAMaskOfTheOtherFiles(String marks) {
+        String key = pem();
+
+        assertOtherModuleIsStillShown(marks, document(key), key);
+    }
+
+    /** A second module, which repeats {@code copy}, is still shown with the copy masked. */
+    private static void assertOtherModuleIsStillShown(String marks, String content,
+        String copy) {
+        String other = "dev/o/modules/AS2 Connector/Module-0200/module.xml";
+        SortedMap<String, byte[]> sent = side(property(marks, "@file:p.xml"), content);
+        sent.putAll(files(other, module(property("name=\"note\"", content))));
+
+        ReportMask mask = mask(sent, new TreeMap<>(sent));
+
+        assertThat(mask.file(DOCUMENT).leftOut()).isPresent();
+        assertHidden(mask.file(other), copy);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aLeftoverDocumentWithAKeyIsLeftOutIfTheOtherSideRefersToItsName(boolean swapped) {
+        String key = pem();
+        SortedMap<String, byte[]> leftover = side("", document(key));
+        SortedMap<String, byte[]> referring =
+            side(property(XML_DOCUMENT, "@file:p.xml"), document("one"));
+
+        ReportMask mask =
+            mask(swapped ? referring : leftover, swapped ? leftover : referring);
+
+        assertLeftOut(mask.file(DOCUMENT), secretReason("p"));
+        Shown copy = mask.other(bytes(document(key)), null);
+        assertThat(text(copy.sent()).contains(key)).as("the key is shown").isFalse();
+        assertThat(mask.secretDocuments().containsKey(DOCUMENT)).isEqualTo(swapped);
+    }
+
+    /** What stands in the property {@code p} on one side, and the document it may refer to. */
+    private static SortedMap<String, byte[]> state(String state, String plain, String key) {
+        String value = switch (state) {
+            case "plain" -> plain;
+            case "empty" -> "";
+            case "placeholder" -> "${secret:p}";
+            case "reference" -> "@file:p.xml";
+            case "other reference" -> "@file:q.xml";
+            case "children" -> property("name=\"key\"", plain);
+            case "missing" -> null;
+            default -> throw new IllegalArgumentException(state);
+        };
+        SortedMap<String, byte[]> side = side(
+            value == null ? "" : property(XML_DOCUMENT, value),
+            state.equals("reference") ? document(key) : null);
+        if (state.equals("other reference")) {
+            side.put(OTHER_DOCUMENT, bytes(document("harmless")));
+        }
+        return side;
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+        plain       | reference       | differs
+        empty       | reference       | differs
+        placeholder | reference       | differs
+        reference   | reference       | none
+        reference   | placeholder     | came back
+        reference   | other reference | differs
+        reference   | plain           | differs
+        reference   | empty           | differs
+        reference   | children        | differs
+        reference   | missing         | none
+        missing     | reference       | differs
+        """)
+    void everyStateWithADocumentReferenceAtASecretPosition(String before, String after,
+        String note) {
+        String plain = secret();
+        String key = pem();
+        SortedMap<String, byte[]> sent = state(before, plain, key);
+        SortedMap<String, byte[]> server = state(after, plain, key);
+
+        ReportMask mask = mask(sent, server);
+
+        Shown module = mask.file(MODULE);
+        assertHidden(module, plain);
+        assertThat(module.notes()).isEqualTo(switch (note) {
+            case "none" -> List.of();
+            case "differs" -> List.of(differs("p"));
+            case "came back" -> List.of(cameBack("p", DOCUMENT));
+            default -> throw new IllegalArgumentException(note);
+        });
+        for (String path : List.of(DOCUMENT, OTHER_DOCUMENT)) {
+            if (sent.containsKey(path) || server.containsKey(path)) {
+                assertLeftOut(mask.file(path), secretReason("p"));
+            }
+        }
+        assertThat(mask.secretDocuments().keySet()).isEqualTo(
+            before.equals("reference") ? Set.of(DOCUMENT)
+                : before.equals("other reference") ? Set.of(OTHER_DOCUMENT) : Set.of());
     }
 
     @Test

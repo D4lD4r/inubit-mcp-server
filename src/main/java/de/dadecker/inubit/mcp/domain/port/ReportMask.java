@@ -71,7 +71,8 @@ public interface ReportMask {
 
     /**
      * The documents that a secret position of a sent module refers to: file path to the reason why
-     * their content is left out.
+     * their content is left out, as {@link Shown#leftOut} holds it (without the
+     * "content left out: " prefix of a report line).
      */
     default SortedMap<String, String> secretDocuments() {
         return Collections.emptySortedMap();
