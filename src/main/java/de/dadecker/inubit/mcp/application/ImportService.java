@@ -805,13 +805,15 @@ public final class ImportService {
         if (manifest.kind() == BackupStore.Manifest.Kind.DEPLOYMENT) {
             return restoreDeployment(call, policy, manifest);
         }
+        requireImportable(node, manifest);
         d.history().init();
         commitLocalChanges();
         SortedMap<String, byte[]> before = d.codec().prepare(node.group(), call.owner,
-            artifactExports(ref)).files();
+            restoredExports(manifest)).files();
         SortedMap<String, byte[]> repositoryBefore = repositoryBefore(manifest);
         Optional<ChangeSet> restorable = restoreSet(node, manifest, before, repositoryBefore);
         if (restorable.isEmpty()) {
+            refuseBackupWithoutItsObject(node, manifest);
             UUID auditId = d.ids().get();
             call.append(auditId, AuditRecord.Step.EXECUTE, AuditOutcome.EXECUTED,
                 "Nothing of the backup " + ref + " existed before its call; nothing was sent");
@@ -869,6 +871,37 @@ public final class ImportService {
             "restore",
             changes.scope().describe(), manifest.created(), List.of(), Map.of()), auditId,
             fresh.raw(), account);
+    }
+
+    /**
+     * Feature 022 (research D-15): of the administration backups only those of a workflow or
+     * module go through the import path; the others are imported by hand.
+     */
+    private void requireImportable(NodeId node, BackupStore.Manifest manifest) {
+        boolean manualImport = manifest.objectKind().filter(kind ->
+            kind != BackupStore.Manifest.ObjectKind.WORKFLOW
+                && kind != BackupStore.Manifest.ObjectKind.MODULE).isPresent();
+        if (manualImport) {
+            String files = manifest.zips().stream()
+                .map(zip -> d.backups().root().resolve(zip).toString())
+                .collect(Collectors.joining(", "));
+            throw new ToolErrorException(ToolError.of(ErrorCode.PRECONDITION_FAILED,
+                "restore_backup cannot restore the backup " + manifest.auditId() + " of "
+                    + manifest.scope() + "; nothing was sent",
+                "Only backups of workflows and modules can be re-imported",
+                "Import the backup by hand: " + files).withNode(node));
+        }
+    }
+
+    /** An administration backup names one object; a restore without it would do nothing. */
+    private static void refuseBackupWithoutItsObject(NodeId node, BackupStore.Manifest manifest) {
+        if (manifest.objectKind().isPresent()) {
+            throw new ToolErrorException(ToolError.of(ErrorCode.PRECONDITION_FAILED,
+                "The backup " + manifest.auditId() + " does not hold " + manifest.scope()
+                    + "; nothing was sent",
+                "The export of the backup does not contain the object it was taken for",
+                "Restore the object from the version history in the Workbench").withNode(node));
+        }
     }
 
     /**
@@ -1009,10 +1042,15 @@ public final class ImportService {
     private static Optional<ChangeSet> restoreSet(NodeId node, BackupStore.Manifest manifest,
         SortedMap<String, byte[]> before, SortedMap<String, byte[]> repository) {
         String owner = manifest.owner();
-        Optional<String> diagramGroup = manifest.scope().startsWith(DIAGRAM_GROUP)
-            ? Optional.of(manifest.scope().substring(DIAGRAM_GROUP.length()))
-            : Optional.empty();
-        Set<String> names = new HashSet<>(manifest.changeSet());
+        Optional<BackupStore.Manifest.ObjectKind> object = manifest.objectKind();
+        // an administration backup names one object, another backup the change set of its call
+        Set<String> names = object.isPresent() ? Set.of(manifest.scope())
+            : new HashSet<>(manifest.changeSet());
+        Optional<String> diagramGroup = object.isPresent()
+            ? diagramGroupOfWorkflow(manifest, before)
+            : manifest.scope().startsWith(DIAGRAM_GROUP)
+                ? Optional.of(manifest.scope().substring(DIAGRAM_GROUP.length()))
+                : Optional.empty();
         String base = "backup " + manifest.auditId();
         List<ChangedArtifact> workflows = new ArrayList<>();
         List<ChangedArtifact> modules = new ArrayList<>();
@@ -1029,7 +1067,8 @@ public final class ImportService {
                 workflows.add(new ChangedArtifact(ArtifactRef.workflow(node.group(), owner,
                     diagramGroup.get(), name), ChangedArtifact.Kind.MODIFIED, List.of(path),
                     Optional.of(base)));
-            } else if (artifact.kind() == WorkspacePath.Kind.MODULE_INDEX) {
+            } else if (artifact.kind() == WorkspacePath.Kind.MODULE_INDEX
+                && !object.equals(Optional.of(BackupStore.Manifest.ObjectKind.WORKFLOW))) {
                 String directory = path.substring(0, path.lastIndexOf('/'));
                 List<String> paths = before.keySet().stream()
                     .filter(file -> file.startsWith(directory + "/")).toList();
@@ -1063,6 +1102,21 @@ public final class ImportService {
         }
         return Optional.of(new ChangeSet(scope, base, workflows, modules, files, List.of(),
             List.of(), List.of()));
+    }
+
+    /** The diagram group that holds the workflow of an administration backup, if it has one. */
+    private static Optional<String> diagramGroupOfWorkflow(BackupStore.Manifest manifest,
+        SortedMap<String, byte[]> before) {
+        if (!manifest.objectKind().equals(Optional.of(BackupStore.Manifest.ObjectKind.WORKFLOW))) {
+            return Optional.empty();
+        }
+        return before.keySet().stream()
+            .map(ImportService::workspacePath)
+            .flatMap(Optional::stream)
+            .filter(path -> path.kind() == WorkspacePath.Kind.WORKFLOW
+                && path.segments().get(1).equals(manifest.scope()))
+            .map(path -> path.segments().get(0))
+            .findFirst();
     }
 
     /**
@@ -1186,7 +1240,7 @@ public final class ImportService {
             "Export the scope again, check the change, then preview again").withNode(node));
     }
 
-    private static Optional<WorkspacePath> workspacePath(String path) {
+    static Optional<WorkspacePath> workspacePath(String path) {
         if (path.startsWith(WorkspacePath.META_DIRECTORY + "/")) {
             return Optional.empty();
         }
@@ -2068,6 +2122,13 @@ public final class ImportService {
     private List<byte[]> artifactExports(String ref) {
         return d.backups().exports(ref).stream()
             .filter(zip -> !d.releases().repositoryExport(zip)).toList();
+    }
+
+    /** The artifact exports a restore of `manifest` reads; a history entry is left out. */
+    private List<byte[]> restoredExports(BackupStore.Manifest manifest) {
+        List<byte[]> exports = artifactExports(manifest.auditId());
+        return manifest.kind() == BackupStore.Manifest.Kind.ADMINISTRATION
+            ? exports.stream().map(AdministrationBackups::withoutHistory).toList() : exports;
     }
 
     /** The repository exports of backup {@code ref} (D-8). */

@@ -211,3 +211,18 @@ Findings: `verification-IMC-3-r1.md`. Independent review of the fixes, round 1: 
   minor findings fixed or recorded.
 - Full build on macOS after merging main (d4ac465d): 12452 tests, 0 failures, 62 skipped; Python: 441 OK.
   Not run: Windows and Linux builds, live tests. No server was contacted.
+
+## Mandate C – objects (T079–T081c, from 2026-12-27)
+
+- T081 was built before T079 and T080, because it uses only existing exports. Review: round 1
+  CHANGES_REQUESTED (2 major), round 2 APPROVED (3 minor). The task stays open until the owner answers
+  IMC-72: `restore_backup` refuses an object that no longer exists, while `quickstart.md` (smoke step 7) and
+  `live-checks.md` (LS-9 step 4) expect it to bring a deleted workflow back.
+- A workflow backup is the export of the diagram group with the history; it is refused if the export does
+  not hold the workflow. No history form of a module export is recorded (asked in T079).
+- The history holds no content of older versions, so the deletion of one version cannot be undone from the
+  backup. D-15 says so now; the preview of T081a has to say it.
+- For T081a: after its re-read the service records the state the change left in the manifest
+  (`BackupStore.update`, `intendedState` by object name); without it `restore_backup` refuses the backup.
+- Open minor of round 2: no direct test of the new method of `V81ArtifactAdapter`.
+- Before `importMetadata` is built: IMC-71 (an upload folder that contains `~/.inubit-mcp`).

@@ -467,11 +467,16 @@ name) and the audit id.
 
 | Change | Backup |
 |---|---|
-| delete, rename, delete a version of a workflow or module | StartCLI export (`CliExportRunner.exportWorkflowGroup` / `exportModule`, history included) |
+| delete, rename, delete a version of a workflow | StartCLI export of its diagram group with the history (`CliExportRunner.exportWorkflowGroupWithHistory`) |
+| the same for a module | StartCLI export of the module (`exportModule`); no form with history is recorded (T079) |
 | metadata import | `export --exportMetadata` (the whole metadata registry; T039) |
 | metadata rename | `export --exportMetadata --exportMetadataNames <name>` (the named registry entry; T039) |
 | repository file or directory delete or rename, EDI rule overwrite | `export --exportRepositoryPath` |
 | keystore to a module | export of the module |
+
+**Limit (T081, 2026-12-27)**: the history lists the versions (number, user, comment, time, tags), not their
+content. The backup taken before one version is deleted therefore does not hold the content of that version;
+the preview of T081a says so.
 
 If the backup fails, nothing is sent (FR-018). Retention and sweep are unchanged (30 days, newest
 per scope kept). Tag removal and deletion have no backup: they are excluded after T055 (D-18), and

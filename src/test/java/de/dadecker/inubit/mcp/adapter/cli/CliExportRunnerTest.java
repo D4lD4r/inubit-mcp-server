@@ -233,6 +233,34 @@ class CliExportRunnerTest {
     }
 
     @Test
+    void aDiagramGroupWithHistoryIsReturnedWholeWithTheHistoryEntry() throws IOException {
+        byte[] zip = zip(Map.of("versionHistory.xml", "<VersionInformation/>",
+            "workflow/workflow.xml", "<IBISWorkflow/>"));
+        FakeProcessLauncher launcher = exporting(WORKFLOW_GROUP_OK, zip);
+
+        byte[] archive = exports(launcher, server().build())
+            .exportWorkflowGroupWithHistory("jdoe", "GRP-01");
+
+        assertThat(archive).isEqualTo(zip);
+        Path file = exportFile(launcher.last().spec());
+        assertThat(execCommand(launcher.last().spec())).isEqualTo("export --exportWorkflowUser"
+            + " 'jdoe' --exportWorkflowType 'technical' --exportWorkflowGroup 'GRP-01'"
+            + " --includeHistory --exportFile '" + Platform.commandPath(file) + "'");
+        assertThat(leftovers()).isEmpty();
+    }
+
+    @Test
+    void aHistoryExportOfABlankDiagramGroupIsRejectedBeforeLaunch() {
+        FakeProcessLauncher launcher = exporting(WORKFLOW_GROUP_OK, new byte[0]);
+
+        ToolError error = errorOf(() -> exports(launcher, server().build())
+            .exportWorkflowGroupWithHistory("jdoe", " "));
+
+        assertThat(error.code()).isEqualTo(ErrorCode.INVALID_INPUT);
+        assertThat(launcher.launchCount()).isZero();
+    }
+
+    @Test
     void aModuleIsExportedByNamePluginTypeAndOwner() throws IOException {
         byte[] zip = de.dadecker.inubit.mcp.adapter.archive.v81.ArtifactFixtures
             .bytes("module-one.zip");

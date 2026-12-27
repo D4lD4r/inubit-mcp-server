@@ -29,6 +29,20 @@ public interface ArtifactPort {
     byte[] exportWorkflowGroup(String owner, String diagramGroup);
 
     /**
+     * As {@link #exportWorkflowGroup}, with the version history of the workflows and their
+     * modules ({@code versionHistory.xml}) as one more entry of the archive (feature 022,
+     * research D-15). The history lists the versions; it holds no content of older ones.
+     *
+     * <p>The default refuses, as {@link #exportOwnerWithoutGroups}.
+     *
+     * @throws de.dadecker.inubit.mcp.domain.model.ToolErrorException as
+     *     {@link #exportWorkflowGroup}
+     */
+    default byte[] exportWorkflowGroupWithHistory(String owner, String diagramGroup) {
+        throw new UnsupportedOperationException("exportWorkflowGroupWithHistory");
+    }
+
+    /**
      * The module-only export archive of module {@code name} of plugin type {@code pluginType}
      * owned by {@code owner}.
      *

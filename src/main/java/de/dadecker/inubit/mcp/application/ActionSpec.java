@@ -53,7 +53,10 @@ public record ActionSpec(String tool, String action, Capability capability, Area
 
     /** The backups of research D-15. */
     public enum BackupKind {
-        /** StartCLI export of the workflow or module, history included. */
+        /**
+         * StartCLI export of the workflow (its diagram group, version history included) or of
+         * the module (without history: no history form of a module export is recorded).
+         */
         OBJECT_EXPORT,
         /** {@code export --exportMetadata} of the named workflows. */
         METADATA_EXPORT,

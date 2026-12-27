@@ -192,6 +192,11 @@ public final class RefusingPorts implements ProcessQueryPort, LogPort, Inventory
     }
 
     @Override
+    public byte[] exportWorkflowGroupWithHistory(String owner, String diagramGroup) {
+        throw refusal();
+    }
+
+    @Override
     public byte[] exportModule(String owner, String pluginType, String name) {
         throw refusal();
     }

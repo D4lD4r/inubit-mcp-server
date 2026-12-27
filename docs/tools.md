@@ -4562,6 +4562,14 @@ REL-2026-10-07" adds `tag: "REL-2026-10-07"`.
 
   A deployment backup is not affected: it is restored as above whatever
   `development.repository` says.
+- **A backup of an administration change** (feature 022; no tool takes one yet) is restored only
+  on a development node and only if it holds a workflow or a module, with the same conflict check
+  and import as above: the object must still be on the node in the state the change left. A workflow
+  backup is the export of its diagram group with the version history (which holds no content of
+  older versions), a module backup has no history, and a backup that does not hold its object is
+  `PRECONDITION_FAILED`. A backup
+  of metadata or of a repository file or directory is `PRECONDITION_FAILED`; the next step names
+  its files for an import by hand.
 
 **Example prompt**: "Undo that import" → `restore_backup(node: "dev/node1", backupRef: "…",
 reason: "undo layout")`.

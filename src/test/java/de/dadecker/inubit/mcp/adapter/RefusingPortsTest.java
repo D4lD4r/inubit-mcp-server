@@ -101,6 +101,14 @@ class RefusingPortsTest {
     }
 
     @Test
+    void theHistoryExportRefusesWithTheSixOneRefusalWithoutContact() {
+        // feature 022 T081 (research D-15): overridden, not the adapter-line default
+        assertThatThrownBy(() -> refusing.exportWorkflowGroupWithHistory("jdoe", "GRP-01"))
+            .isInstanceOfSatisfying(ToolErrorException.class, e ->
+                assertThat(e.error()).isEqualTo(refusing.refusal().error()));
+    }
+
+    @Test
     void queueEntryContentRefusesWithTheSixOneRefusalWithoutContact() {
         // feature 020 T022 (research D-17): not the adapter-line default
         assertThatThrownBy(() -> refusing.read(REF, V61, Set.of(EntryPart.DATA)))

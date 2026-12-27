@@ -34,6 +34,13 @@ public final class V81ArtifactAdapter implements ArtifactPort {
     }
 
     @Override
+    public byte[] exportWorkflowGroupWithHistory(String owner, String diagramGroup) {
+        exports.checkWorkflowGroupExport(owner, diagramGroup);
+        confirmCredentials.run();
+        return exports.exportWorkflowGroupWithHistory(owner, diagramGroup);
+    }
+
+    @Override
     public byte[] exportModule(String owner, String pluginType, String name) {
         exports.checkModuleExport(owner, pluginType, name);
         confirmCredentials.run();

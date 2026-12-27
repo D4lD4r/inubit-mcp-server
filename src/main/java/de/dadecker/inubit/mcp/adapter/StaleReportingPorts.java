@@ -306,6 +306,11 @@ final class StaleReportingPorts {
         }
 
         @Override
+        public byte[] exportWorkflowGroupWithHistory(String owner, String diagramGroup) {
+            return call(() -> delegate.exportWorkflowGroupWithHistory(owner, diagramGroup));
+        }
+
+        @Override
         public byte[] exportModule(String owner, String pluginType, String name) {
             return call(() -> delegate.exportModule(owner, pluginType, name));
         }

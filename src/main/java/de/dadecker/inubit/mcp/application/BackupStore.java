@@ -144,12 +144,21 @@ public final class BackupStore {
         }
 
         /**
-         * The {@code PENDING} manifest of an {@link Kind#ADMINISTRATION} backup of {@code scope};
-         * it has no owner, so the retention keeps the newest per node, object kind and name.
+         * The {@code PENDING} manifest of an {@link Kind#ADMINISTRATION} backup of {@code scope}
+         * without an owner (metadata and repository exports).
          */
         public static Manifest administration(String auditId, AdministrationScope scope,
             Instant takenAt) {
-            return new Manifest(auditId, scope.node(), "", scope.name(), List.of(), List.of(),
+            return administration(auditId, scope, "", takenAt);
+        }
+
+        /**
+         * As {@link #administration(String, AdministrationScope, Instant)}, with the INUBIT owner
+         * of a workflow or module export, which {@code restore_backup} needs.
+         */
+        public static Manifest administration(String auditId, AdministrationScope scope,
+            String owner, Instant takenAt) {
+            return new Manifest(auditId, scope.node(), owner, scope.name(), List.of(), List.of(),
                 Map.of(), "PENDING", takenAt, List.of(), Kind.ADMINISTRATION, List.of(),
                 List.of(), Optional.empty(), Optional.empty(), Optional.of(scope.kind()),
                 List.of());
@@ -200,7 +209,9 @@ public final class BackupStore {
         }
 
         private String retentionKey() {
-            return node.value() + "\u0000" + owner + "\u0000" + scope + "\u0000"
+            // an administration backup is kept per object, whoever owned it (research D-15)
+            String keptPerOwner = kind == Kind.ADMINISTRATION ? "" : owner;
+            return node.value() + "\u0000" + keptPerOwner + "\u0000" + scope + "\u0000"
                 + objectKind.map(Enum::name).orElse("");
         }
     }

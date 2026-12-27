@@ -172,6 +172,24 @@ public final class CliExportRunner {
     }
 
     /**
+     * As {@link #exportWorkflowGroup}, with {@code --includeHistory} in the form
+     * {@link #exportHistory} sends: the whole archive, {@code versionHistory.xml} included
+     * (feature 022, research D-15).
+     *
+     * @throws ToolErrorException as {@link #exportWorkflowGroup}
+     */
+    public byte[] exportWorkflowGroupWithHistory(String owner, String diagramGroup) {
+        checkWorkflowGroupExport(owner, diagramGroup);
+        return export("export.zip", this::readArchive, file -> CliCommand.command("export")
+            .quoted("--exportWorkflowUser", owner)
+            .quoted("--exportWorkflowType", "technical")
+            .quoted("--exportWorkflowGroup", diagramGroup)
+            .flag("--includeHistory")
+            .path("--exportFile", file, runner.windows())
+            .build());
+    }
+
+    /**
      * The module-only export archive of module {@code name} of plugin type {@code pluginType}
      * owned by {@code owner}: {@code export --exportModule '<name>' --exportModuleGroup
      * '<plugin type>' --exportModuleUser '<owner>' --exportFile '<tmp>/module.zip'}.

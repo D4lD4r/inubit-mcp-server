@@ -315,6 +315,17 @@ class StaleReportingPortsTest {
     }
 
     @Test
+    void theHistoryExportIsForwardedAndAnUnexpectedResponseMarksTheNodeStale() {
+        // feature 022 T081 (research D-15): a default method, so the loop above skips it
+        ToolErrorException unexpected = failure(ErrorCode.UNEXPECTED_RESPONSE);
+        ArtifactPort artifacts = stale.ports(throwingPorts(unexpected)).artifacts();
+
+        assertThat(catchThrowable(() -> artifacts.exportWorkflowGroupWithHistory("jdoe",
+            "GRP-01"))).isSameAs(unexpected);
+        assertThat(versions.events()).containsExactly("stale dev/node1");
+    }
+
+    @Test
     void serverLogsAreForwardedAndAnUnexpectedResponseMarksTheNodeStale() {
         // feature 021 T011 (research D-19): the server-log port is wrapped like every other port
         InubitVersion version = InubitVersion.parse("8.1.17").orElseThrow();
