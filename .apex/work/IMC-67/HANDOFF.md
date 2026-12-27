@@ -1,7 +1,7 @@
 # Handoff — IMC-67 · Executing · 2026-12-27 · execution run 1
 
 ## Status
-T011 to T017 done and reviewed. Blocks of repository files are not masked yet (T019).
+T011 to T018 done and reviewed. Blocks of repository files are not masked yet (T019).
 Branch `claude/029-imc-67-mandate-b` (worktree `.claude/worktrees/claude-029-imc-67-mandate-b`). Tasks T011–T022 in
 `specs/029-import-new-connector-verify/tasks.md`, plan in `plan.md` there, spec pin bf83171030665af11f017346071c34763fd6add1.
 Base (decisions/0029): requires IMC-66, Released, merged as d4ac465d (spec IDs FR-001 to FR-006 at bf831710, plan at ee912097).
@@ -12,9 +12,10 @@ The spec is unchanged since the pin; `main` was at d4ac465d at the claim.
 - T015 (round 1, 1 minor).
 - T016 (round 2; round 1 found a nameless reference that broke the whole mask).
 - T017 (round 1, no finding): the report of artifact files comes from the mask.
+- T018 (round 2; round 1 found a test that could not fail).
 
 ## Next step
-T018 (documents at the end of the report).
+T019 (repository files in the report).
 
 ## Open questions
 - None.

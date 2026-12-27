@@ -4,22 +4,26 @@ import de.dadecker.inubit.mcp.domain.port.ReportMask;
 import de.dadecker.inubit.mcp.domain.port.ReportMask.Shown;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The blocks of the verify report of one verification (feature 029, research D-6,
- * contracts/verify-report.md §2, §3). Only what the {@link ReportMask} shows of a file gets into a
- * block. The mask is built for the first block, so a verification without a difference never runs
- * it; a mask that fails only leaves content out, the verdict is none of its business.
+ * The blocks and document lines of the verify report of one verification (feature 029, research
+ * D-6, contracts/verify-report.md §2, §3). Only what the {@link ReportMask} shows of a file gets
+ * into a block. The mask is built for the first block or line, so a verification without a
+ * difference never runs it; a mask that fails only leaves content out, the verdict is none of its
+ * business.
  */
 final class VerifyReport {
 
     private static final Logger LOG = LoggerFactory.getLogger(VerifyReport.class);
 
     private final Supplier<ReportMask> builder;
+    private final Set<String> blocked = new HashSet<>();
     private ReportMask mask;
 
     VerifyReport(Supplier<ReportMask> builder) {
@@ -32,6 +36,7 @@ final class VerifyReport {
      * @param scope what was exported from the server
      */
     List<String> block(String path, String scope) {
+        blocked.add(path);
         Shown shown = shown(path);
         List<String> lines = new ArrayList<>();
         lines.add("=== " + path);
@@ -55,6 +60,23 @@ final class VerifyReport {
             lines.add("\\ the shown content is equal; the difference is in a masked place");
         }
         return lines;
+    }
+
+    /**
+     * The lines at the end of a report: the documents behind a secret position that no block
+     * names, e.g. because both sides are equal. They are no difference of their own.
+     */
+    List<String> documentLines() {
+        try {
+            return mask().secretDocuments().entrySet().stream()
+                .filter(document -> !blocked.contains(document.getKey()))
+                .map(document -> "\\ " + document.getKey() + ": content left out: "
+                    + document.getValue())
+                .toList();
+        } catch (RuntimeException e) {
+            logFailure(e);
+            return List.of();
+        }
     }
 
     private static String size(byte[] content) {

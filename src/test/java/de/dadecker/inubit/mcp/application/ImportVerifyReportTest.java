@@ -3,18 +3,22 @@ package de.dadecker.inubit.mcp.application;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.dadecker.inubit.mcp.domain.model.ErrorCode;
+import de.dadecker.inubit.mcp.domain.model.WritePolicy;
 import de.dadecker.inubit.mcp.domain.model.WriteOutcome;
 import de.dadecker.inubit.mcp.domain.port.ImportArchivePort;
 import de.dadecker.inubit.mcp.domain.port.ReportMask;
 import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.security.KeyPairGenerator;
 import java.security.NoSuchAlgorithmException;
 import java.util.Base64;
+import java.util.Map;
 import java.util.SortedMap;
+import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -222,6 +226,175 @@ class ImportVerifyReportTest {
         assertShowsNone(report, key, connector.password(), connector.keystore());
     }
 
+    // --- further whole calls ---------------------------------------------------------------
+
+    /** US4 scenario 8: the position is secret on the sent side only, the value is another one. */
+    @Test
+    void aSentPasswordThatComesBackAsAnotherPlainValueIsNamed() {
+        ImportHarness.NewConnector connector = newConnector(false);
+        String other = "other-" + connector.password().substring(0, 12);
+        harness.inubit.tamperNextModuleImport = new String[] {
+            property("Password", " type=\"Password\"", connector.password()),
+            property("Password", "", other)};
+
+        String report = report(run());
+
+        assertNames(report, "\\ the value of Password differs (not shown)");
+        assertShowsNone(report, other, connector.password(), connector.keystore());
+    }
+
+    /** US4 scenario 9: the placeholder is the expected answer to a sent plain password. */
+    @Test
+    void aSentPasswordThatComesBackAsPlaceholderIsNotSaidToDiffer() {
+        ImportHarness.NewConnector connector = newConnector(false);
+        harness.inubit.tamperNextModuleImport =
+            new String[] {"partner.example.test", "other.example.test"};
+
+        String report = report(run());
+
+        assertNames(report, "+  <Property name=\"Url\">https://other.example.test/api");
+        assertThat(report.contains("value of Password")).isFalse();
+        assertThat(report.contains("\\ Password")).isFalse();
+        assertShowsNone(report, connector.password(), connector.keystore());
+    }
+
+    @Test
+    void theSecretOfOneFailingModuleIsMaskedInTheOtherOne() {
+        ImportHarness.NewConnector first = newConnector(false);
+        ImportHarness.NewConnector second = harness.writeNewConnector("Module-0101", false);
+        harness.bind(harness.workflow(NEW_WORKFLOW), "Module-0001", second.name());
+        // the tampered host puts the line with the copy on a differing line
+        addProperty(second, property("Note", "", "partner.example.test " + first.password()));
+        harness.inubit.tamperNextModuleImport =
+            new String[] {"partner.example.test", "other.example.test"};
+
+        String report = report(run());
+
+        assertNames(report, "=== " + moduleFile(first));
+        assertNames(report, "=== " + moduleFile(second));
+        assertNames(report, "name=\"Note\">other.example.test ${secret:Password}");
+        assertShowsNone(report, first.password(), first.keystore(), second.password(),
+            second.keystore());
+    }
+
+    // --- documents behind a secret position ------------------------------------------------
+
+    private static final String REASON = "Key of module.xml refers to it and is secret";
+
+    /**
+     * The port of the harness whose mask names `document` as behind a secret position, because an
+     * export replaces such a reference by itself.
+     */
+    private void nameSecretDocument(String document) {
+        harness.archives = port -> (ImportArchivePort) Proxy.newProxyInstance(
+            ImportArchivePort.class.getClassLoader(), new Class<?>[] {ImportArchivePort.class},
+            (proxy, method, arguments) -> {
+                Object result = invoke(port, method, arguments);
+                if (!method.getName().equals("reportMask")) {
+                    return result;
+                }
+                ReportMask mask = (ReportMask) result;
+                return new ReportMask() {
+                    @Override
+                    public Shown file(String path) {
+                        return mask.file(path);
+                    }
+
+                    @Override
+                    public SortedMap<String, String> secretDocuments() {
+                        return new TreeMap<>(Map.of(document, REASON));
+                    }
+
+                    @Override
+                    public Shown other(byte[] sent, byte[] server) {
+                        return mask.other(sent, server);
+                    }
+                };
+            });
+    }
+
+    private static String documentLine(String document) {
+        return "\\ " + document + ": content left out: " + REASON;
+    }
+
+    private static void assertCountsOneFile(WriteOutcome outcome) {
+        assertThat(outcome.failure().orElseThrow().message())
+            .contains("differs from the intended state in 1 file(s)");
+    }
+
+    @Test
+    void anEqualSecretDocumentIsNamedAtTheEndAndNotCounted() {
+        ImportHarness.NewConnector connector = newConnector(false);
+        String document = connector.directory() + "/key.pem";
+        nameSecretDocument(document);
+        harness.inubit.tamperNextModuleImport =
+            new String[] {"partner.example.test", "other.example.test"};
+
+        WriteOutcome outcome = run();
+        String report = report(outcome);
+
+        assertThat(report.lines().reduce("", (before, line) -> line))
+            .isEqualTo(documentLine(document));
+        assertCountsOneFile(outcome);
+    }
+
+    @Test
+    void anEqualSecretDocumentIsNamedIfOnlyARepositoryFileDiffers() {
+        ImportHarness.NewConnector connector = newConnector(false);
+        String document = connector.directory() + "/key.pem";
+        nameSecretDocument(document);
+        String path = "/Root/jdoe/xsd/new.xsd";
+        harness.repositoryFile("xsd/new.xsd", "<a/>\n", "text/xml");
+        addProperty(connector, property("x.schema", "", "inubitrepository:" + path));
+        harness.confirmation = WritePolicy.Confirmation.SERVER;
+        harness.repositoryWrite(ImportHarness.DEV, true);
+        FakeServer node = new FakeServer();
+        harness.exportGroup().exportRepository(node, "/Root/jdoe/xsd");
+        ImportService service = harness.service();
+        ImportService.Response challenge = service.importArtifacts(
+            harness.group("New connector"));
+        String code = ((ImportService.Response.Challenge) challenge).preview()
+            .confirmationCode();
+        harness.exportGroup().exportRepository(node, "/Root/jdoe/xsd")
+            .importRepositoryApplied(node).importApplied()
+            .exportRepository(node, "/Root/jdoe/xsd");
+        harness.cli.then(spec -> node.putRepositoryFile(path, "<b/>\n"));
+        harness.exportGroup();
+
+        WriteOutcome outcome = ((ImportService.Response.Completed) service
+            .importArtifacts(ImportHarness.confirmed(harness.group("New connector"), code)))
+            .outcome();
+        harness.cli.verifyComplete();
+        String report = report(outcome);
+
+        assertThat(report.lines().filter(line -> line.startsWith("=== ")))
+            .containsExactly("=== " + path);
+        assertThat(report.lines().reduce("", (before, line) -> line))
+            .isEqualTo(documentLine(document));
+        assertCountsOneFile(outcome);
+    }
+
+    @Test
+    void anEqualSecretDocumentMakesNoReportWithoutADifference() {
+        ImportHarness.NewConnector connector = newConnector(false);
+        nameSecretDocument(connector.directory() + "/key.pem");
+
+        WriteOutcome outcome = run();
+
+        assertThat(outcome.outcome()).isEqualTo(WriteOutcome.Outcome.EXECUTED);
+        assertThat(temp.resolve("workspace/.reports/verify-" + outcome.auditId() + ".diff"))
+            .doesNotExist();
+    }
+
+    private static Object invoke(Object target, Method method, Object[] arguments)
+        throws Throwable {
+        try {
+            return method.invoke(target, arguments);
+        } catch (InvocationTargetException e) {
+            throw e.getCause();
+        }
+    }
+
     // --- a mask that fails -----------------------------------------------------------------
 
     private enum Broken { THE_MASK, ITS_FILE }
@@ -232,11 +405,7 @@ class ImportVerifyReportTest {
             ImportArchivePort.class.getClassLoader(), new Class<?>[] {ImportArchivePort.class},
             (proxy, method, arguments) -> {
                 if (!method.getName().equals("reportMask")) {
-                    try {
-                        return method.invoke(port, arguments);
-                    } catch (InvocationTargetException e) {
-                        throw e.getCause();
-                    }
+                    return invoke(port, method, arguments);
                 }
                 asked.incrementAndGet();
                 if (broken == Broken.THE_MASK) {

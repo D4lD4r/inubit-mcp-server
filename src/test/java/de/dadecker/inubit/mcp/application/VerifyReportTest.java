@@ -11,6 +11,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.SortedMap;
+import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,6 +23,7 @@ import org.slf4j.LoggerFactory;
 class VerifyReportTest {
 
     private static final String PATH = "dev/o/modules/T/M/module.xml";
+    private static final String DOCUMENT = "dev/o/modules/T/M/key.pem";
     private static final String NOT_SUPPORTED =
         "\\ content left out: masking is not supported for this file";
 
@@ -57,6 +60,27 @@ class VerifyReportTest {
             @Override
             public Shown other(byte[] sent, byte[] server) {
                 throw new AssertionError("not used");
+            }
+        };
+    }
+
+    /** A mask of {@link #PATH} that also names documents as behind a secret position. */
+    private static ReportMask withSecretDocuments(SortedMap<String, String> documents) {
+        ReportMask files = mask(Map.of(PATH, content("a", "b")));
+        return new ReportMask() {
+            @Override
+            public Shown file(String path) {
+                return files.file(path.equals(DOCUMENT) ? PATH : path);
+            }
+
+            @Override
+            public SortedMap<String, String> secretDocuments() {
+                return documents;
+            }
+
+            @Override
+            public Shown other(byte[] sent, byte[] server) {
+                return files.other(sent, server);
             }
         };
     }
@@ -140,6 +164,58 @@ class VerifyReportTest {
         assertThat(report.block("broken", "group G")).containsExactly("=== broken",
             NOT_SUPPORTED);
         assertThat(report.block(PATH, "group G")).contains("-a", "+b");
+        assertLoggedByClassOnly();
+    }
+
+    @Test
+    void aSecretDocumentWithoutABlockIsNamedByALine() {
+        VerifyReport report = new VerifyReport(() -> withSecretDocuments(new TreeMap<>(Map.of(
+            "b.pem", "second", "a.pem", "first"))));
+        report.block(PATH, "group G");
+
+        assertThat(report.documentLines()).containsExactly(
+            "\\ a.pem: content left out: first",
+            "\\ b.pem: content left out: second");
+    }
+
+    @Test
+    void aSecretDocumentWithABlockGetsNoSecondLine() {
+        VerifyReport report = new VerifyReport(() -> withSecretDocuments(new TreeMap<>(Map.of(
+            DOCUMENT, "secret"))));
+        report.block(DOCUMENT, "group G");
+
+        assertThat(report.documentLines()).isEmpty();
+    }
+
+    @Test
+    void theDocumentLinesBuildTheMaskOfAReportWithoutABlock() {
+        VerifyReport report = new VerifyReport(() -> withSecretDocuments(new TreeMap<>(Map.of(
+            DOCUMENT, "secret"))));
+
+        assertThat(report.documentLines())
+            .containsExactly("\\ " + DOCUMENT + ": content left out: secret");
+    }
+
+    @Test
+    void documentsThatCannotBeNamedAddNoLineAndAreLoggedByClassOnly() {
+        VerifyReport report = new VerifyReport(() -> new ReportMask() {
+            @Override
+            public Shown file(String path) {
+                throw new AssertionError("not used");
+            }
+
+            @Override
+            public SortedMap<String, String> secretDocuments() {
+                throw new IllegalStateException("quoted content");
+            }
+
+            @Override
+            public Shown other(byte[] sent, byte[] server) {
+                throw new AssertionError("not used");
+            }
+        });
+
+        assertThat(report.documentLines()).isEmpty();
         assertLoggedByClassOnly();
     }
 

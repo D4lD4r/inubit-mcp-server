@@ -1434,7 +1434,9 @@ public final class ImportService {
                                 + unreadable.get());
                 }
             } else {
-                List<String> differences = verify(plan, current.files(), call.reason);
+                SortedMap<String, byte[]> exported = current.files();
+                VerifyReport verifyReport = new VerifyReport(() -> reportMask(plan, exported));
+                List<String> differences = verify(plan, exported, call.reason, verifyReport);
                 after.ifPresent(reread -> differences.addAll(repository.verify(node,
                     plan.repository().get(), reread)));
                 if (differences.isEmpty()) {
@@ -1447,6 +1449,7 @@ public final class ImportService {
                     return success(call, node, plan, auditId, current, after, warnings);
                 }
                 if (failure == null) {
+                    differences.addAll(verifyReport.documentLines());
                     String report = report("verify-" + auditId + ".diff", differences);
                     reports.add(report);
                     failure = call.missing.isPresent() ? notVerified(call,
@@ -1908,10 +1911,10 @@ public final class ImportService {
      * (reviewed content), and a workflow's check-in comment carries the reason; the repository
      * files are verified by {@link RepositoryStep#verify}.
      */
-    private List<String> verify(Plan plan, SortedMap<String, byte[]> rendered, String reason) {
+    private List<String> verify(Plan plan, SortedMap<String, byte[]> rendered, String reason,
+        VerifyReport report) {
         ChangeSet changes = plan.changes();
         List<String> differences = new ArrayList<>();
-        VerifyReport report = new VerifyReport(() -> reportMask(plan, rendered));
         for (ChangedArtifact artifact : sentArtifacts(changes)) {
             // by kind too: a workflow may have the name of a new module
             Optional<Set<String>> usingWorkflows = artifact.ref().kind() == ArtifactRef.Kind.MODULE

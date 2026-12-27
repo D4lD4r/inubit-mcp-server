@@ -247,7 +247,7 @@ the server are restored (`rollback` `SUCCEEDED`); created ones are in `createdNo
     harmless-looking property comes back as another harmless text; a password sent empty comes back with a
     value (placeholder in the re-export); a plain value in a harmless-looking property comes back as a private
     key (placeholder in the re-export).
-- [ ] T018 [US4] Documents at the end of the report, and the remaining whole calls. Tests first in
+- [X] T018 [US4] Documents at the end of the report, and the remaining whole calls. Tests first in
   `application/VerifyReportTest.java` and `application/ImportVerifyReportTest.java`, then
   `application/VerifyReport.java` and the place in `application/ImportService.java` that writes the report
   (`:1444`; research D-8 "Equal document", contracts §3).
