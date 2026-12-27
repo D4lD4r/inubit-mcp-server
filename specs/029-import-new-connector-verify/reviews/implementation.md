@@ -137,3 +137,148 @@ Test methods without a class name are in `ImportNewModuleTest`.
 | FR-010 (without reports) | `ImportVerifyDocsTest` |
 | FR-011 | values generated in `ImportHarness.writeNewConnector` and in the tests; `NoCustomerIdentifiersTest` |
 | FR-012 | every test of V-2 (sc. 2 to 4), V-5 and V-6; with the code of feature 028: V-7 |
+
+# Mandate B (IMC-67)
+
+## Details that differ from the wording of the research
+
+- D-7: the predicate of `SecretPaths` has a fourth argument, `holdsProperties`. A property that is marked only by its place below
+  `xslt.sourceVariables` and holds properties itself is not replaced as a whole: the properties below it are marked themselves,
+  and their names stay readable (FR-008). A password variable without a `DefaultValue` element counts as marked and empty.
+- D-7: an `@file:` text is a reference only where an import resolves it (a property without child elements directly below the root
+  of a `module.xml`). Elsewhere it is an ordinary value and is masked.
+- D-9, further residual risk: a secret that begins or ends with a part of an XML reference which the neighbouring text completes is
+  not found as a copy (T012, round 1).
+
+## Leak found by the leak tests (T020)
+
+The shown sides of an exported artifact hold placeholders, so the mask did not know the values behind them: a copy of such a secret
+in a plain place was shown (FR-013). `aFailedActivationShowsNoSecret` and `aFailedRestoreShowsNoSecret` were red for this.
+
+Fix. This widens the signature and D-9 ("all files given to `reportMask`"); `data-model.md` and `research.md` still show the old form.
+
+- The port has one method, `ImportArchivePort.reportMask(SortedMap<String, byte[]> sent, SortedMap<String, byte[]> server,
+  List<byte[]> archives)`. The two-argument method is gone. The default leaves every content out (D-6).
+- `archives` are the unredacted export ZIPs: the re-exports and, if one was built, the archive sent. `VerifyReportMask` reads
+  values from them and shows nothing of them. An unreadable archive fails the mask.
+- From each archive the mask takes the values at (a) the places that are secret by the plain `SecretPaths` rules and (b) the
+  places that are secret in the shown files (both sides) of the same artifact, matched by artifact kind, artifact name and
+  property path (D-7). (b) covers a place that is secret only because the shown file holds a placeholder or a mark there
+  (review round 1): `VerifyReportMaskTest.aValueAtAPlaceThatOnlyTheShown{Workflow,Module}MarksAsSecretIsMaskedInItsCopies`.
+
+Residual risk: a value that only an archive holds is not found if it is the decoded content of a secret `InternalDocument`, or
+if it stands at an artifact or property path that neither the plain rules nor the shown files of that artifact mark as secret
+(for example an archive artifact whose name differs from that of its shown files).
+
+## Mutation check of the leak tests (T020)
+
+Run: `ImportSecretLeakTest`, for the archive mutants also `VerifyReportMaskTest`; one mutant at a time, restored afterwards.
+
+| Mutant | Tests that turned red |
+|---|---|
+| report built from the raw bytes (`VerifyReportMask.file` returns both files as they are) | ImportSecretLeakTest.aFailedImportOfANewConnectorShowsNoSecret; aFailedActivationShowsNoSecret; aFailedRestoreShowsNoSecret |
+| `SecretCopies` switched off (no match is replaced) | the same three |
+| the archives not read for secret values | ImportSecretLeakTest.aFailedActivationShowsNoSecret; aFailedRestoreShowsNoSecret; VerifyReportMaskTest: the three archive copy tests and anUnreadableArchiveFailsTheMaskSoThatNothingIsShown |
+| no walk of the modules of an archive by the plain rules | VerifyReportMaskTest.aSecretOfAModuleArchiveIsMaskedWhereItIsCopiedIntoAPlainProperty |
+| the places of the shown files not collected from the archives | VerifyReportMaskTest.aValueAtAPlaceThatOnlyTheShownModuleMarksAsSecretIsMaskedInItsCopies; aValueAtAPlaceThatOnlyTheShownWorkflowMarksAsSecretIsMaskedInItsCopies |
+
+## Changed existing assertions (SC-004)
+
+None. The calls of `reportMask` in tests that were added earlier in this mandate got the third argument; no expected value changed.
+See also "Existing tests" in the gate section.
+
+## Mandate B gate (T022)
+
+- Commit c0b5b77a (T011 to T021), 2026-12-27. `mvn -B -ntp clean verify` with Temurin 21 on macOS: BUILD SUCCESS, 11:07 min.
+
+| Run | Mandate A gate | Gate | Failures | Errors | Skipped |
+|---|---|---|---|---|---|
+| surefire default-test | 11973 | 12525 | 0 | 0 | 62 |
+| surefire serial-tests | 18 | 18 | 0 | 0 | 0 |
+| failsafe integration-test | 4 | 4 | 0 | 0 | 0 |
+| **Total** | **11995** | **12547** | 0 | 0 | 62 |
+
+- Python tests (`python3 -I -m unittest discover -s tools/tests`): 441, OK.
+- Of the 552 more tests, 222 are in the classes this mandate added or extended. The base of this branch (d4ac465d) also
+  holds changes of `main` that the gate of mandate A did not (among them feature 022, #150). The other 330 were not
+  counted per source; no build of d4ac465d ran here.
+
+| Class | New | In the class |
+|---|---|---|
+| `VerifyReportMaskTest` (new) | 124 | 124 |
+| `SecretCopiesTest` (new) | 29 | 29 |
+| `ImportVerifyReportTest` (new) | 26 | 26 |
+| `SecretPathsTest` (new) | 18 | 18 |
+| `VerifyReportTest` (new) | 12 | 12 |
+| `ImportVerifyDocsTest` | 8 | 14 |
+| `ImportSecretLeakTest` | 4 | 9 |
+| `V81ImportArchivesTest` | 1 | 26 |
+
+- Existing tests (SC-004, `git diff d4ac465d -- src/test`): no expected value changed and no test was removed. The only
+  removed lines are in `ImportVerifyDocsTest`: `theChangelogNamesTheFix` now reads the CHANGELOG section through the
+  helper `unreleasedChanges()`, with the same assertion. The fake port in `ImportProtocolMissingTest` delegates the new
+  `reportMask`. `V81ImportArchivesTest` and `ImportSecretLeakTest` only gained lines.
+
+### Quickstart
+
+All rows ran in the build above.
+
+| # | Tests | Result |
+|---|---|---|
+| V-8 | `SecretPathsTest`, `VerifyReportMaskTest`, `SecretCopiesTest` (per scenario below). Placeholder on one side only, with the masked place as the only difference: `VerifyReportMaskTest.theNoteNamesThePropertyIfTheMaskedPlaceIsTheOnlyDifference`. Difference on a later line of a value: `VerifyReportMaskTest.aPropertyWhoseLaterLineDiffersIsNamedByANote`, `VerifyReportMaskTest.aVariableDefaultThatDiffersIsNamedByANote` | pass |
+| V-9 | `ImportVerifyReportTest`; `ImportSecretLeakTest.aFailedImportOfANewConnectorShowsNoSecret` (with and without protocol; report, result, log and audit) | pass |
+| V-10 | `set_active` and `restore_backup`: `ImportSecretLeakTest.aFailedActivationShowsNoSecret`, `ImportSecretLeakTest.aFailedRestoreShowsNoSecret` (the quickstart names `ImportVerifyReportTest` for this row; these two calls are tested in `ImportSecretLeakTest`). Repository files: `ImportVerifyReportTest.aCopyOfASentSecretInARepositoryFileIsMasked`, `aCopyOverSeveralLinesInARepositoryFileIsMasked`, `aRepositoryFileThatDiffersOnlyInAMaskedCopyHasNoLineDiff`, `aRepositoryDifferenceWithoutASecretIsShownAsItIs`, `aFailingMaskLeavesARepositoryFileOutAndKeepsTheVerdict` | pass |
+| V-11 | `ImportVerifyDocsTest`: the four statements of contracts §4, and what contracts §2 and §3 show | pass |
+| V-12 | full suite; see "Existing tests" above | pass |
+
+### User Story 4
+
+| Scenario | On file level | Whole call |
+|---|---|---|
+| 1 plain secrets are placeholders | `VerifyReportMaskTest.aPlainPasswordAndKeyStoreOfBothSidesAreShownAsPlaceholders`, `aPasswordLiteralAndVariableDefaultAreShownAsPlaceholders` | `ImportVerifyReportTest.aDifferingPlainPropertyIsNamedAndTheNewSecretsAreNotShown` |
+| 2 file, lines and property stay named | `VerifyReportMaskTest.theDifferingPlainPropertyStaysReadableWithItsName`, `VerifyReportTest.aBlockHasTheShownSizesTheLineDiffAndTheNotes` | `ImportVerifyReportTest.aDifferingPlainPropertyIsNamedAndTheNewSecretsAreNotShown`, `aLaterLineOfAPlainValueIsNamed`, `aLaterLineOfAVariableDefaultIsNamed` |
+| 3 plain value of the re-export at a secret position | `VerifyReportMaskTest.aPlainValueOfTheServerAtASecretPositionIsNotShown` | `ImportVerifyReportTest.aSentPasswordThatComesBackAsAnotherPlainValueIsNamed` |
+| 4 secret positions unknown | `VerifyReportMaskTest.aFileThatCannotBeReadOnOneSideIsLeftOutOnBoth`, `VerifyReportTest.contentLeftOutIsOnlyTheHeadingAndTheReason` | none with an unreadable file (gap 2) |
+| 5 short or common password | `VerifyReportMaskTest.aShortPasswordIsMaskedAtItsPositionOnlyAndNamed` | none |
+| 6 keystore over several lines | `VerifyReportMaskTest.noLineOfAKeyStoreOfSeveralLinesIsShown` | `ImportVerifyReportTest.aDifferingPlainPropertyIsNamedAndTheNewSecretsAreNotShown` (case with line breaks) |
+| 7 copy with XML escapes in a plain property | `VerifyReportMaskTest.aCopyOfAPasswordInAPlainPropertyIsMaskedToo`, `SecretCopiesTest.anEscapedValueIsFoundAsPlainText`, `SecretCopiesTest.referencesInTheTextStandForTheirCharacter` | `ImportVerifyReportTest.theSecretOfOneFailingModuleIsMaskedInTheOtherOne` (copy without escapes) |
+| 8 other or empty value is named | `VerifyReportMaskTest.anotherPlainOrAnEmptyValueOfTheServerIsNamedAsDifferent`, `theNoteOfASecretPositionFollowsTheStatesOfBothSides` | `ImportVerifyReportTest.aSentPasswordThatComesBackEmptyIsNamed`, `aSentPasswordThatComesBackAsAnotherPlainValueIsNamed` |
+| 9 placeholder is not reported as different | `VerifyReportMaskTest.aSentPasswordThatComesBackAsItsPlaceholderGetsNoNote` | `ImportVerifyReportTest.aSentPasswordThatComesBackAsPlaceholderIsNotSaidToDiffer` |
+| 10 document behind a secret `@file:` | `VerifyReportMaskTest.aDocumentWithAPrivateKeyIsLeftOutWhateverTheReExportShows`, `anInternalDocumentWithAKeyStoreIsLeftOutWhateverTheReExportShows`, `eachDocumentBehindASecretPositionIsNamedAlsoIfItIsEqual`, `everyStateWithADocumentReferenceAtASecretPosition` | only with a wrapped mask (gap 1): `ImportVerifyReportTest.anEqualSecretDocumentIsNamedAtTheEndAndNotCounted`, `anEqualSecretDocumentIsNamedIfOnlyARepositoryFileDiffers`, `anEqualSecretDocumentMakesNoReportWithoutADifference` |
+
+### Requirements and success criteria
+
+| ID | Tests |
+|---|---|
+| FR-001 to FR-005 | unchanged by this mandate: table "Requirements" of the Mandate A gate; the classes named there ran green again |
+| FR-006 | mandate A part as in that table; a test per scenario of User Story 4: table above |
+| FR-007 | User Story 4 scenarios 1, 3, 8, 9 and 10; `SecretPathsTest`; V-10 |
+| FR-008 | User Story 4 scenario 2; `SecretCopiesTest.anElementNameAndAnAttributeNameStay`, `SecretCopiesTest.theValuesOfNameAndTypeStay`, `VerifyReportMaskTest.aMapBelowTheSourceVariablesKeepsTheNamesBelowIt` |
+| FR-009 | User Story 4 scenario 4; `VerifyReportMaskTest.allDocumentsOfAModuleThatCannotBeReadAreLeftOut`, `VerifyReportTest.aFileTheMaskCannotShowIsLeftOutAndTheOthersAreShown`, `VerifyReportTest.aMaskThatCannotBeBuiltLeavesAllContentOutAndLogsTheClassOnly`, `V81ImportArchivesTest.theMaskOfThePortByDefaultLeavesEveryContentOut` |
+| FR-010 | `ImportVerifyDocsTest` |
+| FR-011 | secrets and keys generated in the tests; `NoCustomerIdentifiersTest` |
+| FR-012 | mandate A tests; the report changes no verdict: `ImportVerifyReportTest.aFailingMaskLeavesTheContentOutAndKeepsTheVerdict`, `aFailingMaskDoesNotTouchAnImportWithoutADifference` |
+| FR-013 | `SecretCopiesTest`; `VerifyReportMaskTest.aCopyInAnotherFileIsMasked`, `theContentOfASecretDocumentIsMaskedWhereItIsCopied`, `aSecretOfAModuleArchiveIsMaskedWhereItIsCopiedIntoAPlainProperty`; `ImportSecretLeakTest` |
+| SC-001 | `ImportNewModuleTest.aNewConnectorWithAllThreeChangesVerifiesInOneCall` (V-3, V-4 of mandate A) |
+| SC-002 | `ImportNewModuleTest` (V-2, V-5, V-6 of mandate A) |
+| SC-003 | User Story 4 table; `ImportSecretLeakTest`; limits under "Residual risk" above |
+| SC-004 | full suite green; see "Existing tests" above |
+| SC-005 | **open until the release**: the owner decides on it, then the blocked module set is imported once as a first import and once as a retry |
+
+A method without a class name belongs to the class named before it in the same cell.
+
+### Gaps
+
+1. User Story 4 scenario 10 has no whole-call test with the real mask. The three `ImportVerifyReportTest` cases replace
+   `secretDocuments()` of the mask, and all three use an equal document. No whole call shows the block of a differing
+   secret document. The real mask is tested on file level only (`VerifyReportMaskTest`).
+2. Scenario 4 has no whole call with a file that cannot be parsed; whole calls cover a failing mask only
+   (`ImportVerifyReportTest.aFailingMaskLeavesTheContentOutAndKeepsTheVerdict`).
+
+No requirement is open because of them: FR-006 and quickstart V-8 ask for tests on file level here, T013 and T016 prescribe
+them, and T018 prescribes the port double (review T022, round 1, which also ran scenario 10 as a whole call in a probe).
+
+### Not run
+
+- The Windows and Linux jobs of the CI (CI waived, decisions/0028).
+- No import on a real server and no real StartCLI; SC-005 is open.

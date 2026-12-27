@@ -152,7 +152,7 @@ the server are restored (`rollback` `SUCCEEDED`); created ones are in `createdNo
 
 **Goal**: FR-007, FR-008, FR-009, FR-013. **Independent test**: quickstart V-8, V-9.
 
-- [ ] T011 [US4] Tests first in new `adapter/archive/v81/SecretPathsTest.java`, then
+- [X] T011 [US4] Tests first in new `adapter/archive/v81/SecretPathsTest.java`, then
   `adapter/archive/v81/SecretPaths.java` (research D-7): a package-private constructor with a predicate on
   path, value and "marked". The walk asks it before its own rules for every `Property`, literal and variable
   default. Cases: a forced place is passed to the replacer whatever its type, name or length, also a demultiplexer
@@ -161,14 +161,14 @@ the server are restored (`rollback` `SUCCEEDED`); created ones are in `createdNo
   "marked" is true for each mark of D-7 rule 4 and false for a harmless place, each also with an empty value.
   With the existing constructor the walk gives the same result as before (existing `SecretRedactorTest`,
   `SecretValuesTest` unchanged).
-- [ ] T012 [P] [US4] Tests first in new `adapter/archive/v81/SecretCopiesTest.java`, then
+- [X] T012 [P] [US4] Tests first in new `adapter/archive/v81/SecretCopiesTest.java`, then
   `adapter/archive/v81/SecretCopies.java` per research D-9 and data-model.md `SecretCopies.values`. Cases:
   seven and eight characters; eight only with white space (not counted); escapes that make a short value
   look long; named, decimal and hexadecimal references; double escaping; line breaks and indentation in
   the text; two values that overlap; protected places (element name, attribute name, `name`, `type`,
   placeholder, `@file:`), also when a match runs over one; content that is no UTF-8; 5 MB of text with 20
   values within 5 s.
-- [ ] T013 [US4] The mask with its secret positions. Tests first in new
+- [X] T013 [US4] The mask with its secret positions. Tests first in new
   `adapter/archive/v81/VerifyReportMaskTest.java` and in `adapter/archive/v81/V81ImportArchivesTest.java`,
   then `domain/port/ReportMask.java` (data-model.md `ReportMask`, `ReportMask.Shown`),
   `domain/port/ImportArchivePort.java` `reportMask` with its default,
@@ -187,7 +187,7 @@ the server are restored (`rollback` `SUCCEEDED`); created ones are in `createdNo
   - sc. 4 for `module.xml`, `index.xml` and a workflow file, unreadable on the sent side and on the server
     side; a file missing on one side;
   - the default mask of the port: `file` and `other` give `leftOut` and no content; `toString` without values.
-- [ ] T014 [US4] Notes and copies in the mask. Tests first in
+- [X] T014 [US4] Notes and copies in the mask. Tests first in
   `adapter/archive/v81/VerifyReportMaskTest.java`, then `adapter/archive/v81/VerifyReportMask.java`
   (research D-8 "Value differs", "Server shows a placeholder", "Masked copy", D-9; contracts §3). One test
   each:
@@ -203,7 +203,7 @@ the server are restored (`rollback` `SUCCEEDED`); created ones are in `createdNo
   - a plain property that differs only inside a masked copy gives the note "masked copy";
   - `other`: a copy is masked, content without a copy comes back byte for byte, a missing side stays
     missing.
-- [ ] T015 [US4] The note "lines belong to it". Tests first in `adapter/archive/v81/VerifyReportMaskTest.java`,
+- [X] T015 [US4] The note "lines belong to it". Tests first in `adapter/archive/v81/VerifyReportMaskTest.java`,
   then `adapter/archive/v81/VerifyReportMask.java` (research D-8 "Lines belong to it", contracts §3). One test
   each:
   - the name of a differing place does not stand on the lines that differ (plan-r3, major finding): a plain
@@ -214,7 +214,7 @@ the server are restored (`rollback` `SUCCEEDED`); created ones are in `createdNo
     belong to it" with the path, and each asserts that no line that differs holds the name;
   - no such note: a value on one line that differs, a value of several lines that is equal, and a map of
     which only a property below it differs (that property is named, the map is not).
-- [ ] T016 [US4] Tests first in `adapter/archive/v81/VerifyReportMaskTest.java`, then
+- [X] T016 [US4] Tests first in `adapter/archive/v81/VerifyReportMaskTest.java`, then
   `adapter/archive/v81/VerifyReportMask.java` for documents behind `@file:` (US4 sc. 10, research D-8,
   contracts §3): content left out on both sides with the document's file named; a reference that came back
   as placeholder gives its note (spec-r3, finding 1); a document behind a harmless property stays
@@ -228,7 +228,7 @@ the server are restored (`rollback` `SUCCEEDED`); created ones are in `createdNo
   data-model.md with `@file:` (plan-r3, second minor finding): plain value, empty value or placeholder sent and
   a reference in the re-export; the same reference; a reference that comes back as placeholder, as another
   reference, as a plain value, as an empty value or with child elements; a reference on one side only.
-- [ ] T017 [US4] The report from the mask. Tests first in new `application/VerifyReportTest.java` and
+- [X] T017 [US4] The report from the mask. Tests first in new `application/VerifyReportTest.java` and
   `application/ImportVerifyReportTest.java`, then `application/VerifyReport.java` and
   `application/ImportService.java` `verify()` (`:1874`): one mask per verification over all files of the sent
   artifacts, both sides, built only when the first difference is found (research D-6); blocks
@@ -247,7 +247,7 @@ the server are restored (`rollback` `SUCCEEDED`); created ones are in `createdNo
     harmless-looking property comes back as another harmless text; a password sent empty comes back with a
     value (placeholder in the re-export); a plain value in a harmless-looking property comes back as a private
     key (placeholder in the re-export).
-- [ ] T018 [US4] Documents at the end of the report, and the remaining whole calls. Tests first in
+- [X] T018 [US4] Documents at the end of the report, and the remaining whole calls. Tests first in
   `application/VerifyReportTest.java` and `application/ImportVerifyReportTest.java`, then
   `application/VerifyReport.java` and the place in `application/ImportService.java` that writes the report
   (`:1444`; research D-8 "Equal document", contracts §3).
@@ -257,14 +257,14 @@ the server are restored (`rollback` `SUCCEEDED`); created ones are in `createdNo
   files; only a repository file differs → the same; nothing differs → `EXECUTED` and no report. A document
   that has a block of its own gets no second line.
   Further whole calls: US4 sc. 8 and 9; two failing modules, the secret of one copied into the other.
-- [ ] T019 [US4] Tests first in `application/ImportVerifyReportTest.java`, then
+- [X] T019 [US4] Tests first in `application/ImportVerifyReportTest.java`, then
   `application/RepositoryStep.java` `verify` (`:379`) with `ReportMask.other` and `VerifyReport`
   (research D-10, contracts §2 "A repository file") and its call in `application/ImportService.java`
   (`:1432`): a repository file that differs and holds a copy of a sent secret, on one line and over
   several lines; a file whose sides differ only in the masked copy (note of §3, no line diff); a
   mask whose `other` throws leaves the content out and keeps the verdict; a difference without a secret looks as
   before (`RepositoryImportTest`, `RepositoryRestoreTest` unchanged).
-- [ ] T020 [US4] `security/ImportSecretLeakTest.java` and `application/ImportVerifyReportTest.java`: for
+- [X] T020 [US4] `security/ImportSecretLeakTest.java` and `application/ImportVerifyReportTest.java`: for
   `import_artifacts` (also with a missing protocol), `set_active` and `restore_backup` with a failed
   verification, no generated secret, no line of the keystore and no escaped form is in the result, the
   log, the audit or any file under `.reports/`; the differing file and property are named (SC-003).
@@ -278,11 +278,11 @@ the server are restored (`rollback` `SUCCEEDED`); created ones are in `createdNo
 
 ## Phase 8: Documentation and gate (mandate B)
 
-- [ ] T021 [P] Tests first in `mcp/tools/ImportVerifyDocsTest.java`, then `docs/tools.md` (paragraph on
+- [X] T021 [P] Tests first in `mcp/tools/ImportVerifyDocsTest.java`, then `docs/tools.md` (paragraph on
   verify reports `:4143`, `import_artifacts`): placeholders instead of secrets, content left out, notes
   (contracts §2 to §4). `CHANGELOG.md` `[Unreleased]` entry, with the hint that reports written by older
   versions keep their content.
-- [ ] T022 Mandate B gate: `mvn -B clean verify` and the Python tests green; quickstart V-8 … V-12 run and
+- [X] T022 Mandate B gate: `mvn -B clean verify` and the Python tests green; quickstart V-8 … V-12 run and
   recorded in `specs/029-import-new-connector-verify/reviews/implementation.md`, with a table FR-001 …
   FR-013 and SC-001 … SC-004 → test; SC-005 is listed as open until the release.
 

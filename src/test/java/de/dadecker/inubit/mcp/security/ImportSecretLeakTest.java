@@ -11,9 +11,11 @@ import ch.qos.logback.core.read.ListAppender;
 import de.dadecker.inubit.mcp.adapter.archive.v81.ArchiveReader;
 import de.dadecker.inubit.mcp.adapter.archive.v81.ArtifactFixtures;
 import de.dadecker.inubit.mcp.adapter.archive.v81.ArtifactFixtures.SyntheticSecret;
+import de.dadecker.inubit.mcp.adapter.cli.ProcessLauncher;
 import de.dadecker.inubit.mcp.adapter.cli.ScriptedProcessLauncher;
 import de.dadecker.inubit.mcp.application.ImportHarness;
 import de.dadecker.inubit.mcp.application.ImportService;
+import de.dadecker.inubit.mcp.domain.model.ErrorCode;
 import de.dadecker.inubit.mcp.domain.model.ImportScope;
 import de.dadecker.inubit.mcp.domain.model.WriteOutcome;
 import de.dadecker.inubit.mcp.infra.SecretScrubber;
@@ -22,7 +24,13 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.KeyPairGenerator;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -33,6 +41,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 
 /**
@@ -47,6 +57,10 @@ import org.slf4j.LoggerFactory;
  * stdout and stderr, each beyond 64 KiB, leave the password in clear text in neither the result,
  * the audit, the log, {@code .reports/cli-output-*} nor {@code .reports/verify-*}; each raw-output
  * file holds the masked output cut with a truncation marker per section.
+ *
+ * <p>Feature 029 T020 (US4, SC-003): a failed verification of an import (with and without a
+ * protocol), an activation and a restore names the differing file and property and shows no
+ * generated secret and no line of key material. No assertion message prints a secret.
  */
 @Timeout(120)
 class ImportSecretLeakTest {
@@ -257,6 +271,207 @@ class ImportSecretLeakTest {
         assertThat(outcome.outcome()).as(outcome.toString())
             .isEqualTo(WriteOutcome.Outcome.EXECUTED);
         return outcome;
+    }
+
+    // --- feature 029 T020: failed verifications and their reports (US4, SC-003) ----------------
+
+    /**
+     * A generated password with characters that XML escapes and a generated private key. The
+     * two halves of the password survive every escaped form, so searching for them finds those
+     * too.
+     */
+    private record Generated(String head, String tail, String key) {
+
+        private static Generated create() {
+            SecureRandom random = new SecureRandom();
+            try {
+                byte[] encoded = KeyPairGenerator.getInstance("EC").generateKeyPair()
+                    .getPrivate().getEncoded();
+                return new Generated(half(random), half(random),
+                    "-----BEGIN PRIVATE KEY-----\n" + Base64.getMimeEncoder(64,
+                        "\n".getBytes(StandardCharsets.US_ASCII)).encodeToString(encoded)
+                        + "\n-----END PRIVATE KEY-----");
+            } catch (NoSuchAlgorithmException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+
+        private static String half(SecureRandom random) {
+            byte[] bytes = new byte[12];
+            random.nextBytes(bytes);
+            return Base64.getUrlEncoder().encodeToString(bytes);
+        }
+
+        /** The password as XML text holds it. */
+        String password() {
+            return head + "&amp;&lt;\"" + tail;
+        }
+
+        /** The password halves and every line of the key material. */
+        List<String> fragments(String... keys) {
+            return Stream.concat(Stream.of(head, tail), Stream.of(keys)
+                .flatMap(String::lines).filter(line -> !line.startsWith("-----"))).toList();
+        }
+
+        @Override
+        public String toString() {
+            return "Generated";
+        }
+    }
+
+    /**
+     * A plain value with copies of the secrets between two markers. Both markers change on the
+     * server, so the line diff prints every line of the copies.
+     */
+    private static String copies(String... secrets) {
+        return "[1]\n" + String.join("\n", secrets) + "\n[2]";
+    }
+
+    private static final String[] CHANGED_MARKERS = {"[1]", "[3]", "[2]", "[4]"};
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aFailedImportOfANewConnectorShowsNoSecret(boolean missingProtocol) throws IOException {
+        ImportHarness harness = ImportHarness.grpA(temp);
+        Generated secrets = Generated.create();
+        ImportHarness.NewConnector connector = harness.writeNewConnector("Module-0100", true);
+        String module = connector.directory() + "/module.xml";
+        harness.edit(module, connector.password(), secrets.password());
+        harness.edit(module, "</Properties>", "<Property name=\"Copy\">"
+            + copies(secrets.password(), connector.keystore()) + "</Property></Properties>");
+        harness.bind(harness.workflow("Workflow-0001"), "Module-0003", connector.name());
+        harness.inubit.completesModulesOnImport = true;
+        harness.inubit.tamperNextModuleImport = CHANGED_MARKERS;
+        harness.exportGroup();
+        if (missingProtocol) {
+            harness.cli.expect("import ").then(spec -> harness.inubit.importArchive(
+                importedFile(spec))).replying("import_no_protocol");
+        } else {
+            harness.importApplied();
+        }
+        // the rebound workflow is modified, so the failed call restores it
+        harness.exportGroup().importApplied().exportGroup();
+
+        WriteOutcome outcome = failed(harness, harness.service().importArtifacts(
+            harness.group("New connector")));
+
+        assertThat(outcome.failure().orElseThrow().code()).isEqualTo(
+            missingProtocol ? ErrorCode.IMPORT_FAILED : ErrorCode.VERIFY_MISMATCH);
+        assertSent(harness, secrets);
+        assertShowsNone(harness, outcome,
+            secrets.fragments(secrets.key(), connector.keystore()));
+        assertNames(harness, outcome, module, "Copy: some of the lines above belong to it");
+    }
+
+    private static final String TO_ACTIVE = "--importWorkflow --importWorkflowActive"
+        + " --importUser 'jdoe' --returnProtocol";
+    private static final String TO_INACTIVE = "--importWorkflow --importWorkflowInactive"
+        + " --importUser 'jdoe' --returnProtocol";
+
+    /**
+     * An executed import that gives Workflow-0001 two password variables, with the generated
+     * password and key as their defaults, and a plain variable with copies of both.
+     */
+    private static void importVariablesWithSecrets(ImportHarness harness, Generated secrets) {
+        harness.edit(harness.workflow("Workflow-0001"), "</Workflow>",
+            variable("account", "is:password", secrets.password())
+                + variable("signingKey", "is:password", secrets.key())
+                + variable("note", "is:string", copies(secrets.password(), secrets.key()))
+                + "</Workflow>");
+        harness.exportGroup().importApplied().exportGroup();
+        run(harness, harness.group("Variables with secrets"));
+    }
+
+    private static String variable(String name, String type, String value) {
+        return "<Variable name=\"" + name + "\" type=\"" + type + "\" xmlns:is=\""
+            + "http://inubit.com/variables/types\"><DefaultValue>" + value
+            + "</DefaultValue></Variable>";
+    }
+
+    @Test
+    void aFailedActivationShowsNoSecret() throws IOException {
+        ImportHarness harness = ImportHarness.grpA(temp);
+        Generated secrets = Generated.create();
+        importVariablesWithSecrets(harness, secrets);
+        harness.inubit.tamperNextImport = CHANGED_MARKERS;
+        harness.exportGroup().importApplied(TO_ACTIVE).exportGroup()
+            .importApplied(TO_INACTIVE).exportGroup();
+
+        WriteOutcome outcome = failed(harness, harness.service().setActive(
+            new ImportService.ActivationRequest("dev/node1", Optional.empty(), "GRP-01",
+                "Workflow-0001", true, "Switch it on", Optional.empty(), Optional.empty())));
+
+        assertSent(harness, secrets);
+        assertShowsNone(harness, outcome, secrets.fragments(secrets.key()));
+        assertNames(harness, outcome, harness.workflow("Workflow-0001"),
+            "Variables/note: some of the lines above belong to it");
+    }
+
+    @Test
+    void aFailedRestoreShowsNoSecret() throws IOException {
+        ImportHarness harness = ImportHarness.grpA(temp);
+        Generated secrets = Generated.create();
+        importVariablesWithSecrets(harness, secrets);
+        harness.edit(harness.workflow("Workflow-0001"), "xPos=\"120\"", "xPos=\"140\"");
+        harness.exportGroup().importApplied().exportGroup();
+        String backup = run(harness, harness.group("Move it")).backupRef().orElseThrow();
+        harness.inubit.tamperNextImport = CHANGED_MARKERS;
+        harness.exportGroup().importRestored().exportGroup().importRestored().exportGroup();
+
+        WriteOutcome outcome = failed(harness, harness.service().restore(
+            new ImportService.RestoreRequest("dev/node1", backup, "Undo the move",
+                Optional.empty(), Optional.empty())));
+
+        assertSent(harness, secrets);
+        assertShowsNone(harness, outcome, secrets.fragments(secrets.key()));
+        assertNames(harness, outcome, harness.workflow("Workflow-0001"),
+            "Variables/note: some of the lines above belong to it");
+    }
+
+    private static byte[] importedFile(ProcessLauncher.LaunchSpec spec) {
+        try {
+            return Files.readAllBytes(ScriptedProcessLauncher.importFile(spec));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private static WriteOutcome failed(ImportHarness harness, ImportService.Response response) {
+        harness.cli.verifyComplete();
+        WriteOutcome outcome = ((ImportService.Response.Completed) response).outcome();
+        assertThat(outcome.outcome()).isEqualTo(WriteOutcome.Outcome.FAILED);
+        return outcome;
+    }
+
+    /** The secrets were in play: an archive sent to the server holds them. */
+    private static void assertSent(ImportHarness harness, Generated secrets) {
+        assertThat(harness.inubit.imported.stream().map(ImportSecretLeakTest::archiveText)
+            .anyMatch(text -> text.contains(secrets.head()))).isTrue();
+    }
+
+    /** The verify report names the differing file and, in a note, the differing property. */
+    private static void assertNames(ImportHarness harness, WriteOutcome outcome, String file,
+        String note) {
+        String report = harness.read(".reports/verify-" + outcome.auditId() + ".diff");
+        assertThat(report.lines().anyMatch(("=== " + file)::equals)).as("names " + file)
+            .isTrue();
+        assertThat(report.lines().anyMatch(("\\ " + note)::equals)).as(note).isTrue();
+    }
+
+    /** No fragment is in the result, the log, the audit or a file under {@code .reports/}. */
+    private void assertShowsNone(ImportHarness harness, WriteOutcome outcome,
+        List<String> fragments) throws IOException {
+        Map<String, String> places = new LinkedHashMap<>();
+        places.put("result", outcome.toString());
+        places.put("log", logText());
+        places.put("audit", harness.audit.toString());
+        try (Stream<Path> reports = Files.walk(harness.root.resolve(".reports"))) {
+            for (Path report : reports.filter(Files::isRegularFile).toList()) {
+                places.put(report.getFileName().toString(), Files.readString(report));
+            }
+        }
+        places.forEach((place, text) -> assertThat(fragments.stream().anyMatch(text::contains))
+            .as(place + " holds a secret").isFalse());
     }
 
     private static List<SyntheticSecret> secrets(String fixture) {

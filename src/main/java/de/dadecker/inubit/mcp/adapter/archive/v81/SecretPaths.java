@@ -46,10 +46,32 @@ final class SecretPaths {
 
         /**
          * @param path  the property path as a placeholder carries it (already normalized)
+         * @param kind  the kind of secret, or {@code null} at a {@link Forced} place
          * @param value the secret value (never logged)
          * @return the text to write instead of {@code value}
          */
         String replace(Artifact artifact, String path, Kind kind, String value);
+    }
+
+    /**
+     * Places the caller takes as secret whatever the rules of the walk say (feature 029, research
+     * D-7). The walk asks for every property, assigned literal and variable default, also for an
+     * empty one; a forced place goes to the replacer without a {@link Kind} and is not counted.
+     */
+    @FunctionalInterface
+    interface Forced {
+
+        /**
+         * @param path            the property path as a placeholder carries it (already
+         *                        normalized)
+         * @param value           the value at the place (never logged)
+         * @param marked          whether the place is marked as secret, whatever its value is;
+         *                        below {@code xslt.sourceVariables} only a place that holds no
+         *                        properties is marked by that
+         * @param holdsProperties whether properties are nested below the place, each a place of
+         *                        its own
+         */
+        boolean test(String path, String value, boolean marked, boolean holdsProperties);
     }
 
     static final Set<String> UNTYPED_SECRETS = Set.of("SSLKeyStoreRemoteConnector",
@@ -78,11 +100,17 @@ final class SecretPaths {
     static final String VARIABLE_TYPES = "http://inubit.com/variables/types";
 
     private final Replacer replacer;
+    private final Forced forced;
     private final Counts counts = new Counts();
     private Artifact artifact;
 
     SecretPaths(Replacer replacer) {
+        this(replacer, (path, value, marked, holdsProperties) -> false);
+    }
+
+    SecretPaths(Replacer replacer, Forced forced) {
         this.replacer = Objects.requireNonNull(replacer, "replacer");
+        this.forced = Objects.requireNonNull(forced, "forced");
     }
 
     /** The {@code Workflow} element {@code element} of workflow {@code name}, walked. */
@@ -124,25 +152,29 @@ final class SecretPaths {
         Counts counts) {
         String name = property.attribute("name").orElse("");
         String path = prefix + name;
+        String type = property.attribute("type").orElse("");
+        if (isForcedProperty(path, property, inSourceVariables)) {
+            return forcedReplacement(path, property);
+        }
         // A demultiplexer routing/structure property is never a secret; emit it (and, for
         // namespacesMap, its whole subtree) verbatim before any secret heuristic can match the
         // target-module name embedded in its own name. Inside xslt.sourceVariables everything
         // stays a secret (fail-closed), so the exemption does not apply there.
         if (!inSourceVariables && isDemuxStructure(name)) {
-            return property;
+            return forcedOnly(property, path + "/", false);
         }
         if (property.hasElements()) {
             boolean variables = inSourceVariables || name.equals(SOURCE_VARIABLES);
             return property.withChildren(map(property, child -> child.localName().equals(
-                "Property") ? property(child, path + "/", variables, counts) : child));
+                "Property") ? property(child, path + "/", variables, counts)
+                : forcedOnly(child, path + "/", variables)));
         }
         String value = property.text();
         if (value.isBlank()) {
             return property;
         }
-        String type = property.attribute("type").orElse("");
-        Kind kind = inSourceVariables ? Kind.SOURCE_VARIABLE : kind(name, type,
-            property.attribute("encrypted").filter("true"::equals).isPresent(), value);
+        Kind kind = inSourceVariables ? Kind.SOURCE_VARIABLE
+            : kind(name, type, isEncrypted(property), value);
         if (kind == null && isKeyMaterial(property, type, value)) {
             kind = Kind.KEY_MATERIAL;
         }
@@ -154,6 +186,34 @@ final class SecretPaths {
         }
         counts.add(kind);
         return property.withText(replace(path, kind, value));
+    }
+
+    /**
+     * Below an element the rules of the walk leave as it is (a demultiplexer property, another
+     * child of a property than a property), only the forced places are replaced.
+     */
+    private Element forcedOnly(Element element, String prefix, boolean inSourceVariables) {
+        return element.withChildren(map(element, child -> {
+            if (!child.localName().equals("Property")) {
+                return forcedOnly(child, prefix, inSourceVariables);
+            }
+            String path = prefix + child.attribute("name").orElse("");
+            return isForcedProperty(path, child, inSourceVariables)
+                ? forcedReplacement(path, child)
+                : forcedOnly(child, path + "/", inSourceVariables);
+        }));
+    }
+
+    /** Whether a property is marked as secret by its type or a mark, whatever its value. */
+    private static boolean isMarked(Element property) {
+        String type = property.attribute("type").orElse("");
+        return type.equals("Password") || type.equals("KeyStore") || isEncrypted(property)
+            || type.equals("InternalDocument")
+            && KeyMaterial.hasKeyName(property.attribute("documentName").orElse(""));
+    }
+
+    private static boolean isEncrypted(Element property) {
+        return property.attribute("encrypted").filter("true"::equals).isPresent();
     }
 
     /** A demultiplexer routing/structure property, which is never a secret (feature 034). */
@@ -261,11 +321,13 @@ final class SecretPaths {
     private Element copy(Element copy, String scope, Counts counts) {
         String target = copy.child("to").flatMap(to -> to.attribute("variable")
             .or(() -> to.attribute("moduleProperty"))).orElse("?");
+        String path = scope + "Assignments/" + target;
         return copy.withChildren(map(copy, child -> child.localName().equals("from")
             ? child.withChildren(map(child, literal -> literal.localName().equals("literal")
-                && literal.attribute("isPassword").filter("true"::equals).isPresent()
-                && !literal.text().isBlank() ? counted(literal, Kind.PASSWORD_LITERAL,
-                    scope + "Assignments/" + target, counts) : literal))
+                ? assigned(literal, path,
+                    literal.attribute("isPassword").filter("true"::equals).isPresent(),
+                    Kind.PASSWORD_LITERAL, counts)
+                : literal))
             : child));
     }
 
@@ -281,14 +343,25 @@ final class SecretPaths {
         int colon = type.indexOf(':');
         String uri = colon < 0 ? null : namespaces.get(type.substring(0, colon));
         // an undeclared prefix cannot be resolved: fail closed (stage-2 review)
-        if (colon < 0 || !type.substring(colon + 1).equals("password")
-            || uri != null && !VARIABLE_TYPES.equals(uri)) {
-            return variable;
+        boolean password = colon >= 0 && type.substring(colon + 1).equals("password")
+            && (uri == null || VARIABLE_TYPES.equals(uri));
+        String path = "Variables/" + variable.attribute("name").orElse("?");
+        if (password && variable.child("DefaultValue").isEmpty()) {
+            askForAbsent(path);
         }
-        String name = variable.attribute("name").orElse("?");
         return variable.withChildren(map(variable, child -> child.localName()
-            .equals("DefaultValue") && !child.text().isBlank()
-            ? counted(child, Kind.PASSWORD_DEFAULT, "Variables/" + name, counts) : child));
+            .equals("DefaultValue")
+            ? assigned(child, path, password, Kind.PASSWORD_DEFAULT, counts) : child));
+    }
+
+    /** An assigned literal or a variable default: a secret if it is one of a password. */
+    private Element assigned(Element element, String path, boolean password, Kind kind,
+        Counts counts) {
+        if (isForced(path, element, password, false)) {
+            return forcedReplacement(path, element);
+        }
+        return password && !element.text().isBlank() ? counted(element, kind, path, counts)
+            : element;
     }
 
     private Element counted(Element element, Kind kind, String path, Counts counts) {
@@ -297,6 +370,33 @@ final class SecretPaths {
     }
 
     // --- helpers ---------------------------------------------------------------------------------
+
+    private boolean isForcedProperty(String path, Element property, boolean inSourceVariables) {
+        boolean holdsProperties = holdsProperties(property);
+        boolean marked = isMarked(property) || inSourceVariables && !holdsProperties;
+        return isForced(path, property, marked, holdsProperties);
+    }
+
+    /** A marked place without an element: a forced one is reported, nothing is written. */
+    private void askForAbsent(String path) {
+        if (forced.test(normalize(path), "", true, false)) {
+            replace(path, null, "");
+        }
+    }
+
+    private boolean isForced(String path, Element element, boolean marked,
+        boolean holdsProperties) {
+        return forced.test(normalize(path), element.text(), marked, holdsProperties);
+    }
+
+    private static boolean holdsProperties(Element element) {
+        return element.elements().stream().anyMatch(child -> child.localName().equals("Property")
+            || holdsProperties(child));
+    }
+
+    private Element forcedReplacement(String path, Element element) {
+        return element.withText(replace(path, null, element.text()));
+    }
 
     private String replace(String path, Kind kind, String value) {
         return replacer.replace(artifact, normalize(path), kind, value);

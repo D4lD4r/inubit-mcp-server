@@ -41,6 +41,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   it imports them: the `<WorkflowName>` it writes into the `index.xml` of a module, and the
   `encrypted="true"` it adds to a new password property. This also holds for a retry after a failed
   import, without an export in between. Every other difference fails as before.
+- The verify reports of `import_artifacts`, `set_active` and `restore_backup`
+  (`.reports/verify-<auditId>.diff`) show placeholders instead of secrets, also for copies of a
+  secret of eight or more characters elsewhere and in repository files. Content whose secret positions cannot be determined is left out, and notes name
+  the properties whose difference the shown lines do not show. Reports written by older versions
+  keep their content, which can include secrets: delete those you do not need.
 
 ## [0.11.2] - 2026-12-18
 

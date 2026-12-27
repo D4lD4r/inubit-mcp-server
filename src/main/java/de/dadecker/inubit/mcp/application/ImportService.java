@@ -33,6 +33,7 @@ import de.dadecker.inubit.mcp.domain.port.ImportArchivePort;
 import de.dadecker.inubit.mcp.domain.port.ImportPort;
 import de.dadecker.inubit.mcp.domain.port.InventoryPort;
 import de.dadecker.inubit.mcp.domain.port.ReleaseArchivePort;
+import de.dadecker.inubit.mcp.domain.port.ReportMask;
 import de.dadecker.inubit.mcp.domain.port.TagPort;
 import de.dadecker.inubit.mcp.domain.port.VersionHistoryPort;
 import java.io.IOException;
@@ -1433,9 +1434,13 @@ public final class ImportService {
                                 + unreadable.get());
                 }
             } else {
-                List<String> differences = verify(plan, current.files(), call.reason);
+                SortedMap<String, byte[]> exported = current.files();
+                List<byte[]> raw = current.raw();
+                VerifyReport verifyReport = new VerifyReport(
+                    () -> reportMask(plan, exported, raw));
+                List<String> differences = verify(plan, exported, call.reason, verifyReport);
                 after.ifPresent(reread -> differences.addAll(repository.verify(node,
-                    plan.repository().get(), reread)));
+                    plan.repository().get(), reread, verifyReport)));
                 if (differences.isEmpty()) {
                     if (timedOut) {
                         warnings.add("StartCLI timed out, but the re-export shows the import;"
@@ -1446,6 +1451,7 @@ public final class ImportService {
                     return success(call, node, plan, auditId, current, after, warnings);
                 }
                 if (failure == null) {
+                    differences.addAll(verifyReport.documentLines());
                     String report = report("verify-" + auditId + ".diff", differences);
                     reports.add(report);
                     failure = call.missing.isPresent() ? notVerified(call,
@@ -1907,31 +1913,22 @@ public final class ImportService {
      * (reviewed content), and a workflow's check-in comment carries the reason; the repository
      * files are verified by {@link RepositoryStep#verify}.
      */
-    private List<String> verify(Plan plan, SortedMap<String, byte[]> rendered, String reason) {
+    private List<String> verify(Plan plan, SortedMap<String, byte[]> rendered, String reason,
+        VerifyReport report) {
         ChangeSet changes = plan.changes();
         List<String> differences = new ArrayList<>();
         for (ChangedArtifact artifact : sentArtifacts(changes)) {
             // by kind too: a workflow may have the name of a new module
             Optional<Set<String>> usingWorkflows = artifact.ref().kind() == ArtifactRef.Kind.MODULE
                 ? Optional.ofNullable(plan.newModules().get(artifact.name())) : Optional.empty();
-            Set<String> paths = new TreeSet<>(artifact.paths());
-            paths.addAll(artifactFiles(rendered, artifact).keySet());
-            for (String path : paths) {
+            for (String path : comparedPaths(rendered, artifact)) {
                 byte[] expected = plan.expected().apply(path);
                 byte[] actual = rendered.get(path);
                 boolean imported = usingWorkflows
                     .map(using -> d.archives().importedNewAs(path, expected, actual, using))
                     .orElseGet(() -> d.archives().importedAs(path, expected, actual));
                 if (!imported) {
-                    differences.add("=== " + path);
-                    differences.add("--- intended: " + (expected == null ? "(missing)"
-                        : expected.length + " bytes"));
-                    differences.add("+++ " + changes.scope().describe() + " on the server: "
-                        + (actual == null ? "(missing)" : actual.length + " bytes"));
-                    StringBuilder diff = new StringBuilder();
-                    ConflictDetector.LineDiff.append(diff, path, "intended", "server now",
-                        expected, actual);
-                    differences.addAll(diff.toString().lines().toList());
+                    differences.addAll(report.block(path, changes.scope().describe()));
                 }
             }
             // review m2: workflows and module index entries, the exact person-written segment
@@ -1947,6 +1944,32 @@ public final class ImportService {
             }
         }
         return differences;
+    }
+
+    /** The files of {@code artifact} to compare: what was sent and what the server has. */
+    private static Set<String> comparedPaths(SortedMap<String, byte[]> rendered,
+        ChangedArtifact artifact) {
+        Set<String> paths = new TreeSet<>(artifact.paths());
+        paths.addAll(artifactFiles(rendered, artifact).keySet());
+        return paths;
+    }
+
+    /** The mask of the verify report over all files of the sent artifacts, both sides. */
+    private ReportMask reportMask(Plan plan, SortedMap<String, byte[]> rendered,
+        List<byte[]> reexports) {
+        SortedMap<String, byte[]> sent = new TreeMap<>();
+        SortedMap<String, byte[]> server = new TreeMap<>();
+        for (ChangedArtifact artifact : sentArtifacts(plan.changes())) {
+            for (String path : comparedPaths(rendered, artifact)) {
+                Optional.ofNullable(plan.expected().apply(path))
+                    .ifPresent(content -> sent.put(path, content));
+                Optional.ofNullable(rendered.get(path))
+                    .ifPresent(content -> server.put(path, content));
+            }
+        }
+        List<byte[]> unredacted = new ArrayList<>(reexports);
+        Optional.ofNullable(plan.archive()).ifPresent(archive -> unredacted.add(archive.zip()));
+        return d.archives().reportMask(sent, server, unredacted);
     }
 
     /**
