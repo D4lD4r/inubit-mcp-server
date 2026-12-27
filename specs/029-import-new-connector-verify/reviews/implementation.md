@@ -149,3 +149,39 @@ Test methods without a class name are in `ImportNewModuleTest`.
   of a `module.xml`). Elsewhere it is an ordinary value and is masked.
 - D-9, further residual risk: a secret that begins or ends with a part of an XML reference which the neighbouring text completes is
   not found as a copy (T012, round 1).
+
+## Leak found by the leak tests (T020)
+
+The shown sides of an exported artifact hold placeholders, so the mask did not know the values behind them: a copy of such a secret
+in a plain place was shown (FR-013). `aFailedActivationShowsNoSecret` and `aFailedRestoreShowsNoSecret` were red for this.
+
+Fix. This widens the signature and D-9 ("all files given to `reportMask`"); `data-model.md` and `research.md` still show the old form.
+
+- The port has one method, `ImportArchivePort.reportMask(SortedMap<String, byte[]> sent, SortedMap<String, byte[]> server,
+  List<byte[]> archives)`. The two-argument method is gone. The default leaves every content out (D-6).
+- `archives` are the unredacted export ZIPs: the re-exports and, if one was built, the archive sent. `VerifyReportMask` reads
+  values from them and shows nothing of them. An unreadable archive fails the mask.
+- From each archive the mask takes the values at (a) the places that are secret by the plain `SecretPaths` rules and (b) the
+  places that are secret in the shown files (both sides) of the same artifact, matched by artifact kind, artifact name and
+  property path (D-7). (b) covers a place that is secret only because the shown file holds a placeholder or a mark there
+  (review round 1): `VerifyReportMaskTest.aValueAtAPlaceThatOnlyTheShown{Workflow,Module}MarksAsSecretIsMaskedInItsCopies`.
+
+Residual risk: a value that only an archive holds is not found if it is the decoded content of a secret `InternalDocument`, or
+if it stands at an artifact or property path that neither the plain rules nor the shown files of that artifact mark as secret
+(for example an archive artifact whose name differs from that of its shown files).
+
+## Mutation check of the leak tests (T020)
+
+Run: `ImportSecretLeakTest`, for the archive mutants also `VerifyReportMaskTest`; one mutant at a time, restored afterwards.
+
+| Mutant | Tests that turned red |
+|---|---|
+| report built from the raw bytes (`VerifyReportMask.file` returns both files as they are) | ImportSecretLeakTest.aFailedImportOfANewConnectorShowsNoSecret; aFailedActivationShowsNoSecret; aFailedRestoreShowsNoSecret |
+| `SecretCopies` switched off (no match is replaced) | the same three |
+| the archives not read for secret values | ImportSecretLeakTest.aFailedActivationShowsNoSecret; aFailedRestoreShowsNoSecret; VerifyReportMaskTest: the three archive copy tests and anUnreadableArchiveFailsTheMaskSoThatNothingIsShown |
+| no walk of the modules of an archive by the plain rules | VerifyReportMaskTest.aSecretOfAModuleArchiveIsMaskedWhereItIsCopiedIntoAPlainProperty |
+| the places of the shown files not collected from the archives | VerifyReportMaskTest.aValueAtAPlaceThatOnlyTheShownModuleMarksAsSecretIsMaskedInItsCopies; aValueAtAPlaceThatOnlyTheShownWorkflowMarksAsSecretIsMaskedInItsCopies |
+
+## Changed existing assertions (SC-004)
+
+None. The calls of `reportMask` in existing tests got the third argument; no expected value changed.

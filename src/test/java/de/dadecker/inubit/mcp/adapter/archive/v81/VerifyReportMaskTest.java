@@ -1,8 +1,10 @@
 package de.dadecker.inubit.mcp.adapter.archive.v81;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.entry;
 
+import de.dadecker.inubit.mcp.domain.model.ToolErrorException;
 import de.dadecker.inubit.mcp.domain.port.ReportMask;
 import de.dadecker.inubit.mcp.domain.port.ReportMask.Shown;
 import java.io.ByteArrayOutputStream;
@@ -14,6 +16,7 @@ import java.security.KeyStore;
 import java.security.NoSuchAlgorithmException;
 import java.util.Base64;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.SortedMap;
@@ -80,7 +83,7 @@ class VerifyReportMaskTest {
 
     /** The mask of one file; a side that is {@code null} is missing. */
     private static Shown shown(String path, String sent, String server) {
-        return new V81ImportArchives().reportMask(files(path, sent), files(path, server))
+        return new V81ImportArchives().reportMask(files(path, sent), files(path, server), List.of())
             .file(path);
     }
 
@@ -544,7 +547,8 @@ class VerifyReportMaskTest {
     /** The mask of a verification whose module has the password {@code password}. */
     private static ReportMask maskKnowing(String password) {
         String file = module(property(PASSWORD, password));
-        return new V81ImportArchives().reportMask(files(MODULE, file), files(MODULE, file));
+        return new V81ImportArchives().reportMask(files(MODULE, file), files(MODULE, file),
+            List.of());
     }
 
     private static byte[] bytes(String content) {
@@ -584,7 +588,7 @@ class VerifyReportMaskTest {
         SortedMap<String, byte[]> files = files(MODULE, module);
         files.putAll(files(INDEX, index));
 
-        Shown shown = new V81ImportArchives().reportMask(files, files).file(INDEX);
+        Shown shown = new V81ImportArchives().reportMask(files, files, List.of()).file(INDEX);
 
         assertHidden(shown, value);
     }
@@ -617,7 +621,7 @@ class VerifyReportMaskTest {
         sent.putAll(files(INDEX, index));
         server.putAll(files(INDEX, index));
 
-        ReportMask mask = new V81ImportArchives().reportMask(sent, server);
+        ReportMask mask = new V81ImportArchives().reportMask(sent, server, List.of());
 
         assertLeftOut(mask.file(MODULE), UNREADABLE);
         assertHidden(mask.file(INDEX), password);
@@ -754,7 +758,7 @@ class VerifyReportMaskTest {
         SortedMap<String, byte[]> server = files(WORKFLOW, assignment(
             "<from><expression>" + harmless + "</expression></from>"));
 
-        Shown shown = new V81ImportArchives().reportMask(sent, server)
+        Shown shown = new V81ImportArchives().reportMask(sent, server, List.of())
             .other(bytes(literal + " " + harmless), null);
 
         assertThat(text(shown.sent())
@@ -830,7 +834,7 @@ class VerifyReportMaskTest {
 
     private static ReportMask mask(SortedMap<String, byte[]> sent,
         SortedMap<String, byte[]> server) {
-        return new V81ImportArchives().reportMask(sent, server);
+        return new V81ImportArchives().reportMask(sent, server, List.of());
     }
 
     @Test
@@ -1055,12 +1059,95 @@ class VerifyReportMaskTest {
                 : before.equals("other reference") ? Set.of(OTHER_DOCUMENT) : Set.of());
     }
 
+    // --- secrets only an archive holds (T020) ----------------------------------------------------
+
+    /** An export ZIP with the workflow and the module of the two test paths. */
+    private static byte[] export(String workflow, String module) {
+        String workflows = "<IBISWorkflow><Workflows><WorkflowGroup>"
+            + "<WorkflowGroupName>GRP-02</WorkflowGroupName>"
+            + workflow.replaceFirst(">", "><WorkflowName>Workflow-0001</WorkflowName>")
+            + "</WorkflowGroup></Workflows></IBISWorkflow>";
+        String index = "<IBISWorkflow><Modules><ModuleGroup>"
+            + "<ModuleGroupName>AS2 Connector</ModuleGroupName>"
+            + "<Module><ModuleName>Module-0100</ModuleName></Module>"
+            + "</ModuleGroup></Modules></IBISWorkflow>";
+        return ArtifactFixtures.zip(Map.of(
+            "workflow/workflow.xml", workflows.getBytes(StandardCharsets.UTF_8),
+            "module/module.xml", index.getBytes(StandardCharsets.UTF_8),
+            "module/module-0100.xml", module.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    private static String variables(String name, String value, String... copies) {
+        StringBuilder workflow = new StringBuilder("<Workflow xmlns:is=\"" + TYPES + "\">")
+            .append("<Variable name=\"").append(name)
+            .append("\" type=\"is:string\"><DefaultValue>").append(value)
+            .append("</DefaultValue></Variable>");
+        for (String copy : copies) {
+            workflow.append("<Variable name=\"note\" type=\"is:string\"><DefaultValue>")
+                .append(copy).append("</DefaultValue></Variable>");
+        }
+        return workflow.append("</Workflow>").toString();
+    }
+
+    @Test
+    void aValueAtAPlaceThatOnlyTheShownWorkflowMarksAsSecretIsMaskedInItsCopies() {
+        String value = secret();
+        String placeholder = "${secret:Variables/account}";
+        SortedMap<String, byte[]> sent =
+            files(WORKFLOW, variables("account", placeholder, value));
+        SortedMap<String, byte[]> server = files(WORKFLOW, variables("renamed", value, value));
+        byte[] archive = export(variables("account", value, value), module(""));
+
+        Shown shown = new V81ImportArchives().reportMask(sent, server, List.of(archive))
+            .file(WORKFLOW);
+
+        assertHidden(shown, value);
+    }
+
+    @Test
+    void aValueAtAPlaceThatOnlyTheShownModuleMarksAsSecretIsMaskedInItsCopies() {
+        String value = secret();
+        String note = property("name=\"note\" type=\"String\"", value);
+        SortedMap<String, byte[]> sent =
+            files(MODULE, module(property(HARMLESS, "${secret:p}") + note));
+        SortedMap<String, byte[]> server = files(MODULE, module(note));
+        byte[] archive = export("<Workflow></Workflow>", module(property(HARMLESS, value) + note));
+
+        Shown shown = new V81ImportArchives().reportMask(sent, server, List.of(archive))
+            .file(MODULE);
+
+        assertHidden(shown, value);
+    }
+
+    @Test
+    void aSecretOfAModuleArchiveIsMaskedWhereItIsCopiedIntoAPlainProperty() {
+        String password = secret();
+        String note = property("name=\"note\" type=\"String\"", password);
+        SortedMap<String, byte[]> files = files(MODULE, module(note));
+        byte[] archive =
+            export("<Workflow></Workflow>", module(property(PASSWORD, password) + note));
+
+        Shown shown = new V81ImportArchives().reportMask(files, files, List.of(archive))
+            .file(MODULE);
+
+        assertHidden(shown, password);
+    }
+
+    @Test
+    void anUnreadableArchiveFailsTheMaskSoThatNothingIsShown() {
+        SortedMap<String, byte[]> files = files(MODULE, module(property(HARMLESS, "one")));
+        List<byte[]> archives = List.of("no archive".getBytes(StandardCharsets.UTF_8));
+
+        assertThatThrownBy(() -> new V81ImportArchives().reportMask(files, files, archives))
+            .isInstanceOf(ToolErrorException.class);
+    }
+
     @Test
     void theTextOfAMaskAndOfWhatItShowsHoldsNoContent() {
         String value = secret();
         String file = module(property("name=\"host\" type=\"String\"", value));
         ReportMask mask = new V81ImportArchives().reportMask(files(MODULE, file),
-            files(MODULE, file));
+            files(MODULE, file), List.of());
 
         assertThat(mask.toString()).isEqualTo("VerifyReportMask[1 sent, 1 server files]");
         assertThat(mask.file(MODULE).toString().contains(value)).isFalse();

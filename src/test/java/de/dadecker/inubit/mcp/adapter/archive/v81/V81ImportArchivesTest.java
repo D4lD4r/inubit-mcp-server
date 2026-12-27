@@ -625,7 +625,8 @@ class V81ImportArchivesTest {
             (proxy, method, args) -> InvocationHandler.invokeDefault(proxy, method, args));
         SortedMap<String, byte[]> files = new TreeMap<>(Map.of(INDEX, bytes(INDEX_SENT)));
 
-        ReportMask mask = port.reportMask(files, files);
+        ReportMask mask = port.reportMask(files, files,
+            List.of(bytes(INDEX_SENT)));
 
         for (ReportMask.Shown shown : List.of(mask.file(INDEX),
             mask.other(bytes(INDEX_SENT), bytes(INDEX_SENT)))) {

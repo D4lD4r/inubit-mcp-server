@@ -1435,7 +1435,9 @@ public final class ImportService {
                 }
             } else {
                 SortedMap<String, byte[]> exported = current.files();
-                VerifyReport verifyReport = new VerifyReport(() -> reportMask(plan, exported));
+                List<byte[]> raw = current.raw();
+                VerifyReport verifyReport = new VerifyReport(
+                    () -> reportMask(plan, exported, raw));
                 List<String> differences = verify(plan, exported, call.reason, verifyReport);
                 after.ifPresent(reread -> differences.addAll(repository.verify(node,
                     plan.repository().get(), reread, verifyReport)));
@@ -1953,7 +1955,8 @@ public final class ImportService {
     }
 
     /** The mask of the verify report over all files of the sent artifacts, both sides. */
-    private ReportMask reportMask(Plan plan, SortedMap<String, byte[]> rendered) {
+    private ReportMask reportMask(Plan plan, SortedMap<String, byte[]> rendered,
+        List<byte[]> reexports) {
         SortedMap<String, byte[]> sent = new TreeMap<>();
         SortedMap<String, byte[]> server = new TreeMap<>();
         for (ChangedArtifact artifact : sentArtifacts(plan.changes())) {
@@ -1964,7 +1967,9 @@ public final class ImportService {
                     .ifPresent(content -> server.put(path, content));
             }
         }
-        return d.archives().reportMask(sent, server);
+        List<byte[]> unredacted = new ArrayList<>(reexports);
+        Optional.ofNullable(plan.archive()).ifPresent(archive -> unredacted.add(archive.zip()));
+        return d.archives().reportMask(sent, server, unredacted);
     }
 
     /**

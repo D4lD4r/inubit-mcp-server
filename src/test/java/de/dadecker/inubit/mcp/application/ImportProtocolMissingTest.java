@@ -437,8 +437,8 @@ class ImportProtocolMissingTest {
 
         @Override
         public ReportMask reportMask(SortedMap<String, byte[]> sent,
-            SortedMap<String, byte[]> server) {
-            return port.reportMask(sent, server);
+            SortedMap<String, byte[]> server, List<byte[]> archives) {
+            return port.reportMask(sent, server, archives);
         }
 
         @Override

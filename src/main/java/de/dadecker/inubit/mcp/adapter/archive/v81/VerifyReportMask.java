@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -43,12 +44,16 @@ final class VerifyReportMask implements ReportMask {
     private final SortedMap<String, byte[]> server;
     /** The secrets of all files, so that a copy in any of them is masked. */
     private final SecretCopies copies = new SecretCopies();
+    /** The secret places of each workflow and module as its shown files have them. */
+    private final Map<SecretPaths.Artifact, Set<String>> shownSecrets = new HashMap<>();
 
-    VerifyReportMask(SortedMap<String, byte[]> sent, SortedMap<String, byte[]> server) {
+    VerifyReportMask(SortedMap<String, byte[]> sent, SortedMap<String, byte[]> server,
+        List<byte[]> archives) {
         this.sent = sent;
         this.server = server;
         Stream.concat(sent.keySet().stream(), server.keySet().stream()).distinct()
             .forEach(this::collectSecrets);
+        archives.forEach(this::collectArchiveSecrets);
     }
 
     @Override
@@ -113,6 +118,45 @@ final class VerifyReportMask implements ReportMask {
         secret.addAll(secretDocumentPaths(kind, roots, path));
         roots.forEach(root -> addCopies(kind, root, secret));
         addDocumentCopies(kind, roots, secret, path);
+        artifact(kind, path).ifPresent(artifact ->
+            shownSecrets.computeIfAbsent(artifact, key -> new HashSet<>()).addAll(secret));
+    }
+
+    /** The workflow or module that the file {@code path} configures. */
+    private static Optional<SecretPaths.Artifact> artifact(WorkspacePath.Kind kind, String path) {
+        if (kind != WorkspacePath.Kind.WORKFLOW && kind != WorkspacePath.Kind.MODULE) {
+            return Optional.empty();
+        }
+        String name = WorkspacePath.parse(Path.of(path)).segments().get(1);
+        return Optional.of(new SecretPaths.Artifact(kind == WorkspacePath.Kind.WORKFLOW, name));
+    }
+
+    /**
+     * Takes values of the unredacted export ZIP {@code archive} as copies to look for: those at
+     * its secret places and those at the places that are secret in the shown files of the same
+     * artifact. An unreadable one fails the mask, so that no content is shown.
+     */
+    private void collectArchiveSecrets(byte[] archive) {
+        ExportArchive raw = new ArchiveReader().read(archive);
+        SecretPaths paths = new SecretPaths((artifact, path, kind, value) -> {
+            copies.add(value, copyPlaceholder(path));
+            return value;
+        });
+        raw.workflowGroups().forEach(group -> group.workflows().forEach(workflow -> {
+            paths.workflow(workflow.name(), workflow.element());
+            addShownSecretCopies(new SecretPaths.Artifact(true, workflow.name()),
+                workflow.element());
+        }));
+        raw.moduleFiles().values().forEach(module -> {
+            paths.module(module.name(), module.element());
+            addShownSecretCopies(new SecretPaths.Artifact(false, module.name()), module.element());
+        });
+    }
+
+    private void addShownSecretCopies(SecretPaths.Artifact artifact, Element root) {
+        WorkspacePath.Kind kind =
+            artifact.workflow() ? WorkspacePath.Kind.WORKFLOW : WorkspacePath.Kind.MODULE;
+        addCopies(kind, root, shownSecrets.getOrDefault(artifact, Set.of()));
     }
 
     /**

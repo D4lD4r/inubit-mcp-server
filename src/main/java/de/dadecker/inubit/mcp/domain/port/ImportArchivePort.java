@@ -145,11 +145,14 @@ public interface ImportArchivePort {
 
     /**
      * What a verify report may show of the files of the sent artifacts, {@code sent} and as the
-     * re-export shows them ({@code server}), workspace-relative path → content (feature 029). The
-     * default leaves every content out.
+     * re-export shows them ({@code server}), workspace-relative path → content (feature 029).
+     * Copies of the secret values that {@code archives}, the unredacted export ZIPs as sent and
+     * as re-exported, hold are masked too: the shown sides carry placeholders where a secret is
+     * kept, so only the archives know these values. They are read for the values only and never
+     * shown. The default leaves every content out.
      */
     default ReportMask reportMask(SortedMap<String, byte[]> sent,
-        SortedMap<String, byte[]> server) {
+        SortedMap<String, byte[]> server, List<byte[]> archives) {
         return ReportMask.leavingEverythingOut();
     }
 

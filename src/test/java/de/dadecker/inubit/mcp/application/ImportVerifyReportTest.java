@@ -494,7 +494,7 @@ class ImportVerifyReportTest {
 
     // --- a mask that fails -----------------------------------------------------------------
 
-    private enum Broken { THE_MASK, ITS_FILE }
+    private enum Broken { THE_MASK, ITS_METHODS }
 
     /** The port of the harness with a {@code reportMask} that fails as {@code broken} says. */
     private void breakTheMask(Broken broken, AtomicInteger asked) {

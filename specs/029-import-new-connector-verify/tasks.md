@@ -264,7 +264,7 @@ the server are restored (`rollback` `SUCCEEDED`); created ones are in `createdNo
   several lines; a file whose sides differ only in the masked copy (note of §3, no line diff); a
   mask whose `other` throws leaves the content out and keeps the verdict; a difference without a secret looks as
   before (`RepositoryImportTest`, `RepositoryRestoreTest` unchanged).
-- [ ] T020 [US4] `security/ImportSecretLeakTest.java` and `application/ImportVerifyReportTest.java`: for
+- [X] T020 [US4] `security/ImportSecretLeakTest.java` and `application/ImportVerifyReportTest.java`: for
   `import_artifacts` (also with a missing protocol), `set_active` and `restore_backup` with a failed
   verification, no generated secret, no line of the keystore and no escaped form is in the result, the
   log, the audit or any file under `.reports/`; the differing file and property are named (SC-003).

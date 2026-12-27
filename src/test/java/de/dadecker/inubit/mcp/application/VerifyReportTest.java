@@ -112,6 +112,26 @@ class VerifyReportTest {
     }
 
     @Test
+    void aRepositoryFileMissingOnTheNodeIsSaidToBeMissing() {
+        VerifyReport report = new VerifyReport(() -> new ReportMask() {
+            @Override
+            public Shown file(String path) {
+                throw new AssertionError("not used");
+            }
+
+            @Override
+            public Shown other(byte[] sent, byte[] server) {
+                assertThat(server).isNull();
+                return content("a\n", null);
+            }
+        });
+
+        assertThat(report.repositoryBlock("/r/a.xsd", ImportHarness.DEV,
+            bytes("a\n").orElseThrow(), null))
+            .contains("+++ on dev/node1: (missing)", "-a", "\\ the file is missing (on dev/node1)");
+    }
+
+    @Test
     void equalShownContentHasNoLineDiffAndSaysSoAfterAllNotes() {
         assertThat(block(content("a\n", "a\n", "one", "two"))).containsExactly(
             "=== " + PATH,

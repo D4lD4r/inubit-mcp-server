@@ -90,8 +90,8 @@ public final class V81ImportArchives implements ImportArchivePort {
 
     @Override
     public ReportMask reportMask(SortedMap<String, byte[]> sent,
-        SortedMap<String, byte[]> server) {
-        return new VerifyReportMask(sent, server);
+        SortedMap<String, byte[]> server, List<byte[]> archives) {
+        return new VerifyReportMask(sent, server, archives);
     }
 
     /**
