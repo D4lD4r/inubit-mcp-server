@@ -314,6 +314,7 @@ public final class NodeOverview {
             case LOG_LEVEL_WRITE -> "log_level_write";
             case SERVER_OPERATION -> "server_operation";
             case TAG_ADMINISTRATION -> "tag_administration";
+            case RUNTIME_TRANSFER -> "runtime_transfer";
             case MODULE_MANAGEMENT -> "module_management";
         };
     }

@@ -305,10 +305,24 @@ class ConfigSummaryTest {
 
         assertThat(summary).as("002-T018, contracts/configuration.md → --check-config")
             .contains("Profile: acme (ACME test)\n", "Terminology: group/groups, node/nodes\n",
-                "Group test: archives: allowed\n  Node test/inubit01: write enabled",
+                "Group test: archives: allowed\n  administration: none\n"
+                    + "  Node test/inubit01: write enabled",
                 "\n  Node test/inubit02: read-only",
                 "Group prod (production): archives: refused (no archives.productionOptIn)\n"
-                    + "  Node prod/inubit01: read-only");
+                    + "  administration: none\n  Node prod/inubit01: read-only");
+    }
+
+    /** Feature 022 (T067, research D-9): one line per group with the enabled areas. */
+    @Test
+    void eachGroupShowsItsAdministrationAreas() {
+        String summary = render(CONFIG.replace("    cli:\n      home: /opt/client\n",
+            "    cli:\n      home: /opt/client\n    administration:\n"
+                + "      runtimeData: true\n      objects: true\n"));
+
+        assertThat(summary).contains(
+            "Group test: archives: allowed\n  administration: objects, runtimeData\n",
+            "Group prod (production): archives: refused (no archives.productionOptIn)\n"
+                + "  administration: none\n");
     }
 
     // --- feature 015 T016: archives.productionOptIn (research R-15) -----------------------------
@@ -969,6 +983,16 @@ class ConfigSummaryTest {
                 + " credentialStore (macOS Keychain), username ←");
         assertThat(summary).contains("Result: OK");
         TestSecrets.assertNoLeak(summary);
+    }
+
+    @Test
+    void aV61NodeOfAGroupWithTheRuntimeDataOptInAlsoRefusesTransferringRunTimeData() {
+        // feature 022 (T071): only an opted-in group lists the capability
+        String summary = render(V6_1.replace("    nodes:",
+            "    administration:\n      runtimeData: true\n    nodes:"));
+
+        assertThat(summary).contains(" operating the server, managing tags, transferring"
+            + " run-time data, checking module management)");
     }
 
     /** Feature 024 (T004, D-5): each node tool only for a group with its own opt-in. */

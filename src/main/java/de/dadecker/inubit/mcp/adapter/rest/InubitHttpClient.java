@@ -7,6 +7,7 @@ import de.dadecker.inubit.mcp.config.SourcedValue;
 import de.dadecker.inubit.mcp.domain.model.Durations;
 import de.dadecker.inubit.mcp.domain.model.ErrorCode;
 import de.dadecker.inubit.mcp.domain.model.NodeId;
+import de.dadecker.inubit.mcp.domain.model.NotConnectedException;
 import de.dadecker.inubit.mcp.domain.model.SecretTextMasker;
 import de.dadecker.inubit.mcp.domain.model.ToolError;
 import de.dadecker.inubit.mcp.domain.model.ToolErrorException;
@@ -24,6 +25,7 @@ import java.net.URI;
 import java.net.URLEncoder;
 import java.net.UnknownHostException;
 import java.net.http.HttpClient;
+import java.net.http.HttpConnectTimeoutException;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
@@ -53,6 +55,7 @@ import java.util.regex.Pattern;
 import java.util.zip.GZIPInputStream;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLException;
+import javax.net.ssl.SSLHandshakeException;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -488,7 +491,9 @@ public final class InubitHttpClient implements AutoCloseable {
             if (hasCause(e, ResponseTooLargeException.class)) {
                 throw tooLarge(method, path);
             }
-            throw new ToolErrorException(transportError(method, path, e));
+            ToolError error = transportError(method, path, e);
+            throw neverOpened(e) ? new NotConnectedException(error)
+                : new ToolErrorException(error);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new ToolErrorException(error(ErrorCode.TIMEOUT,
@@ -687,6 +692,12 @@ public final class InubitHttpClient implements AutoCloseable {
                 ? TransportErrorTexts.UNREACHABLE_LIKELY_CAUSE
                 : TransportErrorTexts.INTERRUPTED_LIKELY_CAUSE,
             "Check baseUrl, DNS and the VPN, then retry");
+    }
+
+    /** Whether the request cannot have reached INUBIT: no connection, or no TLS session. */
+    private static boolean neverOpened(IOException e) {
+        return isUnreachable(e) || hasCause(e, HttpConnectTimeoutException.class)
+            || hasCause(e, SSLHandshakeException.class);
     }
 
     /**

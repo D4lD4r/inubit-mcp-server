@@ -51,6 +51,9 @@ import org.junit.jupiter.params.provider.MethodSource;
  *   <li>on a server with {@code write.enabled: false}: {@code WRITE_DISABLED} (SC-003).
  * </ul>
  *
+ * <p>An action of an administration area is also refused on a server with write access whose group
+ * has not opted in to the area: {@code NOT_CONFIGURED} (FR-015).
+ *
  * <p>Everything else admits the call: every administration area is opted in, every capability is
  * supported, and every entry the action declares is {@code reachable} on 8.1 and 9.0; on a
  * non-production server with write access the same setup admits every action (the control). A
@@ -89,6 +92,8 @@ class ChangeToolsProductionRefusalTest {
     private final ChangeAudit audit = new ChangeAudit(records, clock, "acme", UUID::randomUUID);
     private final FakeServerOperations operations = new FakeServerOperations();
     private final FakeTagAdministration tags = new FakeTagAdministration();
+    private final FakeRuntimeTransfer transfers = new FakeRuntimeTransfer();
+    private boolean areasOptedIn = true;
 
     /** The change actions of the wiring's catalog, named {@code tool/action}. */
     static Stream<Named<ActionSpec>> changeActions() {
@@ -115,6 +120,19 @@ class ChangeToolsProductionRefusalTest {
         assertRefused(spec, WRITE_OFF, ErrorCode.WRITE_DISABLED);
     }
 
+    /** The change actions that need an opt-in of their area; operating the server needs none. */
+    static Stream<Named<ActionSpec>> areaActions() {
+        return changeActions().filter(spec -> spec.getPayload().area() != ActionSpec.Area.OPERATION);
+    }
+
+    @ParameterizedTest
+    @MethodSource("areaActions")
+    void aGroupWithoutTheAreaOptInRefusesTheAction(ActionSpec spec) {
+        areasOptedIn = false;
+
+        assertRefused(spec, WRITE_ON, ErrorCode.NOT_CONFIGURED);
+    }
+
     /** The control: on a non-production server with write access the same setup admits it. */
     @ParameterizedTest
     @MethodSource("changeActions")
@@ -134,6 +152,7 @@ class ChangeToolsProductionRefusalTest {
         assertThat(refusal.error().code()).isEqualTo(code);
         assertThat(operations.calls).as("read or sent by operate_server").isEmpty();
         assertThat(tags.calls).as("read or sent by manage_tags").isEmpty();
+        assertThat(transfers.calls).as("read or sent by transfer_runtime_data").isEmpty();
         assertThat(records.records).singleElement().satisfies(record -> {
             assertThat(record.outcome()).isEqualTo(AuditOutcome.REFUSED);
             assertThat(record.capability()).isEqualTo(spec.tool());
@@ -155,6 +174,12 @@ class ChangeToolsProductionRefusalTest {
                 new ChangeLocks(), challenges, audit, tags).execute(
                     new TagAdministrationService.Request(node.value(), spec.action(),
                         fields(spec), REASON, Optional.empty(), Optional.empty()));
+            case RuntimeTransferService.TOOL -> new RuntimeTransferService(
+                new RuntimeReadGuard(new TargetResolver(List.copyOf(policies.keySet())),
+                    id -> Optional.of("jdoe"), (id, area) -> areasOptedIn, transfers,
+                    gate(spec)), guard, new ChangeLocks(), challenges, audit, transfers).execute(
+                    new RuntimeTransferService.Request(node.value(), spec.action(),
+                        fields(spec), REASON, Optional.empty(), Optional.empty()));
             default -> throw unknown(spec);
         };
     }
@@ -164,6 +189,7 @@ class ChangeToolsProductionRefusalTest {
         return switch (spec.tool()) {
             case ServerOperationService.TOOL -> operations;
             case TagAdministrationService.TOOL -> tags;
+            case RuntimeTransferService.TOOL -> transfers;
             default -> throw unknown(spec);
         };
     }
@@ -178,6 +204,11 @@ class ChangeToolsProductionRefusalTest {
                 "operate_server/deleteErrorProcesses" -> Map.of();
             case "manage_tags/setActiveTag" -> Map.of("user", "jdoe", "tag", "REL-2");
             case "manage_tags/removeActiveTag" -> Map.of("user", "jdoe");
+            case "transfer_runtime_data/export" -> Map.of("fileName", "move.zip",
+                "excludeModel", false, "conditions",
+                List.of(Map.of("column", "orderKey", "equals", "4711")));
+            case "transfer_runtime_data/resume", "transfer_runtime_data/deleteBlocked" ->
+                Map.of("operationId", "7f3a2c10-1111-2222-3333-444455556666");
             default -> throw unknown(spec);
         };
     }
@@ -192,15 +223,19 @@ class ChangeToolsProductionRefusalTest {
      * {@code spec} declares reachable on the pinned 8.1.
      */
     private ChangeGuard guard(GatewayFactory ports, ActionSpec spec) {
+        return new ChangeGuard(new TargetResolver(List.copyOf(policies.keySet())),
+            policies::get, (id, area) -> areasOptedIn, ports, gate(spec), audit);
+    }
+
+    /** Every capability supported and every entry of {@code spec} reachable on the pinned 8.1. */
+    private VersionGate gate(ActionSpec spec) {
         NodeVersions versions = new NodeVersions(clock, node -> VersionSetting.V8_1,
             node -> Duration.ofMinutes(10));
-        VersionGate gate = FakeVersionDetection.gateWithoutClients(versions,
+        return FakeVersionDetection.gateWithoutClients(versions,
             new FakeVersionDetection(versions), new CapabilityMatrix(List.of(),
                 Arrays.stream(Capability.values()).collect(Collectors.toMap(Function.identity(),
                     capability -> SupportState.SUPPORTED))),
             InterfaceCoverage.load(new StringReader(reachable(spec))));
-        return new ChangeGuard(new TargetResolver(List.copyOf(policies.keySet())),
-            policies::get, (id, area) -> true, ports, gate, audit);
     }
 
     /** A coverage list with every entry {@code spec} declares reachable by it on 8.1 and 9.0. */

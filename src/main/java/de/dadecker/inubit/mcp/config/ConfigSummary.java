@@ -63,6 +63,8 @@ import java.util.stream.Stream;
  * same way, each only once some group sets it; and (FR-045, research D-23) a
  * {@code Temporary log levels:} section with one line per open lease of the lease store, which is
  * only read.
+ * Feature 022 (research D-9): each group line is followed by {@code administration: <areas>}, or
+ * {@code administration: none}.
  * Groups and nodes are named with the profile's display names (FR-007). Values and URLs are never
  * printed.
  */
@@ -222,6 +224,9 @@ public final class ConfigSummary {
                     .append(ioLogRead ? optIn("ioLogRead", server.ioLogRead()) : "")
                     .append(nodeConfigRead ? optIn("nodeConfigRead", server.nodeConfigRead()) : "")
                     .append(logLevelWrite ? optIn("logLevelWrite", server.logLevelWrite()) : "")
+                    .append('\n')
+                    .append("  administration: ")
+                    .append(names(server.administration().enabledKeys()))
                     .append('\n');
             }
             out.append("  ").append(terms.render("{Node} ")).append(server.id()).append(": ")
@@ -463,6 +468,7 @@ public final class ConfigSummary {
             case IO_LOG_READ -> server.ioLogRead();
             case NODE_CONFIG_READ -> server.nodeConfigRead();
             case LOG_LEVEL_WRITE -> server.logLevelWrite();
+            case RUNTIME_TRANSFER -> server.administration().runtimeData();
             case MONITORING, PROCESS_DIAGNOSIS, LOG_DIAGNOSIS, INVENTORY, PARTNER_MANAGEMENT,
                 WORKSPACE_EXPORT, DEVELOPMENT_WRITE, DEPLOYMENT, E2E_TEST, PROCESS_CONTROL,
                 TRACE_LOG_READ, SERVER_SETTINGS, USER_DIRECTORY, MODEL_DETAILS,

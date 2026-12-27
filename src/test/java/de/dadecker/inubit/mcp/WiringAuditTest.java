@@ -24,6 +24,7 @@ import de.dadecker.inubit.mcp.config.ConfigLoader;
 import de.dadecker.inubit.mcp.config.ConfigLocation;
 import de.dadecker.inubit.mcp.config.ProfileConfig;
 import de.dadecker.inubit.mcp.config.StoreLocation;
+import de.dadecker.inubit.mcp.domain.model.BlockedProcess;
 import de.dadecker.inubit.mcp.domain.model.Capability;
 import de.dadecker.inubit.mcp.domain.model.ErrorCode;
 import de.dadecker.inubit.mcp.domain.model.InubitVersion;
@@ -56,6 +57,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -446,6 +448,23 @@ class WiringAuditTest {
             .withHeader("Authorization", matching("Basic .+")));
         assertThat(refused).isInstanceOfSatisfying(ToolErrorException.class, e ->
             assertThat(e.error().code()).isEqualTo(ErrorCode.UNSUPPORTED_VERSION));
+        assertThat(auditRecords()).as("audit records").isEmpty();
+    }
+
+    @Test
+    void theRunTimeTransferPortThroughTheProductionWiringRunsStartCli() throws IOException {
+        // feature 022 T071: the production 8.1 port set reads the blocked processes over
+        // StartCLI; the port audits nothing (the read is audited by its service, T072)
+        startEnvironmentServer();
+        String id = "11111111-2222-4333-8444-555555555501";
+        harness.cli.expect(Pattern.compile(Pattern.quote("process listBlocked " + id)))
+            .replying("admin-runtime-list-blocked");
+
+        List<BlockedProcess> blocked = wiring.gateways()
+            .runtimeTransfer(NodeId.parse("dev/node1")).listBlocked(id);
+
+        assertThat(blocked).extracting(BlockedProcess::processId)
+            .containsExactly("100000002", "100000001");
         assertThat(auditRecords()).as("audit records").isEmpty();
     }
 

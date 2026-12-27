@@ -207,6 +207,20 @@ users and configuration the archive holds.
 - This replaces what "Planning, 2026-11-12", "Spec review round 4" and "Spec review round 5" say
   about a validation or an import by this server.
 
+### Amendment IMC-69, 2026-12-27
+
+The live set LS-1 (T069, INUBIT 8.1.17, 2026-12-23) showed that `--excludeModel` does not keep all
+model data out of the archive of a run-time data export: it still held the workflows, tags and user
+data of the owner and of its user group, and configuration files. US5 AS12 let the preview say that
+such an archive holds no model data.
+
+- The owner decided (Question IMC-69, option A): the preview says what was seen. INUBIT is asked to
+  leave out model data, the archive can still hold workflows, tags, user and configuration data of
+  the whole user group, and it must be treated as confidential. The preview says what the archive can
+  hold and that it is confidential in every case, with and without `--excludeModel`. The sentence that
+  the target needs the matching diagrams and modules stays. US5 AS1 and AS12 are changed.
+- `--excludeModel` stays a stated choice of the caller.
+
 **Input**: User description: "I would like to add all missing methods of StartCLI and REST, both
 reading and writing, to the MCP."
 
@@ -530,9 +544,9 @@ Testable offline.
    run-time data is exported with a file name and a filter given as structured conditions on the
    user-defined Queue Manager columns (equals one value or is one of several values, all
    conditions joined), **Then** the preview names the conditions, the number of matching processes
-   (or says that INUBIT does not report it before the export) and whether model data is left out
-   (AS12), and says that every matching process is blocked on the source until it is resumed or
-   deleted, and what a lost answer means (AS13); after the confirmation the result names the
+   (or says that INUBIT does not report it before the export), whether INUBIT is asked to leave out
+   model data, and what the archive can hold (AS12), and says that every matching process is blocked
+   on the source until it is resumed or deleted, and what a lost answer means (AS13); after the confirmation the result names the
    archive's path on the INUBIT host, the host and the operation id.
 2. **Given** a production source without the production opt-in, **When** the export is requested,
    **Then** it is refused as every change is (FR-014).
@@ -559,9 +573,12 @@ Testable offline.
 11. **Given** an export without a condition, **When** it is requested, **Then** it is refused before
     any call to INUBIT, with the reason that it would block every process of the server.
 12. **Given** an export request, **When** it does not say whether model data (the diagrams and
-    modules of the processes) goes into the archive, **Then** it is refused as incomplete; if model
-    data is left out (`--excludeModel`), the preview says that the archive holds none and that the
-    target must already have the matching diagrams and modules.
+    modules of the processes) goes into the archive, **Then** it is refused as incomplete. When it
+    says so, the preview says, with and without model data, that the archive can hold workflows, tags,
+    user and configuration data of the whole user group and must be treated as confidential. If model
+    data is to be left out (`--excludeModel`), the preview also says that INUBIT is asked to leave it
+    out, that the archive can hold the data named above all the same, and that the target must already
+    have the matching diagrams and modules.
 13. **Given** a confirmed run-time data export whose answer was lost or holds no readable operation
     id, **When** the call ends, **Then** the result says that the outcome and the operation id are
     unknown, that processes may be blocked on this server, that the archive may be missing or

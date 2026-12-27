@@ -74,6 +74,12 @@ public enum Capability {
      */
     TAG_ADMINISTRATION(Kind.WRITE, Set.of(Channel.CLI)),
     /**
+     * {@code transfer_runtime_data}: the run-time data export, the blocked processes and their
+     * resume and deletion over StartCLI (feature 022, US5, research D-4). A change capability,
+     * since the export blocks processes; listing them is a read of it.
+     */
+    RUNTIME_TRANSFER(Kind.WRITE, Set.of(Channel.CLI)),
+    /**
      * The management check of {@code get_inventory_item} and {@code read_model_details}: which
      * system diagrams manage a module, over REST (feature 026, research D-2).
      */
@@ -151,6 +157,7 @@ public enum Capability {
             case LOG_LEVEL_WRITE -> "changing temporary log levels";
             case SERVER_OPERATION -> "operating the server";
             case TAG_ADMINISTRATION -> "managing tags";
+            case RUNTIME_TRANSFER -> "transferring run-time data";
             case MODULE_MANAGEMENT -> "checking module management";
         };
     }

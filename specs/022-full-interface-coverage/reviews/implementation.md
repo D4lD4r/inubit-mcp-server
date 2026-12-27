@@ -165,3 +165,34 @@ later checkpoints and SC-007/SC-009:
   T038a (docs, CHANGELOG, PR). T026 was started and stopped before any change.
 - Outside this branch: the profile's stage `kon` has the placeholder pin `<fingerprint>`, which
   makes the profile unloadable until the real pin is set.
+
+## T074 – delivery of US5 (2026-12-27)
+
+- `transfer_runtime_data` is supported on INUBIT 8.1: the rows of `process listBlocked`, `export`
+  (with `--filterExpression` and `--excludeModel`), `resume` and `deleteBlocked` are reachable;
+  9.0 waits (`9.0-followup`). `process validateExport` and `process import` are excluded on both
+  lines (IMC-64).
+- Export without `--excludeModel` was not recorded as a command of its own; it sends the recorded
+  `export` and `--filterExpression` forms without the option.
+- The `in (...)` form and several conditions joined with `AND` follow the vendor grammar (research
+  D-5); LS-1 did not record them.
+- New contract test observed failing first: 3 of 7 (rows, exclusions, gate); the 4 replays of the
+  recordings passed before the flip.
+- Targeted tests afterwards: 1643 run, 0 failures, 5 skipped. No server was contacted.
+
+## Fixes after verification round 1 of mandate A (2026-12-27)
+
+Findings: `verification-IMC-3-r1.md`. Independent review of the fixes, round 1: APPROVED, 3 minor.
+
+- Finding 1 (Windows): `RuntimeTransferSecretLeakTest` reads the command from the StartCLI arguments
+  (2fa0ea48). With a joined command line, simulated on macOS, the old version failed in the same four
+  tests as the CI; no Windows run was made.
+- Finding 2 (FR-023): `ChangeGuard` has a second form of `admit` that records a refusal on the audit of
+  the caller, so a refused `export`, `resume` or `deleteBlocked` keeps its inputs, reason and client
+  (8fdfa2b1). `operate_server` and `manage_tags` still use the first form and behave as before.
+- Finding 3 (minor): the message of an `UNKNOWN` change names only the command, not the filter
+  (17bacca8).
+- Two of the three minors of the review (a test comment, an import order) are fixed. Open: the audited
+  `reason` is cut but not masked. A password typed there before any credentials were read reaches the
+  audit file in clear text; this holds for every change tool and is a candidate for a separate fix.
+- Findings 4 and 5 (minor, documents) are open; both files are outside the touch set.

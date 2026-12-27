@@ -3,6 +3,7 @@ package de.dadecker.inubit.mcp.mcp;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.dadecker.inubit.mcp.mcp.tools.OperateServerTool;
+import de.dadecker.inubit.mcp.mcp.tools.TransferRuntimeDataTool;
 import org.junit.jupiter.api.Test;
 
 /** T023: read-only tools that are not idempotent (export_artifacts records a history entry). */
@@ -62,6 +63,19 @@ class ToolHintsTest {
         assertThat(hints.destructive()).isTrue();
         assertThat(hints.idempotent()).isFalse();
         assertThat(hints.openWorld()).isTrue();
+    }
+
+    /** Feature 022 (T073): transfer_runtime_data is a change tool although one action reads. */
+    @Test
+    void transferRunTimeDataIsDestructiveNotIdempotentAndOpenWorld() {
+        ToolHints hints = new TransferRuntimeDataTool(request -> {
+            throw new AssertionError("not called");
+        }, (node, operationId, offset, limit, mcpClient) -> {
+            throw new AssertionError("not called");
+        }).annotations();
+
+        assertThat(hints).isEqualTo(
+            ToolHints.destructive("Transfer run-time data of an INUBIT {node}"));
     }
 
     /** Feature 019 (research D-10): record_knowledge writes local notes only, no INUBIT. */

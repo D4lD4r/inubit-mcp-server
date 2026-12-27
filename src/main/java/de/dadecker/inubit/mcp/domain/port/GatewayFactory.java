@@ -162,6 +162,14 @@ public interface GatewayFactory {
     }
 
     /**
+     * The run-time transfer port of {@code server} (feature 022, US5); the default asks the
+     * gateway, whose default throws {@code UNSUPPORTED_VERSION}.
+     */
+    default RuntimeTransferPort runtimeTransfer(NodeId server) {
+        return forServer(server).runtimeTransfer();
+    }
+
+    /**
      * The cluster-node port of {@code server} (feature 024); the default asks the gateway, whose
      * default throws {@code CLI_UNAVAILABLE}.
      */

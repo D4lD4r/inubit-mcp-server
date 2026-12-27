@@ -1,0 +1,8 @@
+JAVA_HOME is set
+Password: 
+SECURITY WARNING: Hostname verification is disabled. Your connection might not be secured!
+Runtime data export was successful! The export file is located at
+cluster: aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeee01
+node: inubit-dev-1
+file path: /opt/inubit/server/process_engine/../ibis_root/ibis_data/backup/l22a.zip
+Operation ID is: 11111111-2222-4333-8444-555555555502

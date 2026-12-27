@@ -14,6 +14,7 @@ import de.dadecker.inubit.mcp.adapter.TestNodeConfig;
 import de.dadecker.inubit.mcp.adapter.rest.TestCertificates;
 import de.dadecker.inubit.mcp.adapter.soap.SoapE2eClient;
 import de.dadecker.inubit.mcp.domain.model.AuditRecord;
+import de.dadecker.inubit.mcp.domain.model.BlockedProcess;
 import de.dadecker.inubit.mcp.domain.model.Capability;
 import de.dadecker.inubit.mcp.domain.model.CapabilityMatrix;
 import de.dadecker.inubit.mcp.domain.model.DeploymentPreview;
@@ -57,6 +58,7 @@ import java.util.OptionalLong;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -72,7 +74,8 @@ import org.junit.jupiter.params.provider.EnumSource;
  * handed to the lock carries the admitted node, version and the tool's write capability.
  *
  * <p>Feature 022 T065 (research D-17) adds the change tools {@code operate_server} and
- * {@code manage_tags}; each later change tool adds itself here.
+ * {@code manage_tags}, T073 {@code transfer_runtime_data}; each later change tool adds itself
+ * here.
  */
 @Timeout(value = 60, unit = TimeUnit.SECONDS)
 class WriteRaceToolsTest extends DeployExecution {
@@ -83,9 +86,9 @@ class WriteRaceToolsTest extends DeployExecution {
     private static final NodeId DEV = ImportHarness.DEV;
     private static final String PID = "110190387";
     /**
-     * The coverage rows of the {@code operate_server} and {@code manage_tags} calls, reachable on
-     * 8.1 only in this test; the production list keeps them {@code planned} until the live checks
-     * T054/T055.
+     * The coverage rows of the {@code operate_server}, {@code manage_tags} and
+     * {@code transfer_runtime_data} calls, reachable on 8.1 only in this test; the production list
+     * keeps them {@code planned}.
      */
     private static final String CHANGE_COVERAGE = """
         # delivered-stories:
@@ -94,6 +97,8 @@ class WriteRaceToolsTest extends DeployExecution {
         CLI\tmaintenance -eq true|false\tWRITE\tA\tUS4\treachable:operate_server/setMaintenance\tplanned\t-
         CLI\ttag --tagUser\tWRITE\tE\t-\treachable:tag_artifacts/default\treachable:tag_artifacts/default\t-
         CLI\ttag --tagSetActive\tWRITE\tE\tUS4\treachable:manage_tags/setActiveTag\tplanned\t-
+        CLI\tprocess listBlocked\tREAD\tD\tUS5\treachable:transfer_runtime_data/listBlocked\tplanned\t-
+        CLI\tprocess resume\tWRITE\tD\tUS5\treachable:transfer_runtime_data/resume\tplanned\t-
         """;
     private static WireMockServer wireMock;
 
@@ -107,7 +112,8 @@ class WriteRaceToolsTest extends DeployExecution {
         RESTART_PROCESS(Capability.PROCESS_CONTROL),
         KILL_PROCESS(Capability.PROCESS_CONTROL),
         OPERATE_SERVER(Capability.SERVER_OPERATION),
-        MANAGE_TAGS(Capability.TAG_ADMINISTRATION);
+        MANAGE_TAGS(Capability.TAG_ADMINISTRATION),
+        TRANSFER_RUNTIME_DATA(Capability.RUNTIME_TRANSFER);
 
         final Capability capability;
 
@@ -147,6 +153,7 @@ class WriteRaceToolsTest extends DeployExecution {
             case KILL_PROCESS -> processControl(ProcessAction.KILL);
             case OPERATE_SERVER -> operateServer();
             case MANAGE_TAGS -> manageTags();
+            case TRANSFER_RUNTIME_DATA -> transferRuntimeData();
         };
 
         assertThat(race.answer()).contains(REFUSAL.formatted(race.node()));
@@ -357,6 +364,38 @@ class WriteRaceToolsTest extends DeployExecution {
             "switch to the next release", Optional.empty(), Optional.empty())));
 
         return new Race(DEV, answer, server.changes().size(), lock.permits());
+    }
+
+    private Race transferRuntimeData() {
+        MutableClock clock = new MutableClock(Instant.parse("2026-11-18T08:00:00Z"));
+        NodeVersions versions = new NodeVersions(clock, node -> VersionSetting.AUTO,
+            node -> Duration.ofMinutes(10));
+        RecordingWriteLock lock = new RecordingWriteLock(versions);
+        lock.changeBefore(1, () -> versions.detected(DEV, V9_0_7));
+        FakeRuntimeTransfer server = new FakeRuntimeTransfer();
+        server.lock = lock;
+        String id = "7f3a2c10-1111-2222-3333-444455556666";
+        server.blocked.put(id, List.of(BlockedProcess.of(PID)));
+        List<AuditRecord> audit = new CopyOnWriteArrayList<>();
+        ChangeAudit changes = new ChangeAudit(audit::add, clock, "acme", UUID::randomUUID);
+        ChangeGuard guard = changeGuard(versions, Capability.RUNTIME_TRANSFER, server, changes);
+        // the reads of a change go through the port; the read guard serves listBlocked only
+        RuntimeReadGuard reads = new RuntimeReadGuard(new TargetResolver(List.of(DEV)),
+            node -> Optional.of("jdoe"), (node, area) -> true, server, gateWithoutClients(versions,
+                new FakeVersionDetection(versions), CapabilityMatrix.production()));
+        RuntimeTransferService service = new RuntimeTransferService(reads, guard,
+            new ChangeLocks(), new ChangeChallenges(new WriteChallengeRegistry(clock)), changes,
+            server);
+        Function<Optional<String>, RuntimeTransferService.Response> resume = code ->
+            service.execute(new RuntimeTransferService.Request("dev/node1", "resume",
+                Map.of("operationId", id), "migration", code, Optional.empty()));
+        String code = ((RuntimeTransferService.Response.Preview) resume.apply(Optional.empty()))
+            .preview().confirmation().orElseThrow().code();
+
+        String answer = answer(() -> resume.apply(Optional.of(code)));
+
+        long writes = server.calls.stream().filter(call -> call.startsWith("resume ")).count();
+        return new Race(DEV, answer, writes, lock.permits());
     }
 
     // --- run_e2e_test (SOAP)-------------------------------------------------------------------

@@ -7,6 +7,7 @@ import de.dadecker.inubit.mcp.adapter.TestNodeConfig;
 import de.dadecker.inubit.mcp.config.EffectiveNodeConfig;
 import de.dadecker.inubit.mcp.domain.model.CapabilityMatrix;
 import de.dadecker.inubit.mcp.domain.model.ErrorCode;
+import de.dadecker.inubit.mcp.domain.model.NotConnectedException;
 import de.dadecker.inubit.mcp.domain.model.ToolErrorException;
 import de.dadecker.inubit.mcp.domain.model.VersionSetting;
 import de.dadecker.inubit.mcp.testing.TestSecrets;
@@ -95,7 +96,7 @@ class CliConcurrencyLimiterTest {
 
         CliConcurrencyLimiter.Permit third = limiter.acquire(server);
         assertThatThrownBy(() -> limiter.acquire(server))
-            .isInstanceOfSatisfying(ToolErrorException.class,
+            .isInstanceOfSatisfying(NotConnectedException.class,
                 e -> assertThat(e.error().code()).isEqualTo(ErrorCode.TIMEOUT));
         second.close();
         third.close();
@@ -264,7 +265,7 @@ class CliConcurrencyLimiterTest {
         Thread.currentThread().interrupt();
         try {
             assertThatThrownBy(() -> limiter.acquireForHelper(server, BOUND))
-                .isInstanceOfSatisfying(ToolErrorException.class,
+                .isInstanceOfSatisfying(NotConnectedException.class,
                     e -> assertThat(e.error().code()).isEqualTo(ErrorCode.TIMEOUT));
             assertThat(Thread.currentThread().isInterrupted()).isTrue();
         } finally {
@@ -281,7 +282,7 @@ class CliConcurrencyLimiterTest {
         Thread.currentThread().interrupt();
         try {
             assertThatThrownBy(() -> limiter.acquire(server))
-                .isInstanceOfSatisfying(ToolErrorException.class,
+                .isInstanceOfSatisfying(NotConnectedException.class,
                     e -> assertThat(e.error().code()).isEqualTo(ErrorCode.TIMEOUT));
             assertThat(Thread.currentThread().isInterrupted()).isTrue();
         } finally {

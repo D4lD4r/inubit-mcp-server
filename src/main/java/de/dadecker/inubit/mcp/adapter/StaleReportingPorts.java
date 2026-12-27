@@ -1,10 +1,13 @@
 package de.dadecker.inubit.mcp.adapter;
 
+import de.dadecker.inubit.mcp.domain.model.BlockedProcess;
 import de.dadecker.inubit.mcp.domain.model.CliSettingsSnapshot;
 import de.dadecker.inubit.mcp.domain.model.ConfigurationView;
 import de.dadecker.inubit.mcp.domain.model.EntryPart;
 import de.dadecker.inubit.mcp.domain.model.ErrorCode;
+import de.dadecker.inubit.mcp.domain.model.ExportFilter;
 import de.dadecker.inubit.mcp.domain.model.ImportOutcome;
+import de.dadecker.inubit.mcp.domain.model.InubitRefusal;
 import de.dadecker.inubit.mcp.domain.model.InubitVersion;
 import de.dadecker.inubit.mcp.domain.model.InventoryItem;
 import de.dadecker.inubit.mcp.domain.model.LibraryEntry;
@@ -22,6 +25,7 @@ import de.dadecker.inubit.mcp.domain.model.ProcessRows;
 import de.dadecker.inubit.mcp.domain.model.QueueEntries;
 import de.dadecker.inubit.mcp.domain.model.QueueEntryRef;
 import de.dadecker.inubit.mcp.domain.model.RawEntryContent;
+import de.dadecker.inubit.mcp.domain.model.RuntimeExport;
 import de.dadecker.inubit.mcp.domain.model.ServerLogKind;
 import de.dadecker.inubit.mcp.domain.model.SystemInfo;
 import de.dadecker.inubit.mcp.domain.model.ToolErrorException;
@@ -51,6 +55,7 @@ import de.dadecker.inubit.mcp.domain.port.PartnerManagementPort;
 import de.dadecker.inubit.mcp.domain.port.ProcessControlPort;
 import de.dadecker.inubit.mcp.domain.port.ProcessQueryPort;
 import de.dadecker.inubit.mcp.domain.port.QueueEntryContentPort;
+import de.dadecker.inubit.mcp.domain.port.RuntimeTransferPort;
 import de.dadecker.inubit.mcp.domain.port.ServerLogPort;
 import de.dadecker.inubit.mcp.domain.port.ServerOperationPort;
 import de.dadecker.inubit.mcp.domain.port.ServerSettingsPort;
@@ -101,14 +106,21 @@ final class StaleReportingPorts {
             new ClusterNodeList(ports.clusterNodes()), new IoLog(ports.ioLog()),
             new NodeConfig(ports.nodeConfig()), new LogLevel(ports.logLevel()),
             new ServerOperation(ports.serverOperation()),
-            new TagAdministration(ports.tagAdministration()));
+            new TagAdministration(ports.tagAdministration()),
+            new RuntimeTransfer(ports.runtimeTransfer()));
+    }
+
+    /** An answer the adapter could not read; a recorded refusal by INUBIT was read. */
+    private static boolean unreadable(ToolErrorException failure) {
+        return failure.error().code() == ErrorCode.UNEXPECTED_RESPONSE
+            && !(failure instanceof InubitRefusal);
     }
 
     private <T> T call(Supplier<T> call) {
         try {
             return call.get();
         } catch (ToolErrorException e) {
-            if (e.error().code() == ErrorCode.UNEXPECTED_RESPONSE) {
+            if (unreadable(e)) {
                 observer.stale(node);
             }
             throw e;
@@ -123,7 +135,7 @@ final class StaleReportingPorts {
         try {
             return call.get();
         } catch (ToolErrorException e) {
-            if (e.error().code() == ErrorCode.UNEXPECTED_RESPONSE) {
+            if (unreadable(e)) {
                 observer.staleAfterWrite(node, permit);
             }
             throw e;
@@ -613,6 +625,36 @@ final class StaleReportingPorts {
         @Override
         public void removeActiveTag(String user, WritePermit permit) {
             runWrite(permit, () -> delegate.removeActiveTag(user, permit));
+        }
+    }
+
+    final class RuntimeTransfer implements RuntimeTransferPort {
+        private final RuntimeTransferPort delegate;
+
+        RuntimeTransfer(RuntimeTransferPort delegate) {
+            this.delegate = Objects.requireNonNull(delegate, "delegate");
+        }
+
+        @Override
+        public RuntimeExport export(String fileName, boolean excludeModel, ExportFilter filter,
+            WritePermit permit) {
+            return write(permit,
+                () -> delegate.export(fileName, excludeModel, filter, permit));
+        }
+
+        @Override
+        public List<BlockedProcess> listBlocked(String operationId) {
+            return call(() -> delegate.listBlocked(operationId));
+        }
+
+        @Override
+        public String resume(String operationId, WritePermit permit) {
+            return write(permit, () -> delegate.resume(operationId, permit));
+        }
+
+        @Override
+        public String deleteBlocked(String operationId, WritePermit permit) {
+            return write(permit, () -> delegate.deleteBlocked(operationId, permit));
         }
     }
 }

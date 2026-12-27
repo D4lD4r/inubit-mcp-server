@@ -225,8 +225,10 @@ class NodeToolsDocsTest {
         assertThat(block(TEXT_BLOCK, check, "nodeStatusRead: enabled (unsupported)")).isEqualTo(
             "Group test: archives: allowed, nodeStatusRead: enabled (unsupported),"
                 + " logLevelWrite: enabled (unsupported)\n"
+                + "  administration: none\n"
                 + "Group prod (production): archives: refused (no archives.productionOptIn),"
-                + " nodeStatusRead: off, logLevelWrite: off\n");
+                + " nodeStatusRead: off, logLevelWrite: off\n"
+                + "  administration: none\n");
         assertThat(folded(check)).contains(
             "`queueEntryRead`, `serverLogRead`, `nodeStatusRead`, `ioLogRead`, `nodeConfigRead`,"
                 + " `logLevelWrite`",
@@ -520,7 +522,7 @@ class NodeToolsDocsTest {
         throws IOException {
         String tools = tools();
 
-        assertThat(tools).contains("All thirty-two tools",
+        assertThat(tools).contains("All thirty-three tools",
             "the five node tools of feature 024 [their delta](../specs/"
                 + "024-unsupported-node-tools/contracts/mcp-tools-delta.md)",
             "| [`list_cluster_nodes`](#list_cluster_nodes) |", "| [`read_io_log`](#read_io_log) |",

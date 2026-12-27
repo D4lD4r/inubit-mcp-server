@@ -768,7 +768,7 @@ class ConfigLoaderTest {
                 null, null, null, null, null, null, null, null, null, null, null, null, null);
             GroupConfig stage = new GroupConfig("dev", false, List.of(entry), null, null, null,
                 null, null, null, null, null, null, null, null, null, null, null, null, null,
-                null);
+                null, null);
 
             assertThatThrownBy(() -> EffectiveNodeConfig.resolve(Defaults.EMPTY, stage, entry,
                 "INUBIT_ACME", SecretPlan.resolve(CredentialsConfig.EMPTY, "INUBIT_ACME", stage,
@@ -786,7 +786,7 @@ class ConfigLoaderTest {
                 null, null, null, null, null, null, null, null, null, null, null, null, null);
             GroupConfig stage = new GroupConfig("dev", false, List.of(entry), null, null, null,
                 null, null, null, null, null, null, null, null, null, null, null, null, null,
-                null);
+                null, null);
 
             assertThatThrownBy(() -> EffectiveNodeConfig.resolve(Defaults.EMPTY, stage, entry,
                 "INUBIT_ACME", SecretPlan.resolve(CredentialsConfig.EMPTY, "INUBIT_ACME", stage,
@@ -2111,6 +2111,69 @@ class ConfigLoaderTest {
                 assertThat(g.tls().marksStage()).isFalse();
                 assertThat(g.nodes()).allSatisfy(n -> assertThat(n.tls().pinPerServer()).isEmpty());
             });
+        }
+    }
+
+    /** Feature 022 (T067, research D-9): the group's {@code administration} opt-ins. */
+    @Nested
+    class Administration {
+
+        private static String onGroup(String administration) {
+            return MINIMAL.replace("    nodes:", "    administration:" + administration
+                + "    nodes:");
+        }
+
+        private AdministrationConfig administrationOf(String yaml) {
+            return loader().parse(yaml, home.resolve("a.yaml")).config().groups().get(0)
+                .administration();
+        }
+
+        @Test
+        void theOptInsAreReadPerGroup() {
+            assertThat(administrationOf(onGroup("\n      objects: true\n      users: true\n")))
+                .isEqualTo(new AdministrationConfig(true, false, false, true, false));
+            assertThat(administrationOf(onGroup("\n      libraries: true\n"
+                + "      settings: true\n      runtimeData: true\n")))
+                .isEqualTo(new AdministrationConfig(false, true, true, false, true));
+        }
+
+        @Test
+        void everyAreaIsOffByDefault() {
+            for (String yaml : List.of(MINIMAL, onGroup("\n"), onGroup("\n      objects:\n"))) {
+                assertThat(administrationOf(yaml)).as(yaml)
+                    .isEqualTo(Defaults.BUILTIN_ADMINISTRATION);
+            }
+            assertThat(Defaults.BUILTIN_ADMINISTRATION.enabledKeys()).isEmpty();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"objects", "libraries", "settings", "users", "runtimeData"})
+        void aNonBooleanValueIsRejectedWithoutTheValue(String key) {
+            for (String value : List.of("yes", "1", "0", "\"true\"", "[true]",
+                TestSecrets.CONFIGURED_PASSWORD)) {
+                assertThatThrownBy(() -> administrationOf(
+                    onGroup("\n      " + key + ": " + value + "\n")))
+                    .as(value)
+                    .isInstanceOf(ConfigException.class)
+                    .hasMessage("Invalid value at groups[0].administration." + key + " in "
+                        + home.resolve("a.yaml") + ": expected true or false")
+                    .satisfies(e -> TestSecrets.assertNoLeak(e.getMessage()));
+            }
+        }
+
+        @Test
+        void anotherKeyBelowAdministrationIsAnUnknownKey() {
+            assertThatThrownBy(() -> administrationOf(onGroup("\n      license: true\n")))
+                .isInstanceOf(ConfigException.class)
+                .hasMessageContaining("Unknown key 'license' at groups[0].administration");
+        }
+
+        @Test
+        void administrationOnANodeIsAnUnknownKey() {
+            assertThatThrownBy(() -> administrationOf(MINIMAL
+                + "        administration:\n          objects: true\n"))
+                .isInstanceOf(ConfigException.class)
+                .hasMessageContaining("Unknown key 'administration' at groups[0].nodes[0]");
         }
     }
 }

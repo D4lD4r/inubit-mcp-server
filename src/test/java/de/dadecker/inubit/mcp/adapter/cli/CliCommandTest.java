@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.dadecker.inubit.mcp.adapter.cli.WindowsCommandLine.Built;
 import de.dadecker.inubit.mcp.config.CliPaths;
 import de.dadecker.inubit.mcp.domain.model.ErrorCode;
+import de.dadecker.inubit.mcp.domain.model.ExportCondition;
+import de.dadecker.inubit.mcp.domain.model.ExportFilter;
 import de.dadecker.inubit.mcp.domain.model.ToolErrorException;
 import de.dadecker.inubit.mcp.domain.model.TraceLevel;
 import de.dadecker.inubit.mcp.domain.model.node.LoggerName;
@@ -15,10 +17,12 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /** T022: allow-listed command tokens and the R-11 quoting rule for {@code --execCommand}. */
@@ -845,5 +849,100 @@ class CliCommandTest {
         assertInvalidInput(() -> CliCommand.command("tag").emptyQuoted(option));
         assertInvalidInput(() -> CliCommand.command("tag").repositoryPath(option, "/Root/jdoe"));
         assertInvalidInput(() -> CliCommand.command("tag").quotedList(option, List.of("W")));
+    }
+
+    // --- feature 022 (T070, research D-4, D-5): the run-time data forms ------------------------
+
+    private static final String OPERATION_ID = "11111111-2222-4333-8444-555555555501";
+
+    private static ExportFilter filter() {
+        return new ExportFilter(List.of(
+            new ExportCondition("orderKey", Optional.of("A1"), Optional.empty()),
+            new ExportCondition("region", Optional.empty(),
+                Optional.of(List.of("north", "south")))));
+    }
+
+    @Test
+    void theRuntimeDataExportSendsTheFileNameAndTheQuotedFilter() {
+        assertThat(CliCommand.processExport("orders-1.zip", false, filter()).commandLine())
+            .isEqualTo("process export orders-1.zip --filterExpression"
+                + " 'orderKey=A1 AND region in (north, south)'");
+        assertThat(CliCommand.processExport("orders-1.zip", true, filter()).commandLine())
+            .isEqualTo("process export orders-1.zip --excludeModel --filterExpression"
+                + " 'orderKey=A1 AND region in (north, south)'");
+        assertThat(CliCommand.processExport("orders-1.zip", true, filter()).name())
+            .isEqualTo("process");
+    }
+
+    @Test
+    void onWindowsTheFilterReachesStartCliUnchangedAsOneArgument() {
+        assertThat(windowsCall(CliCommand.processExport("orders.zip", false, filter())))
+            .isEqualTo("\"\"C:\\inubit\\bin\\startcli.bat\" \"--execCommand\""
+                + " \"process export orders.zip --filterExpression"
+                + " 'orderKey=A1 AND region in (north, south)'\"\"");
+    }
+
+    @Test
+    void theRuntimeDataExportCannotBeBuiltWithoutAFilter() {
+        assertInvalidInput(() -> CliCommand.processExport("orders.zip", true, null));
+        assertInvalidInput(() -> CliCommand.command("process").build());
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "orders", "orders.ZIP", ".zip", ".orders.zip", "-orders.zip",
+        "/tmp/orders.zip", "backup/orders.zip", "..\\orders.zip", "my orders.zip", "a'b.zip",
+        "orders.zip --excludeModel", "orders.zip\n"})
+    void theExportFileNameIsABareZipName(String fileName) {
+        assertInvalidInput(() -> CliCommand.processExport(fileName, false, filter()));
+    }
+
+    @Test
+    void theExportFileNameHasAtMost104Characters() {
+        String longest = "a".repeat(100) + ".zip";
+
+        assertThat(CliCommand.processExport(longest, false, filter()).commandLine())
+            .contains(longest);
+        assertInvalidInput(() -> CliCommand.processExport("a" + longest, false, filter()));
+    }
+
+    @Test
+    void theBlockedProcessFormsTakeTheOperationIdBare() {
+        assertThat(CliCommand.processListBlocked(OPERATION_ID).commandLine())
+            .isEqualTo("process listBlocked " + OPERATION_ID);
+        assertThat(CliCommand.processResume(OPERATION_ID).commandLine())
+            .isEqualTo("process resume " + OPERATION_ID);
+        assertThat(CliCommand.processDeleteBlocked(OPERATION_ID).commandLine())
+            .isEqualTo("process deleteBlocked " + OPERATION_ID);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "110190387", "--all", "11111111-2222-4333-8444-55555555550",
+        "11111111-2222-4333-8444-5555555555011", "g1111111-2222-4333-8444-555555555501",
+        "11111111-2222-4333-8444-555555555501 x", "11111111-2222-4333-8444-555555555501\n"})
+    void theBlockedProcessFormsTakeAUuidOnly(String operationId) {
+        assertInvalidInput(() -> CliCommand.processListBlocked(operationId));
+        assertInvalidInput(() -> CliCommand.processResume(operationId));
+        assertInvalidInput(() -> CliCommand.processDeleteBlocked(operationId));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"import", "validateExport", "--filterProcessIds", "inFile",
+        "--filterExpression", "export", "export --excludeModel", "export --filterExpression",
+        "listBlocked", "resume", "deleteBlocked"})
+    void theProcessCommandIsNeverBuiltOptionByOption(String option) {
+        assertInvalidInput(() -> CliCommand.command("process").flag(option));
+        assertInvalidInput(() -> CliCommand.command("process").quoted(option, "orders.zip"));
+        assertInvalidInput(() -> CliCommand.command("process").emptyQuoted(option));
+        assertInvalidInput(() -> CliCommand.command("process")
+            .quotedList(option, List.of("orders.zip")));
+    }
+
+    @Test
+    void processImportAndValidateExportAreRefused() {
+        assertInvalidInput(() -> CliCommand.command("process import"));
+        assertInvalidInput(() -> CliCommand.command("process validateExport"));
+        assertInvalidInput(() -> CliCommand.command("process").processId("110190387"));
     }
 }

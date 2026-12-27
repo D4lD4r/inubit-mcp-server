@@ -1114,7 +1114,7 @@ IMC-64).
 and the host; the blocked processes of an operation id are listed, resumed and deleted; every change
 needs the confirmation (US5 AS1, AS2, AS5–AS13).
 
-- [ ] T067 [US5] `administration` configuration (D-9, `contracts/configuration-delta.md`):
+- [X] T067 [US5] `administration` configuration (D-9, `contracts/configuration-delta.md`):
   - `config/AdministrationConfig.java` with the five areas, on `config/GroupConfig.java` only;
     `config/Defaults.java`, strict booleans in `config/ConfigLoader.java`, warnings and errors in
     `config/ConfigValidator.java`, the line in `config/ConfigSummary.java`;
@@ -1125,7 +1125,7 @@ needs the confirmation (US5 AS1, AS2, AS5–AS13).
     the delivered ones.
   - Failing tests first: `ConfigLoaderTest`, `ConfigValidatorTest`, `EffectiveNodeConfigTest`,
     `ConfigSummaryTest`, `ListNodesToolTest` (a node-level key is an error; `"yes"` is an error).
-- [ ] T068 [US5] Unknown outcome (D-29; edge case "gets no answer in time", FR-023, FR-024):
+- [X] T068 [US5] Unknown outcome (D-29; edge case "gets no answer in time", FR-023, FR-024):
   - `UNKNOWN` in `domain/model/ChangeOutcome.java` and `domain/model/AuditOutcome.java`;
     `ChangeAudit.Call.unknown(text)` closes a `PENDING` record;
   - `domain/model/InubitRefusal.java`: a recorded refusal by INUBIT, a `ToolErrorException` of its own type (D-29);
@@ -1141,9 +1141,9 @@ needs the confirmation (US5 AS1, AS2, AS5–AS13).
     `withNode` and `withWarnings`), `ChangeAuditTest`,
     `ChangeRecordsTest` (data-model.md `ChangeResult.outcome`), `InterfaceCoverageTest`,
     `InubitHttpClientTest` (refused connection against timeout after sending).
-- [ ] T069 [LIVE-W] [OWNER] [US5] Live set LS-1 (`live-checks.md`): L-9, L-10, L-22, L-23. Neutralize
+- [X] T069 [LIVE-W] [OWNER] [US5] Live set LS-1 (`live-checks.md`): L-9, L-10, L-22, L-23. Neutralize
   into `src/test/resources/fixtures/v8_1/cli/admin-runtime-*`; write the answers into `research.md`.
-- [ ] T070 [US5] Export filter and `process` forms (D-4, D-5, FR-020) [BLOCKED: T069]:
+- [X] T070 [US5] Export filter and `process` forms (D-4, D-5, FR-020) [BLOCKED: T069]:
   - `domain/model/ExportCondition.java` and `ExportFilter.java` per data-model.md
     `ExportCondition.column`, `ExportCondition.equals`, `ExportCondition.in` and
     `ExportFilter.conditions`; `render()` gives `c=v AND c in (a, b)`;
@@ -1152,7 +1152,7 @@ needs the confirmation (US5 AS1, AS2, AS5–AS13).
     cannot be built; `import`, `validateExport`, `--filterProcessIds` and `inFile` are never admitted.
   - Failing tests first: `ExportFilterTest` (each rejected character, limits, rendering),
     `CliCommandTest` (also `process import` and `process validateExport` → refused).
-- [ ] T071 [US5] Adapter and port:
+- [X] T071 [US5] Adapter and port:
   - `adapter/cli/admin/CliRuntimeTransferRunner.java` (export bounded by
     `cliExportTimeout`) with `RuntimeExportAnswerParser` and `BlockedListParser` per data-model.md
     `RuntimeExport.operationId` and `RuntimeExport.archivePath`; an export answer
@@ -1162,20 +1162,25 @@ needs the confirmation (US5 AS1, AS2, AS5–AS13).
     `RUNTIME_TRANSFER`.
   - Failing tests first: parser and runner tests on the T069 fixtures, `CapabilityMatrixTest`; leak
     check.
-- [ ] T072 [US5] Reads: `application/RuntimeReadGuard.java` and the read half of
+- [X] T072 [US5] Reads: `application/RuntimeReadGuard.java` and the read half of
   `application/RuntimeTransferService.java`:
   - `listBlocked` needs the `runtimeData` opt-in, not the write enablement, and is audited (FR-016a); it
     takes the id of an export or of an import run by hand (AS5);
   - an unknown id or an empty list gives "this server reports no blocked processes for that id"
     (AS10).
+  - Test double of the port for T072 and T072a: `application/FakeRuntimeTransfer.java`.
   - Failing tests first: `RuntimeReadGuardTest`, `RuntimeTransferReadTest` (AS5, AS10; without
     the opt-in refused; without write enablement allowed).
-- [ ] T072a [US5] Changes: the change half of `application/RuntimeTransferService.java`, through
+- [X] T072a [US5] Changes: the change half of `application/RuntimeTransferService.java`, through
   `ChangeGuard` with `Area.RUNTIME_DATA`, always with a server code:
   - `export`: `conditions` missing or empty → refused with the reason of AS11; `excludeModel`
     missing → refused as incomplete (AS12); both before any call to INUBIT;
-  - the export preview: conditions, count or "unknown" (L-9), blocking sentence, model data, existing
-    archive name (L-23), lost-answer text (AS1, AS12, AS13); the confirmation is bound to file name,
+  - the export preview: conditions, count or "unknown" (L-9), blocking sentence, existing
+    archive name (L-23), lost-answer text (AS1, AS13), and for both values of `excludeModel` the sentence that the
+    archive can hold workflows, tags, user and configuration data of the whole user group and must be treated as
+    confidential; with `excludeModel` also that INUBIT is asked to leave model data out, that the archive can hold the
+    data named above all the same, and that the target needs the matching diagrams and modules (AS12, IMC-69). No text
+    says that the archive holds no model data; the confirmation is bound to file name,
     conditions and `excludeModel`, and to the count where it is known (FR-017);
   - `resume` and `deleteBlocked`: number and up to 50 ids, re-read before sending, more than 10,000
     → count only; the warnings about the other system (AS6–AS9); nothing blocked →
@@ -1186,15 +1191,15 @@ needs the confirmation (US5 AS1, AS2, AS5–AS13).
     sent again; a known operation id is in the audit record (FR-023);
   - lock keys `node|RUNTIME_DATA|<operationId>`, `…|export:<fileName>`.
   - Failing tests first: `RuntimeTransferServiceTest` (one test per scenario AS1, AS2,
-    AS6–AS13; `runtimeExport` for `EXECUTED`, `UNKNOWN` and `FAILED`; changed blocked set → `CONFLICT`; second call on the same key →
+    AS6–AS13; for AS12 the preview texts with and without `excludeModel`; `runtimeExport` for `EXECUTED`, `UNKNOWN` and `FAILED`; changed blocked set → `CONFLICT`; second call on the same key →
     `PRECONDITION_FAILED`).
-- [ ] T073 [US5] Tool `mcp/tools/TransferRuntimeDataTool.java`, tool recipe; announced when some group
+- [X] T073 [US5] Tool `mcp/tools/TransferRuntimeDataTool.java`, tool recipe; announced when some group
   has `administration.runtimeData`. The description names the order of steps, that this server does not
   move, validate or import the archive and the operator does it by hand, the behaviour for an existing archive name and the way to find a lost id.
   - Failing tests first: `TransferRuntimeDataToolTest` (also the output schema: preview, change result with and without
     `runtimeExport`, `page`; the actions `validate` and `import` do not exist), the tests of the tool recipe,
     `security/RuntimeTransferSecretLeakTest`.
-- [ ] T074 [US5] Delivery recipe for US5: `adapter/RuntimeTransferV81ContractTest.java`; `docs/setup.md`
+- [X] T074 [US5] Delivery recipe for US5: `adapter/RuntimeTransferV81ContractTest.java`; `docs/setup.md`
   (`administration.runtimeData`: without the import and the validation, one read); the coverage rows
   `process validateExport` and `process import` → `excluded` on 8.1 and 9.0, each with its reason (spec
   Background, IMC-64); `delivered-stories` + US5. Then open the PR.

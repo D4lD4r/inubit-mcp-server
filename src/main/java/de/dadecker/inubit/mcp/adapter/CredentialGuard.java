@@ -4,6 +4,7 @@ import de.dadecker.inubit.mcp.config.NodeCredentials;
 import de.dadecker.inubit.mcp.config.SecretLabels;
 import de.dadecker.inubit.mcp.domain.model.ErrorCode;
 import de.dadecker.inubit.mcp.domain.model.NodeId;
+import de.dadecker.inubit.mcp.domain.model.NotConnectedException;
 import de.dadecker.inubit.mcp.domain.model.ToolError;
 import de.dadecker.inubit.mcp.domain.model.ToolErrorException;
 import java.time.Clock;
@@ -209,15 +210,15 @@ public final class CredentialGuard {
         }
     }
 
-    private ToolErrorException cancelled(String waitingFor) {
-        return new ToolErrorException(ToolError.of(ErrorCode.TIMEOUT,
+    private NotConnectedException cancelled(String waitingFor) {
+        return new NotConnectedException(ToolError.of(ErrorCode.TIMEOUT,
             "The call to " + server + " was cancelled while waiting for " + waitingFor,
             "The overall deadline of the request expired",
             "Retry").withNode(server));
     }
 
-    private ToolErrorException timedOut(Limit limit) {
-        return new ToolErrorException(ToolError.of(ErrorCode.TIMEOUT,
+    private NotConnectedException timedOut(Limit limit) {
+        return new NotConnectedException(ToolError.of(ErrorCode.TIMEOUT,
             limit.setting() + " on " + server + " passed while waiting for another login attempt"
                 + " with the unconfirmed credentials or their re-read; this call did not log in",
             "Another login attempt with the unconfirmed credentials, or their re-read, took the"

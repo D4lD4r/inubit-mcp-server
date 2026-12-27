@@ -23,6 +23,8 @@ import java.util.Set;
  *                           {@code V8_1}, {@code V9_0}, {@code V9_X} or a full version such as
  *                           {@code 8.1.17}
  *                           ({@code VersionSetting#text()})
+ * @param administration     feature 022 (research D-9): the administration areas the group has
+ *                           opted in to, as their configuration keys; empty if none
  * @param cliAvailable       CLI home configured and {@code startcli} script found; in
  *                           {@code list_nodes} of the client chosen for the node's version as
  *                           of the call (feature 017, research D-7)
@@ -40,6 +42,7 @@ public record NodeSummary(
     boolean developmentEnabled,
     String confirmationMode,
     boolean repositoryWrite,
+    List<String> administration,
     String versionLine,
     boolean cliAvailable,
     Optional<StartCli> startCli,
@@ -204,6 +207,7 @@ public record NodeSummary(
         Objects.requireNonNull(group, "group");
         Objects.requireNonNull(node, "node");
         Objects.requireNonNull(confirmationMode, "confirmationMode");
+        administration = List.copyOf(administration);
         Objects.requireNonNull(versionLine, "versionLine");
         Objects.requireNonNull(startCli, "startCli");
         Objects.requireNonNull(version, "version");
@@ -216,20 +220,23 @@ public record NodeSummary(
     /** This summary with {@code cliAvailable} as of now (feature 017, research D-7). */
     public NodeSummary withCliAvailable(boolean value) {
         return new NodeSummary(id, group, node, production, writeEnabled, developmentEnabled,
-            confirmationMode, repositoryWrite, versionLine, value, startCli, version);
+            confirmationMode, repositoryWrite, administration,
+            versionLine, value, startCli, version);
     }
 
     /** This summary with {@code value} as its StartCLI choice (feature 017, research D-18). */
     public NodeSummary withStartCli(StartCli value) {
         return new NodeSummary(id, group, node, production, writeEnabled, developmentEnabled,
-            confirmationMode, repositoryWrite, versionLine, cliAvailable, Optional.of(value),
+            confirmationMode, repositoryWrite, administration,
+            versionLine, cliAvailable, Optional.of(value),
             version);
     }
 
     /** This summary with {@code value} as its version block. */
     public NodeSummary withVersion(Version value) {
         return new NodeSummary(id, group, node, production, writeEnabled, developmentEnabled,
-            confirmationMode, repositoryWrite, versionLine, cliAvailable, startCli,
+            confirmationMode, repositoryWrite, administration,
+            versionLine, cliAvailable, startCli,
             Optional.of(value));
     }
 }

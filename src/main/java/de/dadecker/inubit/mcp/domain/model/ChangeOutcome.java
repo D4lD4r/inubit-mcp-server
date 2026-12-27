@@ -10,5 +10,10 @@ public enum ChangeOutcome {
     /** The requested state was already in place or the affected set was empty; nothing was sent. */
     NOTHING_TO_DO,
     /** INUBIT did not accept the change, or sending it failed. */
-    FAILED
+    FAILED,
+    /**
+     * The change was sent and it cannot be told whether INUBIT made it (research D-29, the changes
+     * of US5 to US7 only); it is never sent again.
+     */
+    UNKNOWN
 }

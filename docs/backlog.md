@@ -77,12 +77,14 @@ for all seven stories. US1–US3 are delivered on INUBIT 8.1 and 9.0 (`get_serve
 spec, plan and tasks. US4 resumed on 2026-11-17 (`tasks.md` Phase 6) and is delivered on 8.1;
 US5–US7 resumed on 2026-12-22 with a revised spec and plan: ten mandates A to J (`plan.md`
 "Mandates", `tasks.md` from Phase 7), each starting with its live set (`live-checks.md`).
+US5 (mandate A) is delivered on 8.1 (`transfer_runtime_data`); validating and importing an
+archive are not offered (IMC-64), and 9.0 waits for its recordings.
 Every story changes the server, so each needs the shared change infrastructure (T048–T050: preview, confirmation, audit, `ChangeGuard`)
 and live recordings with write commands on a non-production server, approved per command set.
 
 | Story | Tools | What it does | Live checks before parsers |
 |---|---|---|---|
-| US5 – Transfer and repair run-time data (P3) | `transfer_runtime_data` | export, validate, import, list, resume and delete blocked processes; archives stay on the INUBIT host | T069 (LS-1) |
+| US5 – Transfer and repair run-time data (P3), delivered on 8.1 | `transfer_runtime_data` | export, list, resume and delete blocked processes; archives stay on the INUBIT host, the operator validates and imports them by hand | T069 (LS-1) |
 | US6 – Administer objects, libraries and settings (P3) | `administer_objects`, `change_server_settings` | uploads from configured folders, named secret entries, backup before every delete, rename or replace; configuration changes | T079, T082, T087 (LS-2 to LS-4) |
 | US7 – Administer users and groups (P4) | `administer_users` | create, change and delete users, groups and roles, passwords from named entries, imports, messages; never the server's own access | T092, T099, T101 (LS-5 to LS-7) |
 

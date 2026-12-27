@@ -1,9 +1,11 @@
 package de.dadecker.inubit.mcp.adapter;
 
+import de.dadecker.inubit.mcp.domain.model.BlockedProcess;
 import de.dadecker.inubit.mcp.domain.model.CliSettingsSnapshot;
 import de.dadecker.inubit.mcp.domain.model.ConfigurationView;
 import de.dadecker.inubit.mcp.domain.model.EntryPart;
 import de.dadecker.inubit.mcp.domain.model.ErrorCode;
+import de.dadecker.inubit.mcp.domain.model.ExportFilter;
 import de.dadecker.inubit.mcp.domain.model.ImportOutcome;
 import de.dadecker.inubit.mcp.domain.model.InubitVersion;
 import de.dadecker.inubit.mcp.domain.model.InventoryItem;
@@ -22,6 +24,7 @@ import de.dadecker.inubit.mcp.domain.model.ProcessRows;
 import de.dadecker.inubit.mcp.domain.model.QueueEntries;
 import de.dadecker.inubit.mcp.domain.model.QueueEntryRef;
 import de.dadecker.inubit.mcp.domain.model.RawEntryContent;
+import de.dadecker.inubit.mcp.domain.model.RuntimeExport;
 import de.dadecker.inubit.mcp.domain.model.ServerLogKind;
 import de.dadecker.inubit.mcp.domain.model.ToolError;
 import de.dadecker.inubit.mcp.domain.model.ToolErrorException;
@@ -50,6 +53,7 @@ import de.dadecker.inubit.mcp.domain.port.PartnerManagementPort;
 import de.dadecker.inubit.mcp.domain.port.ProcessControlPort;
 import de.dadecker.inubit.mcp.domain.port.ProcessQueryPort;
 import de.dadecker.inubit.mcp.domain.port.QueueEntryContentPort;
+import de.dadecker.inubit.mcp.domain.port.RuntimeTransferPort;
 import de.dadecker.inubit.mcp.domain.port.ServerLogPort;
 import de.dadecker.inubit.mcp.domain.port.ServerOperationPort;
 import de.dadecker.inubit.mcp.domain.port.ServerSettingsPort;
@@ -73,7 +77,7 @@ public final class RefusingPorts implements ProcessQueryPort, LogPort, Inventory
     ProcessControlPort, ArtifactPort, ImportPort, TagPort, PartnerManagementPort,
     QueueEntryContentPort, ServerLogPort, ServerSettingsPort, UserDirectoryPort, ModelDetailPort,
     ClusterNodePort, IoLogPort, NodeConfigPort, LogLevelPort, ServerOperationPort,
-    TagAdministrationPort {
+    TagAdministrationPort, RuntimeTransferPort {
 
     private final NodeId node;
     private final String release;
@@ -372,6 +376,27 @@ public final class RefusingPorts implements ProcessQueryPort, LogPort, Inventory
 
     @Override
     public void removeActiveTag(String user, WritePermit permit) {
+        throw refusal();
+    }
+
+    @Override
+    public RuntimeExport export(String fileName, boolean excludeModel, ExportFilter filter,
+        WritePermit permit) {
+        throw refusal();
+    }
+
+    @Override
+    public List<BlockedProcess> listBlocked(String operationId) {
+        throw refusal();
+    }
+
+    @Override
+    public String resume(String operationId, WritePermit permit) {
+        throw refusal();
+    }
+
+    @Override
+    public String deleteBlocked(String operationId, WritePermit permit) {
         throw refusal();
     }
 }

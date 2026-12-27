@@ -337,6 +337,7 @@ public final class ConfigLoader {
         rejectEmptyListEntries(rootObject, "", source);
         requireStrictArchivesOptIn(rootObject, source);
         requireStrictUnsupportedOptIn(rootObject, source);
+        requireStrictAdministrationOptIn(rootObject, source);
         requireStrictUpdateCheck(rootObject, source);
         requireStrictKnowledgeRecording(rootObject, source);
         List<String> urlProblems = new ArrayList<>();
@@ -641,16 +642,27 @@ public final class ConfigLoader {
      * shapes are left to the binding.
      */
     private static void requireStrictUnsupportedOptIn(ObjectNode root, Path source) {
+        requireStrictGroupBooleans(root, source, "unsupported", List.of("queueEntryRead",
+            "serverLogRead", "nodeStatusRead", "ioLogRead", "nodeConfigRead", "logLevelWrite"));
+    }
+
+    /** Feature 022 (research D-9): the areas below {@code administration} of a group likewise. */
+    private static void requireStrictAdministrationOptIn(ObjectNode root, Path source) {
+        requireStrictGroupBooleans(root, source, "administration",
+            List.of("objects", "libraries", "settings", "users", "runtimeData"));
+    }
+
+    private static void requireStrictGroupBooleans(ObjectNode root, Path source, String block,
+        List<String> keys) {
         JsonNode groups = root.get("groups");
         if (groups == null || !groups.isArray()) {
             return;
         }
         for (int i = 0; i < groups.size(); i++) {
-            for (String key : List.of("queueEntryRead", "serverLogRead", "nodeStatusRead",
-                "ioLogRead", "nodeConfigRead", "logLevelWrite")) {
-                JsonNode optIn = groups.get(i).path("unsupported").path(key);
+            for (String key : keys) {
+                JsonNode optIn = groups.get(i).path(block).path(key);
                 if (!optIn.isMissingNode() && !optIn.isNull() && !optIn.isBoolean()) {
-                    throw new ConfigException("Invalid value at groups[" + i + "].unsupported."
+                    throw new ConfigException("Invalid value at groups[" + i + "]." + block + "."
                         + key + " in " + source + ": expected true or false");
                 }
             }

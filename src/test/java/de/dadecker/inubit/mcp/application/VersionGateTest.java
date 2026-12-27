@@ -1147,6 +1147,9 @@ class VersionGateTest {
         // feature 022 (T058, T063)
         expected.put(Capability.SERVER_OPERATION, "operating the server; use the Workbench");
         expected.put(Capability.TAG_ADMINISTRATION, "managing tags; use the Workbench");
+        // feature 022 (T071)
+        expected.put(Capability.RUNTIME_TRANSFER,
+            "transferring run-time data; use the StartCLI process commands by hand");
         // feature 026 (T003)
         expected.put(Capability.MODULE_MANAGEMENT, "checking module management; " + other);
 
