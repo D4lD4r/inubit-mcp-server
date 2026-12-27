@@ -228,7 +228,7 @@ the server are restored (`rollback` `SUCCEEDED`); created ones are in `createdNo
   data-model.md with `@file:` (plan-r3, second minor finding): plain value, empty value or placeholder sent and
   a reference in the re-export; the same reference; a reference that comes back as placeholder, as another
   reference, as a plain value, as an empty value or with child elements; a reference on one side only.
-- [ ] T017 [US4] The report from the mask. Tests first in new `application/VerifyReportTest.java` and
+- [X] T017 [US4] The report from the mask. Tests first in new `application/VerifyReportTest.java` and
   `application/ImportVerifyReportTest.java`, then `application/VerifyReport.java` and
   `application/ImportService.java` `verify()` (`:1874`): one mask per verification over all files of the sent
   artifacts, both sides, built only when the first difference is found (research D-6); blocks

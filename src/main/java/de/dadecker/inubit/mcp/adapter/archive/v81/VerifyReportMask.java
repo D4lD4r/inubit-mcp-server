@@ -154,7 +154,12 @@ final class VerifyReportMask implements ReportMask {
     }
 
     private static SecretPlaceholder copyPlaceholder(String path) {
-        return new SecretPlaceholder(path.isBlank() ? NAMELESS : path);
+        return new SecretPlaceholder(named(path));
+    }
+
+    /** The property path as a placeholder or a reason shows it; a property may have no name. */
+    private static String named(String path) {
+        return path.isBlank() ? NAMELESS : path;
     }
 
     /** The text of {@code element} and of everything below it. */
@@ -222,7 +227,7 @@ final class VerifyReportMask implements ReportMask {
     }
 
     private static String secretReason(Reference reference, String module) {
-        return reference.path() + " of " + module + " refers to it and is secret";
+        return named(reference.path()) + " of " + module + " refers to it and is secret";
     }
 
     /** The path of the file {@code name} in the folder of {@code path}. */

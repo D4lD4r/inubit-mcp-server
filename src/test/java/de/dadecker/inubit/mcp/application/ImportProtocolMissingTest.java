@@ -17,6 +17,7 @@ import de.dadecker.inubit.mcp.domain.model.AuditRecord;
 import de.dadecker.inubit.mcp.domain.model.ErrorCode;
 import de.dadecker.inubit.mcp.domain.model.WriteOutcome;
 import de.dadecker.inubit.mcp.domain.port.ImportArchivePort;
+import de.dadecker.inubit.mcp.domain.port.ReportMask;
 import de.dadecker.inubit.mcp.testing.Platform;
 import java.io.IOException;
 import java.nio.file.FileSystems;
@@ -25,6 +26,7 @@ import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import java.util.Optional;
+import java.util.SortedMap;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -431,6 +433,12 @@ class ImportProtocolMissingTest {
         @Override
         public boolean importedAs(String path, byte[] sent, byte[] server) {
             return port.importedAs(path, sent, server);
+        }
+
+        @Override
+        public ReportMask reportMask(SortedMap<String, byte[]> sent,
+            SortedMap<String, byte[]> server) {
+            return port.reportMask(sent, server);
         }
 
         @Override

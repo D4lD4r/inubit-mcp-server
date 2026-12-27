@@ -796,7 +796,8 @@ class VerifyReportMaskTest {
         try {
             KeyPairGenerator generator = KeyPairGenerator.getInstance("EC");
             byte[] key = generator.generateKeyPair().getPrivate().getEncoded();
-            return "-----BEGIN PRIVATE KEY-----\n" + Base64.getMimeEncoder().encodeToString(key)
+            return "-----BEGIN PRIVATE KEY-----\n" + Base64.getMimeEncoder(64,
+                "\n".getBytes(StandardCharsets.US_ASCII)).encodeToString(key)
                 + "\n-----END PRIVATE KEY-----";
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
@@ -969,7 +970,10 @@ class VerifyReportMaskTest {
         ReportMask mask = mask(sent, new TreeMap<>(sent));
 
         assertThat(mask.file(DOCUMENT).leftOut()).isPresent();
+        mask.secretDocuments().values()
+            .forEach(reason -> assertThat(reason).startsWith("? of "));
         assertHidden(mask.file(other), copy);
+        assertContains(mask.file(other).sent(), "${secret:?}");
     }
 
     @ParameterizedTest
