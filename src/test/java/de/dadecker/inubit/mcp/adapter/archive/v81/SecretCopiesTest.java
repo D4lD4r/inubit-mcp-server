@@ -192,6 +192,28 @@ class SecretCopiesTest {
     }
 
     @Test
+    void aMatchThatRunsOverAPlaceholderKeepsIt() {
+        String head = secret(5);
+        String tail = secret(5);
+        String other = placeholder("Other.Password");
+        add(head + other + tail);
+
+        assertSame(maskXml("<a>" + head + other + tail + "</a>"),
+            "<a>" + PLACEHOLDER + other + PLACEHOLDER + "</a>");
+    }
+
+    @Test
+    void aMatchThatRunsOverAFileReferenceKeepsIt() {
+        String head = secret(5);
+        String tail = secret(5);
+        String reference = "<b>@file:document.bin</b>";
+        add(head + reference + tail);
+
+        assertSame(maskXml("<a>" + head + reference + tail + "</a>"),
+            "<a>" + PLACEHOLDER + reference + PLACEHOLDER + "</a>");
+    }
+
+    @Test
     void outsideXmlNothingIsProtected() {
         String value = secret(12);
         add(value);

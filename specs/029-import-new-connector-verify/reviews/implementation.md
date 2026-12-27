@@ -137,3 +137,15 @@ Test methods without a class name are in `ImportNewModuleTest`.
 | FR-010 (without reports) | `ImportVerifyDocsTest` |
 | FR-011 | values generated in `ImportHarness.writeNewConnector` and in the tests; `NoCustomerIdentifiersTest` |
 | FR-012 | every test of V-2 (sc. 2 to 4), V-5 and V-6; with the code of feature 028: V-7 |
+
+# Mandate B (IMC-67)
+
+## Details that differ from the wording of the research
+
+- D-7: the predicate of `SecretPaths` has a fourth argument, `holdsProperties`. A property that is marked only by its place below
+  `xslt.sourceVariables` and holds properties itself is not replaced as a whole: the properties below it are marked themselves,
+  and their names stay readable (FR-008). A password variable without a `DefaultValue` element counts as marked and empty.
+- D-7: an `@file:` text is a reference only where an import resolves it (a property without child elements directly below the root
+  of a `module.xml`). Elsewhere it is an ordinary value and is masked.
+- D-9, further residual risk: a secret that begins or ends with a part of an XML reference which the neighbouring text completes is
+  not found as a copy (T012, round 1).

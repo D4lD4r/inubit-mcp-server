@@ -7,6 +7,7 @@ import de.dadecker.inubit.mcp.domain.port.ImportArchivePort;
 import de.dadecker.inubit.mcp.domain.port.ImportArchivePort.Archive;
 import de.dadecker.inubit.mcp.domain.port.ImportArchivePort.Artifact;
 import de.dadecker.inubit.mcp.domain.port.ImportArchivePort.Build;
+import de.dadecker.inubit.mcp.domain.port.ReportMask;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
@@ -16,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -614,6 +616,25 @@ class V81ImportArchivesTest {
             .isTrue();
         assertThat(port.importedNewAs(INDEX, bytes(INDEX_SENT), bytes(INDEX_NAMED), using))
             .isFalse();
+    }
+
+    @Test
+    void theMaskOfThePortByDefaultLeavesEveryContentOut() {
+        ImportArchivePort port = (ImportArchivePort) Proxy.newProxyInstance(
+            ImportArchivePort.class.getClassLoader(), new Class<?>[] {ImportArchivePort.class},
+            (proxy, method, args) -> InvocationHandler.invokeDefault(proxy, method, args));
+        SortedMap<String, byte[]> files = new TreeMap<>(Map.of(INDEX, bytes(INDEX_SENT)));
+
+        ReportMask mask = port.reportMask(files, files);
+
+        for (ReportMask.Shown shown : List.of(mask.file(INDEX),
+            mask.other(bytes(INDEX_SENT), bytes(INDEX_SENT)))) {
+            assertThat(shown.leftOut()).contains(ReportMask.NOT_SUPPORTED);
+            assertThat(shown.sent()).isEmpty();
+            assertThat(shown.server()).isEmpty();
+        }
+        assertThat(mask.secretDocuments()).isEmpty();
+        assertThat(mask.toString()).isEqualTo("ReportMask[all content left out]");
     }
 
     @Test

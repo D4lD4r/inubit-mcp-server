@@ -168,7 +168,7 @@ the server are restored (`rollback` `SUCCEEDED`); created ones are in `createdNo
   the text; two values that overlap; protected places (element name, attribute name, `name`, `type`,
   placeholder, `@file:`), also when a match runs over one; content that is no UTF-8; 5 MB of text with 20
   values within 5 s.
-- [ ] T013 [US4] The mask with its secret positions. Tests first in new
+- [X] T013 [US4] The mask with its secret positions. Tests first in new
   `adapter/archive/v81/VerifyReportMaskTest.java` and in `adapter/archive/v81/V81ImportArchivesTest.java`,
   then `domain/port/ReportMask.java` (data-model.md `ReportMask`, `ReportMask.Shown`),
   `domain/port/ImportArchivePort.java` `reportMask` with its default,

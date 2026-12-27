@@ -33,15 +33,15 @@ class SecretPathsTest {
         return new SecretPaths((artifact, path, kind, value) -> {
             replaced.add(path);
             return REPLACED;
-        }, (path, value, marked) -> {
+        }, (path, value, marked, holdsProperties) -> {
             asked.put(path, new Asked(value, marked));
-            return forced.test(path, value, marked);
+            return forced.test(path, value, marked, holdsProperties);
         });
     }
 
     private SecretPaths forcingPaths(String... paths) {
         Set<String> forced = Set.of(paths);
-        return forcing((path, value, marked) -> forced.contains(path));
+        return forcing((path, value, marked, holdsProperties) -> forced.contains(path));
     }
 
     private static Element xml(String xml) {
@@ -107,6 +107,20 @@ class SecretPathsTest {
     }
 
     @Test
+    void aPropertyBelowAnotherChildOfAPropertyIsAskedForToo() {
+        Element properties = xml("<Properties><Property name='map' type='Map'><entry>"
+            + "<Property name='nested' type='Password'>a</Property>"
+            + "<Property name='forced'>b</Property>"
+            + "</entry></Property></Properties>");
+
+        Element walked = forcingPaths("map/forced").module("M", properties);
+
+        assertThat(asked).containsKeys("map/nested", "map/forced");
+        assertThat(replaced).containsExactly("map/forced");
+        assertThat(leaves(walked)).containsExactly("a", REPLACED);
+    }
+
+    @Test
     void everyOccurrenceOfAForcedPathIsReplaced() {
         Element properties = xml("<Properties><Property name='twice'>a</Property>"
             + "<Property name='twice'/></Properties>");
@@ -138,7 +152,8 @@ class SecretPathsTest {
         Element properties = xml("<Properties><Property name='label' type='String'>"
             + placeholder + "</Property></Properties>");
 
-        forcing((path, value, marked) -> value.equals(placeholder)).module("M", properties);
+        forcing((path, value, marked, holdsProperties) -> value.equals(placeholder))
+            .module("M", properties);
 
         assertThat(replaced).containsExactly("label");
     }
@@ -170,10 +185,12 @@ class SecretPathsTest {
         forcingPaths().module("M", xml("<Properties>"
             + "<Property name='xslt.sourceVariables' type='Map'>"
             + "<Property name='empty'/><Property name='DefaultOutput'>a</Property>"
+            + "<entry><Property name='wrapped'/></entry>"
             + "</Property></Properties>"));
 
         assertThat(asked.get("xslt.sourceVariables/empty").marked()).isTrue();
         assertThat(asked.get("xslt.sourceVariables/DefaultOutput").marked()).isTrue();
+        assertThat(asked.get("xslt.sourceVariables/wrapped").marked()).isTrue();
         assertThat(asked.get("xslt.sourceVariables").marked()).isFalse();
     }
 

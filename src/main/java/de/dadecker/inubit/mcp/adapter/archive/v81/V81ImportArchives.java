@@ -8,6 +8,7 @@ import de.dadecker.inubit.mcp.adapter.archive.v81.XmlTree.Node;
 import de.dadecker.inubit.mcp.domain.model.SecretPlaceholder;
 import de.dadecker.inubit.mcp.domain.model.WorkspacePath;
 import de.dadecker.inubit.mcp.domain.port.ImportArchivePort;
+import de.dadecker.inubit.mcp.domain.port.ReportMask;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -15,6 +16,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.SortedMap;
 import java.util.TreeMap;
 
 /**
@@ -84,6 +86,12 @@ public final class V81ImportArchives implements ImportArchivePort {
         Set<String> usingWorkflows) {
         return importedAs(path, sent,
             NewModuleRewrite.withoutAcceptedAdditions(path, sent, server, usingWorkflows));
+    }
+
+    @Override
+    public ReportMask reportMask(SortedMap<String, byte[]> sent,
+        SortedMap<String, byte[]> server) {
+        return new VerifyReportMask(sent, server);
     }
 
     /**

@@ -62,11 +62,16 @@ final class SecretPaths {
     interface Forced {
 
         /**
-         * @param path   the property path as a placeholder carries it (already normalized)
-         * @param value  the value at the place (never logged)
-         * @param marked whether the place is marked as secret, whatever its value is
+         * @param path            the property path as a placeholder carries it (already
+         *                        normalized)
+         * @param value           the value at the place (never logged)
+         * @param marked          whether the place is marked as secret, whatever its value is;
+         *                        below {@code xslt.sourceVariables} only a place that holds no
+         *                        properties is marked by that
+         * @param holdsProperties whether properties are nested below the place, each a place of
+         *                        its own
          */
-        boolean test(String path, String value, boolean marked);
+        boolean test(String path, String value, boolean marked, boolean holdsProperties);
     }
 
     static final Set<String> UNTYPED_SECRETS = Set.of("SSLKeyStoreRemoteConnector",
@@ -100,7 +105,7 @@ final class SecretPaths {
     private Artifact artifact;
 
     SecretPaths(Replacer replacer) {
-        this(replacer, (path, value, marked) -> false);
+        this(replacer, (path, value, marked, holdsProperties) -> false);
     }
 
     SecretPaths(Replacer replacer, Forced forced) {
@@ -148,7 +153,7 @@ final class SecretPaths {
         String name = property.attribute("name").orElse("");
         String path = prefix + name;
         String type = property.attribute("type").orElse("");
-        if (isForced(path, property, inSourceVariables || isMarked(property))) {
+        if (isForcedProperty(path, property, inSourceVariables)) {
             return forcedReplacement(path, property);
         }
         // A demultiplexer routing/structure property is never a secret; emit it (and, for
@@ -156,12 +161,13 @@ final class SecretPaths {
         // target-module name embedded in its own name. Inside xslt.sourceVariables everything
         // stays a secret (fail-closed), so the exemption does not apply there.
         if (!inSourceVariables && isDemuxStructure(name)) {
-            return forcedOnly(property, path + "/");
+            return forcedOnly(property, path + "/", false);
         }
         if (property.hasElements()) {
             boolean variables = inSourceVariables || name.equals(SOURCE_VARIABLES);
             return property.withChildren(map(property, child -> child.localName().equals(
-                "Property") ? property(child, path + "/", variables, counts) : child));
+                "Property") ? property(child, path + "/", variables, counts)
+                : forcedOnly(child, path + "/", variables)));
         }
         String value = property.text();
         if (value.isBlank()) {
@@ -183,16 +189,18 @@ final class SecretPaths {
     }
 
     /**
-     * Below a property the rules of the walk leave as it is, only the forced places are replaced.
+     * Below an element the rules of the walk leave as it is (a demultiplexer property, another
+     * child of a property than a property), only the forced places are replaced.
      */
-    private Element forcedOnly(Element element, String prefix) {
+    private Element forcedOnly(Element element, String prefix, boolean inSourceVariables) {
         return element.withChildren(map(element, child -> {
             if (!child.localName().equals("Property")) {
-                return forcedOnly(child, prefix);
+                return forcedOnly(child, prefix, inSourceVariables);
             }
             String path = prefix + child.attribute("name").orElse("");
-            return isForced(path, child, isMarked(child))
-                ? forcedReplacement(path, child) : forcedOnly(child, path + "/");
+            return isForcedProperty(path, child, inSourceVariables)
+                ? forcedReplacement(path, child)
+                : forcedOnly(child, path + "/", inSourceVariables);
         }));
     }
 
@@ -338,6 +346,9 @@ final class SecretPaths {
         boolean password = colon >= 0 && type.substring(colon + 1).equals("password")
             && (uri == null || VARIABLE_TYPES.equals(uri));
         String path = "Variables/" + variable.attribute("name").orElse("?");
+        if (password && variable.child("DefaultValue").isEmpty()) {
+            askForAbsent(path);
+        }
         return variable.withChildren(map(variable, child -> child.localName()
             .equals("DefaultValue")
             ? assigned(child, path, password, Kind.PASSWORD_DEFAULT, counts) : child));
@@ -346,7 +357,7 @@ final class SecretPaths {
     /** An assigned literal or a variable default: a secret if it is one of a password. */
     private Element assigned(Element element, String path, boolean password, Kind kind,
         Counts counts) {
-        if (isForced(path, element, password)) {
+        if (isForced(path, element, password, false)) {
             return forcedReplacement(path, element);
         }
         return password && !element.text().isBlank() ? counted(element, kind, path, counts)
@@ -360,8 +371,27 @@ final class SecretPaths {
 
     // --- helpers ---------------------------------------------------------------------------------
 
-    private boolean isForced(String path, Element element, boolean marked) {
-        return forced.test(normalize(path), element.text(), marked);
+    private boolean isForcedProperty(String path, Element property, boolean inSourceVariables) {
+        boolean holdsProperties = holdsProperties(property);
+        boolean marked = isMarked(property) || inSourceVariables && !holdsProperties;
+        return isForced(path, property, marked, holdsProperties);
+    }
+
+    /** A marked place without an element: a forced one is reported, nothing is written. */
+    private void askForAbsent(String path) {
+        if (forced.test(normalize(path), "", true, false)) {
+            replace(path, null, "");
+        }
+    }
+
+    private boolean isForced(String path, Element element, boolean marked,
+        boolean holdsProperties) {
+        return forced.test(normalize(path), element.text(), marked, holdsProperties);
+    }
+
+    private static boolean holdsProperties(Element element) {
+        return element.elements().stream().anyMatch(child -> child.localName().equals("Property")
+            || holdsProperties(child));
     }
 
     private Element forcedReplacement(String path, Element element) {

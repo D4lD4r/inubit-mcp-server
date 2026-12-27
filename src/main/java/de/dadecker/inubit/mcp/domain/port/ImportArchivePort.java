@@ -144,6 +144,16 @@ public interface ImportArchivePort {
     }
 
     /**
+     * What a verify report may show of the files of the sent artifacts, {@code sent} and as the
+     * re-export shows them ({@code server}), workspace-relative path → content (feature 029). The
+     * default leaves every content out.
+     */
+    default ReportMask reportMask(SortedMap<String, byte[]> sent,
+        SortedMap<String, byte[]> server) {
+        return ReportMask.leavingEverythingOut();
+    }
+
+    /**
      * The rendering of the workspace file {@code path} with only the order of the workflow
      * modules' connections normalized (feature 007, contract P-2): INUBIT writes the outgoing
      * connections of a module in a non-deterministic order. XML comes back normalized, with the
